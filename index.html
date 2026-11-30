@@ -546,8 +546,9 @@ const ENT = {
       {k:'data',l:'Data de abertura',t:'date',req:1},{k:'equipId',l:'Equipamento',t:'ref',ent:'equipamentos',filtro:()=>true,req:1},{k:'situacaoEq',l:'Situação do equipamento',t:'select',op:SIT_MANUT},{k:'tipo',l:'Tipo',t:'select',op:['Corretiva','Preventiva','Inspeção / checklist']},
       {k:'descricao',l:'Defeito / serviço',req:1},{k:'status',l:'Status',t:'select',op:['Aberta','Em andamento','Concluída']},{k:'conclusao',l:'Data de conclusão',t:'date',semDef:1},
       {k:'horasParado',l:'Horas parado',t:'number'},{k:'custo',l:'Custo (R$)',t:'moeda'},{k:'responsavel',l:'Responsável / Oficina'},{k:'obs',l:'Observação',t:'textarea'}],
+    paraForm:r=>({ situacaoEq: r.situacaoEq || 'Em manutenção' }),   // lançamentos antigos (sem o campo) contam como Em manutenção
     posSalvar:o=>sitEquipDaManut(o),
-    cols:[col('Abertura',r=>dataBR(r.data)),col('Equipamento',r=>nomeEquip(r.equipId)),col('Situação do equip.',r=>r.situacaoEq?tag(r.situacaoEq, r.situacaoEq==='Disponível'?'':r.situacaoEq==='Parado'?'d':'w'):'',{html:1}),col('Tipo',r=>r.tipo),col('Defeito / serviço',r=>r.descricao),col('Status',r=>sitTag(r.status),{html:1}),
+    cols:[col('Abertura',r=>dataBR(r.data)),col('Equipamento',r=>nomeEquip(r.equipId)),col('Situação do equip.',r=>{ const v = r.situacaoEq || 'Em manutenção'; return tag(v, v==='Disponível'?'':v==='Parado'?'d':'w'); },{html:1}),col('Tipo',r=>r.tipo),col('Defeito / serviço',r=>r.descricao),col('Status',r=>sitTag(r.status),{html:1}),
       col('Conclusão',r=>dataBR(r.conclusao)),col('Horas parado',r=>r.horasParado?num(r.horasParado):'',{n:1,tot:l=>num(soma(l,r=>r.horasParado))}),
       col('Custo',r=>r.custo?brl(r.custo):'',{n:1,tot:l=>brl(soma(l,r=>r.custo))}),col('Responsável',r=>r.responsavel)] },
 
