@@ -249,7 +249,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '8.1';
+const VERSAO = '8.2';
 document.getElementById('versao').textContent = VERSAO;
 // Confere de tempos em tempos se foi publicada uma versão nova e avisa para recarregar.
 async function checarVersao(){
@@ -632,7 +632,7 @@ const COLECOES_CONTRATO = ['colaboradores','equipamentos','custos','lli','ladoar
 /* ===================== MÓDULOS E ABAS ===================== */
 const MODULOS = [
   { id:'geral', nome:'Visão geral', abas:[ {nome:'Resumo do mês', painel:()=>painelGeral()} ] },
-  { id:'combustivel', nome:'Operação', abas:[ {nome:'Painel', op:'col', painel:()=>painelColetores(), depois:()=>prepPainelCol()}, {nome:'Coletores', op:'col', ent:'coletores'}, {nome:'Manutenções de coletores', op:'col', painel:()=>telaMancol(), depois:()=>prepararForm('mancol')}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>prepararForm('improdutividade')}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
+  { id:'combustivel', nome:'Operação', abas:[ {nome:'Painel', op:'col', painel:()=>painelColetores(), depois:()=>prepPainelCol()}, {nome:'Coletores', op:'col', ent:'coletores'}, {nome:'Manutenções de coletores', op:'col', painel:()=>telaMancol(), depois:()=>prepararForm('mancol')}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>prepararForm('improdutividade')}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
   { id:'rh', nome:'RH', abas:[ {nome:'Painel', painel:()=>painelRH()}, {nome:'Ocorrências – calendário do mês', painel:()=>telaCalendarioRH(), depois:()=>prepCalendarioRH()}, {nome:'Quadro previsto e vagas', painel:()=>telaQuadroVagas(), depois:()=>{ prepararForm('quadro'); prepararForm('vagas'); }} ] },
   { id:'equipamentos', nome:'Controle de Equipamentos', abas:[ {nome:'Painel', painel:()=>cardDispDiaria()+painelEquip(), depois:()=>prepDispDiaria()}, {nome:'Manutenções', painel:()=>graficoDispEquip() + telaEntidade('manutencoes'), depois:()=>prepararForm('manutencoes')}, {nome:'Documentos – CRLV e opacidade', painel:()=>telaDocsEquip(), depois:()=>prepDocsEquip()}, {nome:'Custos por equipamento', painel:()=>telaCustosEquip(), depois:()=>prepararForm('custos')}, {nome:'LLI', painel:()=>telaLLI(), depois:()=>prepLLI()} ] },
   { id:'receita', nome:'Receita / Contrato', abas:[ {nome:'Painel', painel:()=>painelReceita(), depois:()=>prepReceita()}, {nome:'Faturamento e recebimentos', painel:()=>telaEntidade('receitas'), depois:()=>prepReceitas()}, {nome:'Documentos do contrato', painel:()=>telaDocsContrato(), depois:()=>prepDocsContrato()} ] },
@@ -1955,6 +1955,108 @@ function relDispHTML(d){
 async function gerarPdfDisp(){
   const d = est.dispDia || hoje(); if(!L('equipamentos').filter(ativoEquip).length){ alert('Cadastre os equipamentos antes de gerar o relatório.'); return; }
   const nome = `Disponibilidade_frota_${d}.pdf`, caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-10000px;top:0'; caixa.innerHTML = relDispHTML(d); document.body.appendChild(caixa);
+  carregando(true);
+  try{
+    await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
+    const op = { margin:[8,8,10,8], filename:nome, image:{type:'jpeg',quality:0.95}, html2canvas:{scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}, pagebreak:{mode:['css','legacy'], avoid:['tr']} };
+    await html2pdf().set(op).from(caixa.firstElementChild).save(); toast('PDF gerado: '+nome);
+  }catch(e){
+    console.error(e);
+    const w = window.open('', '_blank'); if(w){ w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${nome}</title><style>@page{size:A4;margin:10mm}</style></head><body>${caixa.innerHTML}</body></html>`); w.document.close(); setTimeout(()=>w.print(), 500); }
+    else alert('Não foi possível gerar o PDF: '+(e.message||e));
+  }finally{ carregando(false); caixa.remove(); }
+}
+/* ===== Relatório diário gerencial (Operação ABV): efetivo x quadro, produção de corte e disponibilidade ===== */
+function dadosDiario(d){
+  // Efetivo: presença do calendário do RH (ocorrências do dia) comparada ao quadro previsto (função + turno)
+  const colabs = L('colaboradores').filter(ativoColab), ocDia = L('ocorrencias').filter(o=>o.data===d);
+  const sitDia = c => { const o = ocDia.find(x=>x.colabId===c.id); if(o) return situacaoOc(o).situacao==='Presença' ? 'Presente' : 'Ausente'; return sitColab(c)==='Afastado' ? 'Afastado' : 'Sem registro'; };
+  const motivoDia = c => { const o = ocDia.find(x=>x.colabId===c.id); return o ? (situacaoOc(o).motivo || '') : ''; };
+  const chaves = [...new Set([...L('quadro').map(chaveQ), ...colabs.map(chaveQ)])];
+  const linhas = chaves.map(ch=>{ const [funcao, turno] = ch.split('|'), cs = colabs.filter(c=>chaveQ(c)===ch), n = s2 => cs.filter(c=>sitDia(c)===s2).length;
+    return { funcao, turno, previsto: soma(L('quadro').filter(q=>chaveQ(q)===ch), q=>q.previsto), ativos: cs.length, presentes: n('Presente'), ausentes: n('Ausente'), afast: n('Afastado'), semReg: n('Sem registro') }; })
+    .filter(x=>x.previsto || x.ativos).sort((a,b)=>a.turno.localeCompare(b.turno) || b.previsto-a.previsto || a.funcao.localeCompare(b.funcao));
+  const ausentes = colabs.filter(c=>sitDia(c)==='Ausente' || sitDia(c)==='Afastado').map(c=>({ nome:c.nome, funcao:c.funcao||'', turno:turnoDe(c), sit:sitDia(c), motivo: motivoDia(c) || (sitDia(c)==='Afastado' ? 'Afastado' : '') }));
+  const previsto = soma(linhas, x=>x.previsto), presentes = soma(linhas, x=>x.presentes), semReg = soma(linhas, x=>x.semReg);
+  // Produção: áreas do Lado AR/Terra concluídas no dia + atividades diárias do dia (sem contar duas vezes a mesma área)
+  const conc = ['ladoar','ladoterra'].flatMap(k=>L(k).filter(r=>r.status==='Executada' && r.dataConclusao===d).map(r=>({ lado:LADOS[k], area:r.area, local:r.localizacao||'', m2:+r.metragemFinal||+r.metragem||0, status:'Finalizado', fonte:'ciclo' })));
+  L('atividades').filter(a=>a.data===d).forEach(a=>{ const ja = conc.find(x=>x.area && x.area===a.numero); if(ja){ ja.horario = horarioAtv(a); ja.turno = a.turno; return; }
+    conc.push({ lado:a.lado||'Outro', area:a.numero||'', local:a.local||'', m2:+a.area||0, status:a.status||'', horario:horarioAtv(a), turno:a.turno, fonte:'atividade' }); });
+  const prod = conc.filter(x=>x.status==='Finalizado'), m2 = soma(prod, x=>x.m2), m2Exec = soma(conc.filter(x=>x.status!=='Finalizado'), x=>x.m2);
+  const op = linhas.filter(x=>/roçadeira|tratorista|jardineiro/i.test(x.funcao)), presOp = soma(op, x=>x.presentes);
+  const imp = L('improdutividade').filter(r=>r.data===d);
+  return { d, abonado: diaAbonado(d), linhas, ausentes, previsto, presentes, semReg, ativos: colabs.length, conc, m2, m2Exec, presOp, prodPessoa: presOp ? m2/presOp : null, disp: dispDoDia(d), imp, temRH: ocDia.length>0 };
+}
+function relDiarioHTML(d){
+  const D = dadosDiario(d), R = D.disp, meta = metaDisp(), verde='#1f6f4a', lar='#d97706', verm='#b42318', mut='#5f6b65';
+  const pcEf = D.previsto ? D.presentes/D.previsto*100 : null;
+  const box = (t,v,s2,cor='#1d2420') => `<td style="width:25%;padding:0 4px"><div style="border:1px solid #dfe4e1;border-radius:6px;padding:7px 9px"><div style="font-size:10px;color:${mut}">${t}</div><div style="font-size:19px;font-weight:700;color:${cor};margin:2px 0">${v}</div><div style="font-size:9.5px;color:${mut}">${s2}</div></div></td>`;
+  const th = `style="background:${verde};color:#fff;text-align:left;padding:4px 6px;font-size:10px"`, tr = `style="text-align:right"`;
+  const dif = n => n===0 ? '<span style="color:'+verde+'">0</span>' : `<b style="color:${n<0?verm:lar}">${n>0?'+':''}${n}</b>`;
+  const dow = ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'][new Date(d+'T12:00:00').getDay()];
+  const lEf = D.linhas.map(x=>`<tr><td>${esc(x.funcao)}</td><td>${esc(x.turno)}</td><td ${tr}>${x.previsto||'—'}</td><td ${tr}>${x.ativos}</td><td ${tr}><b>${x.presentes}</b></td><td ${tr}>${x.ausentes+x.afast||''}</td><td ${tr}>${x.semReg||''}</td><td ${tr}>${dif(x.presentes-x.previsto)}</td></tr>`).join('');
+  const lAus = D.ausentes.map(a=>`<tr><td>${esc(a.nome)}</td><td>${esc(a.funcao)}</td><td>${esc(a.turno)}</td><td>${esc(a.motivo||a.sit)}</td></tr>`).join('');
+  const lProd = D.conc.map(x=>`<tr><td>${esc(x.lado)}</td><td style="font-weight:700">${esc(x.area)}</td><td>${esc(x.local)}</td><td>${esc(x.turno||'')}</td><td>${esc(x.horario||'')}</td><td ${tr}>${x.m2?brN(x.m2):'—'}</td><td><span style="color:${x.status==='Finalizado'?verde:lar};font-weight:700">${esc(x.status)}</span></td></tr>`).join('');
+  const ciclo = ['ladoar','ladoterra'].map(k=>{ const c = cicloAtualLA(k); if(!c) return ''; const a = L(k).filter(r=>cicloLA(r)===c), prev = soma(a,r=>r.metragem), mE = soma(a.filter(r=>r.status==='Executada' && (r.dataConclusao||'')<=d),r=>+r.metragemFinal||+r.metragem);
+    return `<tr><td><b>${LADOS[k]}</b></td><td>${rotuloCicloLA(c).split(' (')[0]}</td><td ${tr}>${brN(mE)} de ${brN(prev)} m²</td><td ${tr} style="text-align:right;font-weight:700;color:${verde}">${prev?brN(mE/prev*100,1)+'%':'—'}</td></tr>`; }).join('');
+  const ordT = t => { const i = TIPOS_EQ.indexOf(t); return i<0 ? 99 : i; }, tipos = [...new Set(R.eq.map(tipoEquip))].sort((a,b)=>ordT(a)-ordT(b) || String(a).localeCompare(b));
+  const lEq = tipos.map(t=>{ const l = R.eq.filter(e=>tipoEquip(e)===t), c = s2 => l.filter(e=>R.st.get(e.id)===s2).length, p = l.length ? c('Disponível')/l.length*100 : 0;
+    return `<tr><td>${esc(t||'—')}</td><td ${tr}>${l.length}</td><td ${tr}>${c('Disponível')}</td><td ${tr}>${c('Em manutenção')+c('Parado')}</td><td ${tr} style="text-align:right;font-weight:700;color:${p>=meta?verde:verm}">${brN(p,0)}%</td></tr>`; }).join('');
+  const foraEq = R.eq.filter(e=>R.st.get(e.id)!=='Disponível').map(e=>`${esc(e.codigo)} (${esc(R.st.get(e.id).toLowerCase())})`).join(', ');
+  const lImp = D.imp.map(r=>`${esc(r.motivo||'')} – ${hhmm(horasImp(r))}${r.lado?' · '+esc(r.lado):''}${r.obs?' · '+esc(r.obs):''}`).join('<br>');
+  const resumo = [
+    D.abonado ? `${dataBR(d)} foi ${D.abonado.split(' –')[0].toLowerCase()}.` : '',
+    D.previsto ? `Trabalharam <b>${D.presentes} de ${D.previsto} pessoas previstas no quadro</b> (${brN(pcEf,0)}%)${D.presentes<D.previsto?`, ${D.previsto-D.presentes} a menos que o previsto`:''}.` : `Trabalharam <b>${D.presentes} pessoas</b>.`,
+    D.semReg ? `${D.semReg} colaborador(es) ainda sem presença lançada no RH para o dia.` : '',
+    D.m2 ? `Foram concluídas <b>${D.conc.filter(x=>x.status==='Finalizado').length} área(s) de corte de vegetação, somando ${brN(D.m2)} m²</b>${D.prodPessoa?`, o que dá ${brN(D.prodPessoa)} m² por operador presente`:''}.` : 'Não houve área de corte concluída no dia.',
+    D.m2Exec ? `Outros ${brN(D.m2Exec)} m² ficaram em execução.` : '',
+    R.pct===null ? '' : `A disponibilidade de equipamentos foi de <b>${brN(R.pct,1)}%</b> (${R.disp} de ${R.tot}; meta ${brN(meta)}%).`,
+    D.imp.length ? `Houve improdutividade registrada: ${D.imp.map(r=>(r.motivo||'').toLowerCase()).join(', ')}.` : ''
+  ].filter(Boolean).join(' ');
+  const h2 = t => `<div style="font-size:14px;font-weight:700;margin:14px 0 4px">${t}</div>`;
+  return `<div id="relDia" style="width:760px;"><style>#relDia td,#relDia th{padding:3px 6px;text-transform:none;letter-spacing:0;font-weight:inherit;vertical-align:middle;border-bottom:1px solid #e6e9e7}#relDia table.semlinha td{border:none}#relDia .relTab td{font-size:9.5px}#relDia .relTab th{font-weight:700}</style><div style="width:760px;padding:10px 18px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff">
+    <div style="border-top:3px solid ${verde};padding-top:10px"><div style="font-size:22px;font-weight:700">Relatório Diário Gerencial – Corte de Vegetação</div>
+    <div style="font-size:11.5px;color:${mut};margin-top:3px">Contrato ${esc(contrato.nome)} · ${dataBR(d)} (${dow}) · Emitido em ${new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})}</div></div>
+    <table class="semlinha" style="width:100%;border-collapse:separate;margin:12px -4px 8px"><tr>
+      ${box('Efetivo x quadro', D.previsto?`${D.presentes} / ${D.previsto}`:D.presentes, pcEf===null?'pessoas presentes':`${brN(pcEf,0)}% do quadro previsto`, pcEf!==null && pcEf<100 ? verm : verde)}
+      ${box('Corte de vegetação', brN(D.m2)+' m²', `${D.conc.filter(x=>x.status==='Finalizado').length} área(s) concluída(s)`, verde)}
+      ${box('Produtividade', D.prodPessoa?brN(D.prodPessoa)+' m²':'—', 'por operador presente')}
+      ${box('Disponibilidade equip.', R.pct===null?'—':brN(R.pct,1)+'%', `${R.disp} de ${R.tot} · meta ${brN(meta)}%`, R.pct!==null&&R.pct>=meta?verde:verm)}</tr></table>
+    ${h2('Resumo do dia')}<p style="font-size:11.5px;line-height:1.5;margin:0">${resumo}</p>
+    ${h2('Efetivo: pessoas que trabalharam x quadro previsto')}
+    <table class="relTab" style="width:100%;border-collapse:collapse;font-size:9.5px"><thead><tr><th ${th}>Função</th><th ${th}>Turno</th><th ${th}>Previsto</th><th ${th}>Ativos</th><th ${th}>Trabalharam</th><th ${th}>Ausentes</th><th ${th}>Sem registro</th><th ${th}>Diferença</th></tr></thead>
+      <tbody>${lEf}<tr style="background:#f3f5f4;font-weight:700"><td>Total</td><td></td><td ${tr}>${D.previsto}</td><td ${tr}>${D.ativos}</td><td ${tr}>${D.presentes}</td><td ${tr}>${D.ausentes.length}</td><td ${tr}>${D.semReg||''}</td><td ${tr}>${dif(D.presentes-D.previsto)}</td></tr></tbody></table>
+    ${lAus?`<div style="font-size:12px;font-weight:700;margin:8px 0 3px">Ausências do dia</div><table class="relTab" style="width:100%;border-collapse:collapse;font-size:9.5px"><thead><tr><th ${th}>Colaborador</th><th ${th}>Função</th><th ${th}>Turno</th><th ${th}>Motivo</th></tr></thead><tbody>${lAus}</tbody></table>`:''}
+    ${h2('Produção – corte de vegetação')}
+    ${lProd?`<table class="relTab" style="width:100%;border-collapse:collapse;font-size:9.5px"><thead><tr><th ${th}>Lado</th><th ${th}>Área</th><th ${th}>Localização</th><th ${th}>Turno</th><th ${th}>Horário</th><th ${th}>m²</th><th ${th}>Status</th></tr></thead><tbody>${lProd}<tr style="background:#f3f5f4;font-weight:700"><td>Total concluído</td><td></td><td></td><td></td><td></td><td ${tr}>${brN(D.m2)}</td><td></td></tr></tbody></table>`:`<p style="font-size:11px;color:${mut};margin:0">Nenhuma área concluída nem atividade lançada no dia.</p>`}
+    ${ciclo?`<div style="font-size:12px;font-weight:700;margin:8px 0 3px">Posição do ciclo até o dia</div><table class="relTab" style="border-collapse:collapse;font-size:9.5px"><thead><tr><th ${th}>Lado</th><th ${th}>Ciclo</th><th ${th}>Executado</th><th ${th}>% do ciclo</th></tr></thead><tbody>${ciclo}</tbody></table>`:''}
+    ${h2('Disponibilidade de equipamentos')}
+    <table class="relTab" style="border-collapse:collapse;font-size:9.5px;width:60%"><thead><tr><th ${th}>Tipo</th><th ${th}>Total</th><th ${th}>Disponíveis</th><th ${th}>Indisponíveis</th><th ${th}>% disp.</th></tr></thead><tbody>${lEq}<tr style="background:#f3f5f4;font-weight:700"><td>Total</td><td ${tr}>${R.tot}</td><td ${tr}>${R.disp}</td><td ${tr}>${R.man+R.par}</td><td ${tr}>${R.pct===null?'—':brN(R.pct,1)+'%'}</td></tr></tbody></table>
+    ${foraEq?`<p style="font-size:10px;margin:5px 0 0"><b>Indisponíveis:</b> ${foraEq}</p>`:''}
+    ${lImp?`${h2('Improdutividade')}<p style="font-size:10.5px;margin:0">${lImp}</p>`:''}
+    <p style="font-size:9px;color:${mut};margin-top:12px">Efetivo pelo calendário de ocorrências do RH (presença do dia) comparado ao quadro previsto por função e turno. Produção pelas áreas do Lado AR/Terra concluídas no dia e pelas Atividades diárias. Produtividade = m² concluídos ÷ operadores de roçadeira, tratoristas e jardineiros presentes. Disponibilidade pelo cadastro e manutenções dos equipamentos. Gerado pelo SGC.</p></div></div>`;
+}
+function telaRelDiario(){
+  const d = est.relDia ||= addDias(hoje(), -1), D = dadosDiario(d), R = D.disp, pcEf = D.previsto ? D.presentes/D.previsto*100 : null;
+  return `<div class="card"><div class="filtros"><h2 style="margin:0">Relatório diário gerencial</h2><span style="flex:1"></span>
+      <label style="flex-direction:row;align-items:center;gap:6px">Dia <input type="date" id="rdDia" value="${d}" max="${hoje()}"></label>
+      <button id="rdAnt" title="Dia anterior">◀</button><button id="rdProx" title="Próximo dia" ${d>=hoje()?'disabled':''}>▶</button>
+      <button class="pri" id="rdPDF">📄 Gerar PDF</button></div>
+    ${D.abonado?`<p class="info" style="margin:8px 0 0">${esc(D.abonado)}.</p>`:''}${!D.temRH?`<p class="info" style="margin:8px 0 0">⚠️ Ainda não há presença lançada no RH para este dia: o efetivo sai zerado. Lance em RH → Ocorrências – calendário do mês.</p>`:''}
+    <div class="kpis" style="margin-top:10px">${kpi('Efetivo x quadro', D.previsto?`${D.presentes} / ${D.previsto}`:D.presentes, pcEf===null?'':num(pcEf,0)+'% do quadro')}${kpi('Corte de vegetação', num(D.m2,0)+' m²', D.conc.filter(x=>x.status==='Finalizado').length+' área(s) concluída(s)')}
+      ${kpi('Produtividade', D.prodPessoa?num(D.prodPessoa,0)+' m²':'—', 'por operador presente')}${kpi('Disponibilidade equip.', R.pct===null?'—':num(R.pct,1)+'%', `${R.disp} de ${R.tot} · meta ${num(metaDisp(),0)}%`)}</div></div>
+    <div class="card"><h2>Prévia do relatório</h2><div class="tabela-wrap" style="border:1px solid var(--line);border-radius:6px">${relDiarioHTML(d)}</div></div>`;
+}
+function prepRelDiario(){
+  const ir = d => { est.relDia = d > hoje() ? hoje() : d; renderTudo(); };
+  $('#rdDia')?.addEventListener('change', e=>ir(e.target.value || addDias(hoje(),-1)));
+  $('#rdAnt')?.addEventListener('click', ()=>ir(addDias(est.relDia,-1)));
+  $('#rdProx')?.addEventListener('click', ()=>ir(addDias(est.relDia,1)));
+  $('#rdPDF')?.addEventListener('click', ()=>gerarPdfDiario());
+}
+async function gerarPdfDiario(){
+  const d = est.relDia || addDias(hoje(),-1), nome = `Relatorio_diario_${d}.pdf`, caixa = document.createElement('div');
+  caixa.style.cssText = 'position:fixed;left:-10000px;top:0'; caixa.innerHTML = relDiarioHTML(d); document.body.appendChild(caixa);
   carregando(true);
   try{
     await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
