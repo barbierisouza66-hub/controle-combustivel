@@ -66,6 +66,7 @@
   .cal .d.st-P{background:#eef7f2}
   .cal .d.st-A{background:#fdf3f2}
   .cal .d.st-AT{background:#fdf5ee}
+  .cal .d .atarq{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:12px}.cal .d .atarq a{color:var(--pri);font-weight:600;word-break:break-all}.cal .d .atarq .btnarq{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border:1px dashed var(--warn);border-radius:6px;color:var(--warn);cursor:pointer;font-size:12px;background:#fff}.cal .d .atarq .btnarq.ok{border-style:solid}
   .cal .d.mudou{box-shadow:inset 3px 0 0 var(--warn)}
   .cal .d .n{font-weight:600;font-size:14px;display:flex;justify-content:space-between}
   .cal .d .n small{font-weight:400;color:var(--muted)}
@@ -266,7 +267,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '8.5';
+const VERSAO = '8.6';
 document.getElementById('versao').textContent = VERSAO;
 // Confere de tempos em tempos se foi publicada uma versão nova e avisa para recarregar.
 async function checarVersao(){
@@ -472,7 +473,7 @@ const ENT = {
     paraForm:r=>situacaoOc(r),
     aoMudar:(f,o)=>{ if(o.situacao==='Ausência' && !f.elements.dias.value && !f.elements.horas.value) f.elements.dias.value='1'; },
     cols:[col('Data',r=>dataBR(r.data)),col('Colaborador',r=>nomeColab(r.colabId)),col('Situação',r=>{ const x=situacaoOc(r); return tag(x.situacao, x.situacao==='Presença'?'':'d'); },{html:1}),
-      col('Motivo',r=>situacaoOc(r).motivo||''),col('Atestado',r=>situacaoOc(r).atestado||''),col('CID',r=>r.cid||''),
+      col('Motivo',r=>situacaoOc(r).motivo||''),col('Atestado',r=>situacaoOc(r).atestado||''),col('CID',r=>r.cid||''),col('Arquivo',r=>r.atestadoArq?.path?`<a href="#" data-veratest="${esc(r.atestadoArq.path)}">📎 ver</a>`:(situacaoOc(r).atestado==='Sim'?'<span class="tag w">falta anexar</span>':''),{html:1}),
       col('Dias',r=>r.dias?num(r.dias,1):'',{n:1,tot:l=>num(soma(l,r=>r.dias),1)}),col('Horas aus.',r=>situacaoOc(r).situacao==='Ausência'&&r.horas?num(r.horas):'',{n:1}),
       col('H. extra',r=>{ const h=heOc(r); return h?num(h):''; },{n:1,tot:l=>num(soma(l,heOc))}),col('Observação',r=>r.obs)] },
 
@@ -879,6 +880,10 @@ function aplicarFiltro(k){
   tb.querySelector(`[data-limpafiltro="${k}"]`).hidden = !ativo;
 }
 document.addEventListener('input', e=>{ const k = e.target.dataset?.fent; if(k) aplicarFiltro(k); });
+// Abrir atestado anexado (link temporário e seguro)
+document.addEventListener('click', async e=>{ const a = e.target.closest?.('[data-veratest]'); if(!a) return; e.preventDefault();
+  const w = window.open('', '_blank'); const { data, error } = await sb.storage.from(BUCKET_DOCS).createSignedUrl(a.dataset.veratest, 600);
+  if(error){ w?.close(); alert('Não foi possível abrir o atestado: '+error.message); return; } if(w) w.location = data.signedUrl; else location.href = data.signedUrl; });
 document.addEventListener('click', e=>{ const b = e.target.closest?.('[data-limpafiltro]'); if(!b) return; const k = b.dataset.limpafiltro;
   document.querySelectorAll(`[data-fent="${k}"]`).forEach(i=>i.value=''); aplicarFiltro(k); });
 function telaEntidade(k){
@@ -2496,6 +2501,8 @@ function telaCalendarioRH(){
       <select data-k="motivo" ${A?'':'hidden'} title="Motivo da ausência">${MOTIVOS_AUS.map(o=>`<option ${o===motivo?'selected':''}>${esc(o)}</option>`).join('')}</select>
       <label class="chk" data-w="at" ${A?'':'hidden'}><input type="checkbox" data-k="atest" ${AT?'checked':''}> Atestado</label>
       <input type="text" data-k="cid" placeholder="CID" maxlength="10" value="${esc(rec?.cid||'')}" ${AT?'':'hidden'} style="text-transform:uppercase">
+      <div class="atarq" data-w="arq" ${AT?'':'hidden'}>${rec?.atestadoArq?.path?`<a href="#" data-veratest="${esc(rec.atestadoArq.path)}" title="Abrir o atestado">📎 ver atestado</a>`:''}
+        <label class="btnarq ${rec?.atestadoArq?.path?'ok':''}" title="PDF ou foto do atestado (até 10 MB)">${rec?.atestadoArq?.path?'Trocar':'📎 Anexar atestado'}<input type="file" data-k="arq" accept="application/pdf,image/*" hidden></label><span class="s" data-o="arqnome"></span></div>
       <div class="campoh" data-w="ht" ${P?'':'hidden'}>
         <label><span>${abono?'Horas de HE realizadas':'Horas trabalhadas no dia'}</span>
           <input type="text" inputmode="decimal" data-k="ht" placeholder="ex.: 5 ou 5:30" title="Digite as horas feitas no dia (5, 5,5 ou 5:30). Vazio = ${jd?'jornada de '+num(jd)+' h':'dia inteiro ('+num(jDia(c))+' h)'}" value="${esc(ht?ht.replace('.',','):'')}"></label>
@@ -2518,7 +2525,7 @@ function telaCalendarioRH(){
       <span class="info" style="margin:0;color:var(--ink)">Valor da hora: <b id="calVHtxt">—</b> (salário ÷ ${num(div,0)} h)<br>HE dias úteis/sábado +${num(pctHE(),0)}% · domingos e feriados +${num(pctHE100(),0)}%</span></div>
     <div class="kpis" id="calResumo"></div><div id="calValores"></div>
     <div class="tabela-wrap"><div class="cal">${DIAS_CURTOS.map(x=>`<div class="cab">${x}</div>`).join('')}${cel.join('')}</div></div>
-    <p class="info">Marque <b>Presença</b> ou <b>Ausência</b> em cada dia. Na ausência, escolha o motivo e marque <b>Atestado</b> se houver (aparece o campo do CID).
+    <p class="info">Marque <b>Presença</b> ou <b>Ausência</b> em cada dia. Na ausência, escolha o motivo e marque <b>Atestado</b> se houver: aparecem o campo do CID e o botão <b>📎 Anexar atestado</b> (PDF ou foto).
       Na presença, informe as <b>horas trabalhadas</b> (vazio = jornada do dia). Trabalhou menos que a jornada? Lance as horas reais: a diferença vira desconto (atraso/saída).
       Domingos e feriados trabalhados entram como hora extra 100%. Feriados nacionais já estão no calendário; feriados municipais vão no cadastro do contrato. Depois clique em <b>Salvar mês</b>.</p></div>` + lista;
 }
@@ -2538,7 +2545,7 @@ function duracaoHE(ini, fim, intervalo){
 }
 function celulaCal(dv){
   const g = k => dv.querySelector(`[data-k=${k}]`), P = g('pres').checked, A = g('aus').checked, AT = A && g('atest').checked;
-  g('motivo').hidden = !A; dv.querySelector('[data-w=at]').hidden = !A; g('cid').hidden = !AT; dv.querySelector('[data-w=ht]').hidden = !P;
+  g('motivo').hidden = !A; dv.querySelector('[data-w=at]').hidden = !A; g('cid').hidden = !AT; dv.querySelector('[data-w=arq]').hidden = !AT; dv.querySelector('[data-w=ht]').hidden = !P;
   const ab = dv.querySelector('[data-o=abono]'); if(ab) ab.hidden = P;
   dv.classList.remove('st-P','st-A','st-AT'); if(P) dv.classList.add('st-P'); else if(AT) dv.classList.add('st-AT'); else if(A) dv.classList.add('st-A');
   const heIni = g('hei').value, heFim = g('hef').value, heInt = g('hint').value.trim(), htInf = horasTxt(g('ht').value);   // em folga/feriado o campo fica oculto (só lançamentos antigos)
@@ -2630,6 +2637,7 @@ function prepCalendarioRH(){
     if(k==='pres' && e.target.checked) dv.querySelector('[data-k=aus]').checked = false;   // presença e ausência se excluem
     if(k==='pres' && e.target.checked && dv.classList.contains('abonavel')) setTimeout(()=>dv.querySelector('[data-k=ht]').focus(), 0);
     if(k==='aus' && e.target.checked) dv.querySelector('[data-k=pres]').checked = false;
+    if(k==='arq'){ const f = e.target.files[0]; if(f && f.size > 10*1024*1024){ alert('Arquivo maior que 10 MB. Envie um PDF ou foto menor.'); e.target.value=''; return; } dv._arq = f || null; dv.querySelector('[data-o=arqnome]').textContent = f ? '✓ '+f.name+' (salvar mês)' : ''; }
     dv.classList.add('mudou'); dv.dataset.mudou = '1'; freqAlterada = true; resumoCal();
   });
   $('#calSal').addEventListener('input', ()=>{ freqAlterada = true; resumoCal(); });
@@ -2652,15 +2660,31 @@ function prepCalendarioRH(){
 }
 async function salvarCalendarioRH(){
   const cid = est.calColab, colab = L('colaboradores').find(x=>x.id===cid), regs = [], apagar = [];
-  document.querySelectorAll('.cal .d[data-mudou]').forEach(dv=>{
+  const arqRemover = [], arqNovos = [], celulas = [...document.querySelectorAll('.cal .d[data-mudou]')];
+  // Atestados anexados: envia antes de gravar o mês (PDF ou foto reduzida)
+  carregando(true);
+  try{
+    for(const dv of celulas){ const v = celulaCal(dv); if(!dv._arq || !v.A || !v.AT) continue;
+      const f = /^image\//.test(dv._arq.type) ? await comprimirFoto(dv._arq) : dv._arq, ext = f===dv._arq ? ((dv._arq.name.split('.').pop()||'pdf').toLowerCase().replace(/[^a-z0-9]/g,'')||'pdf') : 'jpg';
+      const path = `${contrato.id}/atestados/${cid}_${dv.dataset.d}_${Date.now()}.${ext}`;
+      const { error } = await sb.storage.from(BUCKET_DOCS).upload(path, f, { upsert:false, contentType: f.type || undefined });
+      if(error) throw error;
+      dv._arqSalvo = { path, nome:dv._arq.name, tam:f.size, enviado:hoje() }; arqNovos.push(path);
+    }
+  }catch(e){ carregando(false); if(arqNovos.length) sb.storage.from(BUCKET_DOCS).remove(arqNovos); alert('Não foi possível enviar o atestado: '+(e.message||e)); return; }
+  carregando(false);
+  celulas.forEach(dv=>{
     const d = dv.dataset.d, v = celulaCal(dv), ex = ocDoDia(cid, d);
-    if(!v.P && !v.A){ if(ex) apagar.push(ex.id); return; }
+    if(!v.P && !v.A){ if(ex){ apagar.push(ex.id); if(ex.atestadoArq?.path) arqRemover.push(ex.atestadoArq.path); } return; }
     const o = { ...(ex || { id:`oc_${cid}_${d}`, colabId:cid, data:d, obs:'', criadoPor:$('#usuarioEmail').textContent }) };
     ['motivo','atestado','cid','he50','he100','horasTrab','horasNaoTrab','heIni','heFim','heInt','htInf'].forEach(k=>delete o[k]);
     if(v.P){ const r = calcDia(colab, d, v.ht);
       Object.assign(o, { situacao:'Presença', tipo:'Presença', horasTrab:String(r.h), he50:String(+r.he50.toFixed(2)), he100:String(+r.he100.toFixed(2)), horasNaoTrab:String(+r.naoTrab.toFixed(2)) }); delete o.dias; delete o.horas;
       if(v.heIni || v.heFim) Object.assign(o, { heIni:v.heIni, heFim:v.heFim, heInt:v.heInt, htInf:v.htInf }); }
     else Object.assign(o, { situacao:'Ausência', motivo:v.motivo, atestado:v.AT?'Sim':'Não', cid:v.AT?v.cid:'', dias:(ex && situacaoOc(ex).situacao==='Ausência' && ex.dias) || '1', tipo:v.AT?'Atestado':v.motivo });
+    // arquivo do atestado: novo substitui o anterior; sem atestado (ou presença) o arquivo é apagado
+    if(v.A && v.AT && dv._arqSalvo){ if(ex?.atestadoArq?.path) arqRemover.push(ex.atestadoArq.path); o.atestadoArq = dv._arqSalvo; }
+    else if(!(v.A && v.AT) && o.atestadoArq){ if(o.atestadoArq.path) arqRemover.push(o.atestadoArq.path); delete o.atestadoArq; }
     regs.push(o);
   });
   const salNovo = numBR($('#calSal').value), salMudou = salNovo!=='' && Math.abs(+salNovo - salarioBase(colab)) > 0.004;
@@ -2672,12 +2696,13 @@ async function salvarCalendarioRH(){
     if(colabAlt){ const { id, ...dados } = colabAlt; linhas.push({ id, colecao:'colaboradores', contrato_id:contrato.id, dados, atualizado_em:new Date().toISOString() }); }
     if(linhas.length){ const { error } = await sb.from(TABELA).upsert(linhas); if(error) throw error; }
     if(apagar.length){ const { error } = await sb.from(TABELA).delete().in('id', apagar); if(error) throw error; }
-  }catch(e){ carregando(false); alert('Não foi possível salvar: '+(e.message||e)); return; }
+  }catch(e){ carregando(false); if(arqNovos.length) sb.storage.from(BUCKET_DOCS).remove(arqNovos); alert('Não foi possível salvar: '+(e.message||e)); return; }
   carregando(false);
+  if(arqRemover.length) sb.storage.from(BUCKET_DOCS).remove(arqRemover);
   const ids = new Set([...regs.map(r=>r.id), ...apagar]);
   db.ocorrencias = L('ocorrencias').filter(r=>!ids.has(r.id)).concat(regs);
   if(colabAlt){ const i = db.colaboradores.findIndex(x=>x.id===cid); if(i>-1) db.colaboradores[i] = colabAlt; }
-  freqAlterada = false; toast(`Calendário salvo: ${regs.length} dia(s)${apagar.length?`, ${apagar.length} removido(s)`:''}.`); renderTudo();
+  freqAlterada = false; toast(`Calendário salvo: ${regs.length} dia(s)${apagar.length?`, ${apagar.length} removido(s)`:''}${arqNovos.length?` · ${arqNovos.length} atestado(s) anexado(s)`:''}.`); renderTudo();
 }
 /* ===================== TELAS ===================== */
 function telaContratos(){
