@@ -267,7 +267,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '8.6';
+const VERSAO = '8.7';
 document.getElementById('versao').textContent = VERSAO;
 // Confere de tempos em tempos se foi publicada uma versão nova e avisa para recarregar.
 async function checarVersao(){
@@ -407,21 +407,28 @@ const ENT = {
   colaboradores: { nome:'colaborador', titulo:r=>r.nome, ordem:(a,b)=>String(a.nome).localeCompare(b.nome), campos:[
       {k:'nome',l:'Nome',req:1},{k:'matricula',l:'Matrícula'},{k:'funcao',l:'Função',t:'list',op:funcoes},{k:'admissao',l:'Admissão',t:'date',semDef:1},
       {k:'telefone',l:'Telefone'},{k:'turno',l:'Turno de trabalho',t:'select',op:['Diurno','Noturno']},
-      {k:'sqEntrada',l:'Seg a Qui – entrada',t:'time'},{k:'sqSaida',l:'Seg a Qui – saída',t:'time'},{k:'sqIntervalo',l:'Seg a Qui – intervalo (min)',t:'number',step:'5',def:'60'},
-      {k:'sxEntrada',l:'Sexta – entrada',t:'time'},{k:'sxSaida',l:'Sexta – saída',t:'time'},{k:'sxIntervalo',l:'Sexta – intervalo (min)',t:'number',step:'5',def:'60'},
+      {k:'escala',l:'Escala de trabalho',t:'select',op:['Segunda a sexta','12x36']},
+      {k:'plEntrada',l:'12x36 – entrada do plantão',t:'time',se:o=>o.escala==='12x36'},{k:'plSaida',l:'12x36 – saída do plantão',t:'time',se:o=>o.escala==='12x36'},{k:'plIntervalo',l:'12x36 – intervalo (min)',t:'number',step:'5',def:'60',se:o=>o.escala==='12x36'},
+      {k:'plBase',l:'12x36 – data de um plantão (referência)',t:'date',semDef:1,se:o=>o.escala==='12x36'},
+      {k:'sqEntrada',l:'Seg a Qui – entrada',t:'time',se:o=>o.escala!=='12x36'},{k:'sqSaida',l:'Seg a Qui – saída',t:'time',se:o=>o.escala!=='12x36'},{k:'sqIntervalo',l:'Seg a Qui – intervalo (min)',t:'number',step:'5',def:'60',se:o=>o.escala!=='12x36'},
+      {k:'sxEntrada',l:'Sexta – entrada',t:'time',se:o=>o.escala!=='12x36'},{k:'sxSaida',l:'Sexta – saída',t:'time',se:o=>o.escala!=='12x36'},{k:'sxIntervalo',l:'Sexta – intervalo (min)',t:'number',step:'5',def:'60',se:o=>o.escala!=='12x36'},
+      {k:'sbEntrada',l:'Sábado – entrada (se trabalha)',t:'time',se:o=>o.escala!=='12x36'},{k:'sbSaida',l:'Sábado – saída',t:'time',se:o=>o.escala!=='12x36'},{k:'sbIntervalo',l:'Sábado – intervalo (min)',t:'number',step:'5',def:'0',se:o=>o.escala!=='12x36'},
       {k:'horasDia',l:'Jornada diária (h) – calculada pelo horário',t:'number',step:'0.01'},{k:'horasSexta',l:'Jornada de sexta (h) – calculada',t:'number',step:'0.01'},{k:'horasSemana',l:'Jornada semanal (h) – calculada pelo horário',t:'number',step:'0.01'},{k:'salario',l:'Salário mensal (R$)',t:'moeda'},{k:'valorHora',l:'Valor da hora (R$) – só se não houver salário',t:'moeda'},{k:'dependentes',l:'Dependentes para IR',t:'number',step:'1',def:'0'},{k:'ativo',l:'Situação',t:'select',op:['Ativo','Afastado','Desligado']},{k:'dataAfast',l:'Data do afastamento',t:'date',semDef:1,se:o=>o.ativo==='Afastado'}],
     paraForm:r=>({ ativo:sitColab(r) }),
     validar:o=>o.ativo==='Afastado' && !o.dataAfast ? 'Informe a data do afastamento.' : '',
     extra:f=>{ const c = Object.fromEntries(new FormData(f).entries());
       // Preenche sozinho a jornada diária, de sexta e semanal a partir da escala (seg–qui × 4 + sexta)
-      const hq = hSegQui(c), hs = hSex(c), el = f.elements, auto = hq > 0 || hs > 0;
+      const el = f.elements;
+      if(e12x36(c)){ el.horasDia.value = +hPlantao(c).toFixed(2); el.horasSexta.value = ''; el.horasSemana.value = 42; [el.horasDia, el.horasSexta, el.horasSemana].forEach(i=>{ i.readOnly = true; i.classList.add('calc'); });
+        return `Escala 12x36: plantão de ${hhmm(hPlantao(c))} (dia sim, dia não${c.plBase?' a partir de '+dataBR(c.plBase):' – informe a data de um plantão'}) · média de 42 h/semana (divisor 210) · plantão em domingo/feriado não é hora extra; trabalho na folga = hora extra.`; }
+      const hq = hSegQui(c), hs = hSex(c), auto = hq > 0 || hs > 0;
       if(hq > 0) el.horasDia.value = +hq.toFixed(2);
       if(hs > 0) el.horasSexta.value = +hs.toFixed(2);
-      if(hq > 0 && hs > 0) el.horasSemana.value = +(4*hq + hs).toFixed(2);
+      if(hq > 0 && hs > 0) el.horasSemana.value = +(4*hq + hs + hSab(c)).toFixed(2);
       else if(hq > 0) el.horasSemana.value = +(5*hq).toFixed(2);
       [el.horasDia, el.horasSexta, el.horasSemana].forEach(i=>{ i.readOnly = auto; i.classList.toggle('calc', auto); });
-      return temHorario(c) ? `Jornada calculada: Seg a Qui ${hhmm(hSegQui(c))}/dia · Sexta ${hhmm(hSex(c))} · Semana ${hhmm(jSem(c))} (divisor ${num(jSem(c)*5,0)} h) · Sábado, domingo e feriado = hora extra` : 'Preencha os horários de seg a qui e de sexta para o sistema calcular a jornada (sábado, domingo e feriado viram hora extra).'; },
-    cols:[col('Nome',r=>r.nome),col('Matrícula',r=>r.matricula),col('Função',r=>r.funcao),col('Admissão',r=>dataBR(r.admissao)),col('Telefone',r=>r.telefone),col('Turno',r=>r.turno||'Diurno'),col('Horário',r=>textoHorario(r)),col('Jornada/dia',r=>temHorario(r)?`${hhmm(hSegQui(r))} · sex ${hhmm(hSex(r))}`:hhmm(jDia(r)),{n:1}),col('Semana',r=>`${hhmm(jSem(r))} (÷${num(jSem(r)*5,0)})`,{n:1}),col('Valor/hora',r=>salOculto(r)?'🔒':vHora(r)?brl(vHora(r)):'—',{n:1}),col('Situação',r=>sitTag(sitColab(r))+(sitColab(r)==='Afastado'&&r.dataAfast?`<div class="s">desde ${dataBR(r.dataAfast)}</div>`:''),{html:1})] },
+      return temHorario(c) ? `Jornada calculada: Seg a Qui ${hhmm(hSegQui(c))}/dia · Sexta ${hhmm(hSex(c))}${hSab(c)?` · Sábado ${hhmm(hSab(c))}`:''} · Semana ${hhmm(jSem(c))} (divisor ${num(jSem(c)*5,0)} h) · ${hSab(c)?'Domingo':'Sábado, domingo'} e feriado = hora extra` : 'Preencha os horários de seg a qui e de sexta para o sistema calcular a jornada (sábado, domingo e feriado viram hora extra).'; },
+    cols:[col('Nome',r=>r.nome),col('Matrícula',r=>r.matricula),col('Função',r=>r.funcao),col('Admissão',r=>dataBR(r.admissao)),col('Telefone',r=>r.telefone),col('Turno',r=>r.turno||'Diurno'),col('Escala',r=>r.escala||'Segunda a sexta'),col('Horário',r=>textoHorario(r)),col('Jornada/dia',r=>e12x36(r)?hhmm(hPlantao(r)):temHorario(r)?`${hhmm(hSegQui(r))} · sex ${hhmm(hSex(r))}`:hhmm(jDia(r)),{n:1}),col('Semana',r=>`${hhmm(jSem(r))} (÷${num(jSem(r)*5,0)})`,{n:1}),col('Valor/hora',r=>salOculto(r)?'🔒':vHora(r)?brl(vHora(r)):'—',{n:1}),col('Situação',r=>sitTag(sitColab(r))+(sitColab(r)==='Afastado'&&r.dataAfast?`<div class="s">desde ${dataBR(r.dataAfast)}</div>`:''),{html:1})] },
 
   equipamentos: { nome:'equipamento', titulo:r=>`${r.codigo}${r.controle?' (int. '+r.controle+')':''} – ${tipoEquip(r)}${r.modelo?' ('+r.modelo+')':''}`, ordem:(a,b)=>String(a.codigo).localeCompare(b.codigo), campos:[
       {k:'codigo',l:'Código / Patrimônio',req:1},{k:'controle',l:'Nº de controle interno'},{k:'tipo',l:'Tipo',t:'select',op:TIPOS_EQ},{k:'modelo',l:'Marca / Modelo'},{k:'placa',l:'Placa / Nº de série'},
@@ -2156,10 +2163,15 @@ function horasDoHorario(e, s, intervalo){
 }
 const hSegQui = c => horasDoHorario(c?.sqEntrada, c?.sqSaida, c?.sqIntervalo);
 const hSex = c => horasDoHorario(c?.sxEntrada, c?.sxSaida, c?.sxIntervalo);
+const hSab = c => horasDoHorario(c?.sbEntrada, c?.sbSaida, c?.sbIntervalo);
+const e12x36 = c => c?.escala==='12x36';
+const hPlantao = c => horasDoHorario(c?.plEntrada, c?.plSaida, c?.plIntervalo) || 11;
+// 12x36: dia sim, dia não a partir da data de referência (domingos e feriados do plantão já estão compensados na escala)
+const plantaoNoDia = (c, d) => !!c?.plBase && ((Math.round((new Date(d+'T12:00:00') - new Date(c.plBase+'T12:00:00'))/864e5) % 2) + 2) % 2 === 0;
 const temHorario = c => hSegQui(c) > 0 && hSex(c) > 0;
-const textoHorario = c => temHorario(c) ? `Seg–Qui ${c.sqEntrada}–${c.sqSaida} · Sex ${c.sxEntrada}–${c.sxSaida}` : '—';
-const jDia = c => temHorario(c) ? hSegQui(c) : (+c?.horasDia || jornada());
-const jSem = c => temHorario(c) ? 4*hSegQui(c) + hSex(c) : (+c?.horasSemana || jornadaSemana());
+const textoHorario = c => e12x36(c) ? `12x36 ${c.plEntrada||''}–${c.plSaida||''}` : temHorario(c) ? `Seg–Qui ${c.sqEntrada}–${c.sqSaida} · Sex ${c.sxEntrada}–${c.sxSaida}${hSab(c)?` · Sáb ${c.sbEntrada}–${c.sbSaida}`:''}` : '—';
+const jDia = c => e12x36(c) ? hPlantao(c) : temHorario(c) ? hSegQui(c) : (+c?.horasDia || jornada());
+const jSem = c => e12x36(c) ? 42 : temHorario(c) ? 4*hSegQui(c) + hSex(c) + hSab(c) : (+c?.horasSemana || jornadaSemana());   // 12x36: média de 42 h/semana (divisor 210)
 const vHora = c => +c?.salario ? +c.salario / (jSem(c)*5) : (+c?.valorHora || 0);   // salário ÷ divisor (44 h/sem → 220)
 const pctHE = () => (contrato?.adicionalHE===undefined || contrato?.adicionalHE==='') ? 50 : +contrato.adicionalHE;
 const minutos = t => { if(!t) return null; const [h,m] = String(t).split(':').map(Number); return isNaN(h) ? null : h*60+(m||0); };
@@ -2457,6 +2469,8 @@ const pctHE100 = () => (contrato?.adicionalHE100===undefined || contrato?.adicio
 function tipoDia(d){ const dow = new Date(d+'T12:00:00').getDay(); return feriado(d) ? 'fer' : dow===0 ? 'dom' : dow===6 ? 'sab' : 'util'; }
 const sabadoFolga = () => (contrato?.folgaSemanal || 'Sábado e domingo') !== 'Somente domingo';
 // Dia de folga semanal ou feriado: abonado automaticamente (remunerado, sem desconto); se trabalhar, vira hora extra.
+// Abono por colaborador: na 12x36 a folga é o dia fora do plantão; quem trabalha sábado não tem o sábado abonado
+function abonoDia(c, d){ if(e12x36(c)) return c.plBase ? (plantaoNoDia(c, d) ? '' : 'Folga da escala 12x36') : ''; if(hSab(c) && new Date(d+'T12:00:00').getDay()===6 && !feriado(d)) return ''; return diaAbonado(d); }
 function diaAbonado(d){
   if(feriado(d)) return 'Feriado – dia abonado';
   const dow = new Date(d+'T12:00:00').getDay();
@@ -2464,6 +2478,8 @@ function diaAbonado(d){
 }
 function jornadaDoDia(c, d){
   const t = tipoDia(d);
+  if(e12x36(c)) return plantaoNoDia(c, d) ? hPlantao(c) : 0;
+  if(temHorario(c) && hSab(c) && new Date(d+'T12:00:00').getDay()===6 && !feriado(d)) return hSab(c);
   if(temHorario(c)){ if(t!=='util') return 0; return new Date(d+'T12:00:00').getDay()===5 ? hSex(c) : hSegQui(c); }   // sábado, domingo e feriado: tudo é HE
   return t==='util' ? jDia(c) : t==='sab' && !sabadoFolga() ? Math.max(0, +(jSem(c) - 5*jDia(c)).toFixed(2)) : 0;
 }
@@ -2471,6 +2487,7 @@ function jornadaDoDia(c, d){
 function calcDia(c, d, htInformado){
   const dow = new Date(d+'T12:00:00').getDay(), padrao = temHorario(c) && dow===5 ? hSex(c) : jDia(c);   // campo vazio: horário daquele dia da semana
   const t = tipoDia(d), jd = jornadaDoDia(c, d), h = +htInformado || jd || padrao;
+  if(e12x36(c) && jd) return { h, normais:Math.min(h, jd), he50:Math.max(0, h-jd), he100:0, naoTrab:Math.max(0, jd-h) };   // plantão em domingo/feriado não é HE na 12x36
   if(t==='dom' || t==='fer') return { h, normais:0, he50:0, he100:h, naoTrab:0 };
   return { h, normais:Math.min(h, jd), he50:Math.max(0, h-jd), he100:0, naoTrab:Math.max(0, jd-h) };
 }
@@ -2488,7 +2505,7 @@ function telaCalendarioRH(){
   for(let i=0;i<primeiro;i++) cel.push('<div class="d fora"></div>');
   for(const d of per.datas){
     const dia = +d.slice(8), dow = new Date(d+'T12:00:00').getDay(), fer = feriado(d), rec = ocDoDia(cid, d), x = rec ? situacaoOc(rec) : {};
-    const P = x.situacao==='Presença', A = x.situacao==='Ausência', AT = A && x.atestado==='Sim', jd = jornadaDoDia(c, d), abono = diaAbonado(d);
+    const P = x.situacao==='Presença', A = x.situacao==='Ausência', AT = A && x.atestado==='Sim', jd = jornadaDoDia(c, d), abono = abonoDia(c, d);
     const motivo = x.motivo || 'Falta', temHE = !!(rec?.heIni || rec?.heFim);
     const htBruto = rec && P ? (temHE ? (abono ? rec.horasTrab : (rec.htInf||'')) : (rec.horasTrab || ((he50Oc(rec)||he100Oc(rec)) ? jd + he50Oc(rec) + he100Oc(rec) : ''))) : '';
     const ht = htBruto === '' || htBruto === undefined ? '' : String(+(+htBruto).toFixed(2));
@@ -2518,7 +2535,7 @@ function telaCalendarioRH(){
       <button id="calAnt" title="Colaborador anterior">◀</button>
       <select id="calColab" style="min-width:240px">${colabs.map(x=>`<option value="${x.id}" ${x.id===cid?'selected':''}>${esc(x.nome)}</option>`).join('')}</select>
       <button id="calProx" title="Próximo colaborador">▶</button>
-      <b title="Período de apuração do ponto (ajuste no cadastro do contrato)">${per.texto}</b><span class="info" style="margin:0">${esc(c.funcao||'')}${c.funcao?' · ':''}${temHorario(c) ? `Seg–Qui ${c.sqEntrada}–${c.sqSaida} (${hhmm(hSegQui(c))}) · Sex ${c.sxEntrada}–${c.sxSaida} (${hhmm(hSex(c))}) · ${hhmm(jSem(c))}/semana · sáb, dom e feriado = HE` : `jornada ${num(jDia(c))} h seg–sex · sábado ${num(jSab)} h · ${num(jSem(c))} h/semana · <b>cadastre o horário do colaborador</b>`}</span><span style="flex:1"></span>
+      <b title="Período de apuração do ponto (ajuste no cadastro do contrato)">${per.texto}</b><span class="info" style="margin:0">${esc(c.funcao||'')}${c.funcao?' · ':''}${e12x36(c) ? `Escala 12x36 · plantão ${c.plEntrada||'?'}–${c.plSaida||'?'} (${hhmm(hPlantao(c))}) · ${c.plBase?'dia sim, dia não':'<b style="color:var(--danger)">informe no cadastro a data de um plantão</b>'}` : temHorario(c) ? `Seg–Qui ${c.sqEntrada}–${c.sqSaida} (${hhmm(hSegQui(c))}) · Sex ${c.sxEntrada}–${c.sxSaida} (${hhmm(hSex(c))})${hSab(c)?` · Sáb ${c.sbEntrada}–${c.sbSaida} (${hhmm(hSab(c))})`:''} · ${hhmm(jSem(c))}/semana · ${hSab(c)?'dom':'sáb, dom'} e feriado = HE` : `jornada ${num(jDia(c))} h seg–sex · sábado ${num(jSab)} h · ${num(jSem(c))} h/semana · <b>cadastre o horário do colaborador</b>`}</span><span style="flex:1"></span>
       <button id="calUteis">Marcar dias úteis vazios como Presença (até hoje)</button><button class="pri" id="calSalvar">Salvar mês</button></div>
     <div class="valorbox"><b>💰 Valor financeiro de ${esc(c.nome)}</b>
       ${salOculto(c) ? `<label>Salário mensal (R$) <input type="text" id="calSal" value="" placeholder="🔒 restrito" disabled></label>` : `<label>Salário mensal (R$) <input type="text" inputmode="decimal" id="calSal" value="${sal?fmtBR(+sal.toFixed(2)):''}" placeholder="Ex.: 2.400,00" autocomplete="off"></label>`}
@@ -2570,7 +2587,7 @@ function resumoCal(){
         `Mês: ${hhmm(acH)}${acHE>0?` · HE ${hhmm(acHE)}`:''}`, vh && vHE ? `<b class="rs">HE ${brl(vHE)}</b> · mês ${brl(acR)}` : ''].filter(Boolean).join('<br>');
     } else {
       o.innerHTML = '';
-      if(v.A && diaAbonado(d)){ o.innerHTML = 'Dia abonado: ausência não desconta'; }
+      if(v.A && abonoDia(c, d)){ o.innerHTML = 'Dia abonado: ausência não desconta'; }
       else if(v.A && !v.AT && v.motivo==='Falta'){ faltas++; semanasFalta.add(semanaDe(d)[0]); o.innerHTML = '<b class="neg">Desconta dia + DSR</b>'; }
     }
     return v;
@@ -2580,7 +2597,7 @@ function resumoCal(){
   const vHE50 = h50*vh*f50, vHE100 = h100*vh*f100, dsrHE = uteis ? (vHE50+vHE100)/uteis*domFer : 0;
   const vDia = sal/30, descFaltas = faltas*vDia, descDSR = semanasFalta.size*vDia, descHoras = hNao*vh;
   const proventos = sal + vHE50 + vHE100 + dsrHE, descontos = descFaltas + descDSR + descHoras;
-  const abonados = dvs.filter((dv,i)=>diaAbonado(dv.dataset.d) && !vs[i].P).length, abonadosMotivo = vs.filter(v=>v.A && v.motivo==='Abonado').length;
+  const abonados = dvs.filter((dv,i)=>abonoDia(c, dv.dataset.d) && !vs[i].P).length, abonadosMotivo = vs.filter(v=>v.A && v.motivo==='Abonado').length;
   $('#calResumo').innerHTML = kpi('Presenças', vs.filter(v=>v.P).length) + kpi('Ausências', vs.filter(v=>v.A).length, faltas+' faltas sem atestado')
     + kpi('Com atestado', vs.filter(v=>v.AT).length) + kpi('Dias abonados', abonados, `folgas${domFer?' e feriados':''} sem trabalho${abonadosMotivo?` + ${abonadosMotivo} abono(s)`:''}`) + kpi('Horas trabalhadas no mês', hhmm(acH), hNao?`${hhmm(hNao)} abaixo da jornada`:'')
     + kpi('Horas extras no mês', hhmm(acHE), `50%: ${hhmm(h50)} · 100%: ${hhmm(h100)}`);
