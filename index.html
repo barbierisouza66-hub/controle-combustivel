@@ -267,7 +267,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '10.3';
+const VERSAO = '10.4';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -707,7 +707,7 @@ const COLECOES_CONTRATO = ['colaboradores','equipamentos','custos','lli','ladoar
 /* ===================== MÓDULOS E ABAS ===================== */
 const MODULOS = [
   { id:'geral', nome:'Visão geral', abas:[ {nome:'Resumo do mês', painel:()=>painelGeral()} ] },
-  { id:'combustivel', nome:'Operação', abas:[ {nome:'Produção de fardos – Prensagem', op:'col', painel:()=>telaPrensagem(), depois:()=>prepararForm('fardos')}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>prepararForm('improdutividade')}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
+  { id:'combustivel', nome:'Operação', abas:[ {nome:'Produção de fardos – Prensagem', op:'col', painel:()=>telaPrensagem(), depois:()=>prepPrensagem()}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>prepararForm('improdutividade')}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
   { id:'rh', nome:'RH', abas:[ {nome:'Painel', painel:()=>painelRH()}, {nome:'Ocorrências – calendário do mês', painel:()=>telaCalendarioRH(), depois:()=>prepCalendarioRH()}, {nome:'Quadro previsto e vagas', painel:()=>telaQuadroVagas(), depois:()=>{ prepararForm('quadro'); prepararForm('vagas'); }}, {nome:'Equipes', painel:()=>telaEquipes(), depois:()=>prepEquipes()} ] },
   { id:'equipamentos', nome:'Controle de Equipamentos', abas:[ {nome:'Painel', painel:()=>cardDispDiaria()+painelEquip(), depois:()=>prepDispDiaria()}, {nome:'Manutenções', painel:()=>graficoDispEquip() + telaEntidade('manutencoes'), depois:()=>prepararForm('manutencoes')}, {nome:'Documentos – CRLV e opacidade', painel:()=>telaDocsEquip(), depois:()=>prepDocsEquip()}, {nome:'Custos por equipamento', painel:()=>telaCustosEquip(), depois:()=>prepararForm('custos')}, {nome:'LLI', painel:()=>telaLLI(), depois:()=>prepLLI()} ] },
   { id:'containers', nome:'Manutenção de Containers', abas:[ {nome:'Painel', painel:()=>painelCont(), depois:()=>prepPainelCont()}, {nome:'Manutenção de container', painel:()=>telaMancont(), depois:()=>prepararForm('mancont')}, {nome:'Container', painel:()=>telaListaCont()} ] },
@@ -2133,12 +2133,69 @@ function telaPrensagem(){
   const totRes = RESIDUOS.map(([k,l])=>[l, soma(fd,r=>qtdRes(r,k))]), mx = Math.max(1, ...totRes.map(x=>x[1]));
   const barras = totRes.map(([l,v])=>`<tr><td>${l}</td><td style="width:55%"><div style="height:12px;background:var(--pri);border-radius:3px;width:${v?Math.max(2,v/mx*100):0}%"></div></td><td class="num">${num(v,0)}</td><td class="num s">${tot?num(v/tot*100,0)+'%':''}</td></tr>`).join('');
   const turnos = ['Diurno','Noturno'].map(t=>{ const l = fd.filter(r=>(r.turno||'Diurno')===t); return `<tr><td><b>${t}</b></td>${RESIDUOS.map(([k])=>{ const v = soma(l,r=>qtdRes(r,k)); return `<td class="num">${v?num(v,0):''}</td>`; }).join('')}<td class="num"><b>${num(soma(l,totalFardos),0)}</b></td></tr>`; }).join('');
-  return `<div class="card"><h2>Produção de fardos – Prensagem</h2><p class="info">Lance por dia, para cada operador de máquina fixa, quantos fardos fez de cada resíduo. O turno vem do cadastro do operador (pode ajustar). Os números abaixo são do mês selecionado no topo.</p>
+  const FF = est.ficha ||= { data:hoje(), turno:'Diurno', so:'escala' };
+  const cardFicha = `<div class="card"><div class="filtros"><h2 style="margin:0">🖨️ Fichas de contagem do dia (papel)</h2><span style="flex:1"></span>
+      <label style="flex-direction:row;align-items:center;gap:6px">Dia <input type="date" id="fiData" value="${FF.data}"></label>
+      <label style="flex-direction:row;align-items:center;gap:6px">Turno <select id="fiTurno">${['Diurno','Noturno'].map(t=>`<option ${FF.turno===t?'selected':''}>${t}</option>`).join('')}</select></label>
+      <label style="flex-direction:row;align-items:center;gap:6px">Prensistas <select id="fiSo"><option value="escala" ${FF.so==='escala'?'selected':''}>só quem está de plantão</option><option value="todos" ${FF.so==='todos'?'selected':''}>todos do turno</option><option value="branco" ${FF.so==='branco'?'selected':''}>1 ficha em branco</option></select></label>
+      <button class="pri" id="fiPDF">Gerar fichas</button></div>
+    <p class="info" style="margin:8px 0 0">Uma folha por prensista, com o nome já preenchido: ele marca um quadradinho a cada fardo, por tipo de resíduo. No fim do turno, some e lance abaixo.</p></div>`;
+  return cardFicha + `<div class="card"><h2>Produção de fardos – Prensagem</h2><p class="info">Lance por dia, para cada operador de máquina fixa, quantos fardos fez de cada resíduo. O turno vem do cadastro do operador (pode ajustar). Os números abaixo são do mês selecionado no topo.</p>
     <div class="kpis">${kpi('Fardos no mês', num(tot,0), dias+' dia(s) com produção')}${kpi('Turno diurno', num(porTurno('Diurno'),0))}${kpi('Turno noturno', num(porTurno('Noturno'),0))}${kpi('Média por dia', dias?num(tot/dias,1):'—')}${kpi('Maior produção', melhor?esc(melhor.c.nome?.split(' ')[0]||'—'):'—', melhor?num(melhor.t,0)+' fardos':'')}</div></div>
     <div class="card"><h2>Fardos por tipo de resíduo</h2><div class="tabela-wrap"><table><tbody>${barras}</tbody></table></div></div>
     <div class="card"><h2>Por turno</h2><div class="tabela-wrap"><table><thead><tr><th>Turno</th>${RESIDUOS.map(([,l])=>`<th class="num">${l}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>${turnos}</tbody></table></div></div>
     <div class="card"><h2>Produtividade por operador de máquina fixa</h2><div class="tabela-wrap"><table><thead><tr><th>Operador</th><th>Turno</th>${RESIDUOS.map(([,l])=>`<th class="num">${l}</th>`).join('')}<th class="num">Total</th><th class="num">Dias</th><th class="num">Fardos/dia</th></tr></thead>
       <tbody>${piv||'<tr><td class="vazio" colspan="11">Nenhum operador de máquina fixa cadastrado.</td></tr>'}</tbody></table></div></div>` + telaEntidade('fardos');
+}
+function opsDaFicha(){
+  const FF = est.ficha; if(FF.so==='branco') return [null];
+  const l = L('colaboradores').filter(c=>ativoColab(c) && ehOpPrensa(c) && turnoDe(c)===FF.turno && c.equipe!==ADM_EQ).sort((a,b)=>a.nome.localeCompare(b.nome));
+  if(FF.so==='todos') return l.length ? l : [null];
+  const doDia = l.filter(c=>!e12x36(c) || !baseDe(c) || plantaoNoDia(c, FF.data));
+  return doDia.length ? doDia : (l.length ? l : [null]);
+}
+function fichaPrensaHTML(){
+  const FF = est.ficha, ops = opsDaFicha(), verde='#1f6f4a', mut='#5f6b65', N = 50;
+  const dow = ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'][new Date(FF.data+'T12:00:00').getDay()];
+  const caixas = `<div style="display:flex;gap:6px">${Array.from({length:N/5},()=>`<div style="display:flex;gap:2px">${'<div style="width:13px;height:16px;border:1.2px solid #44504a;border-radius:2px"></div>'.repeat(5)}</div>`).join('')}</div>`;
+  const pagina = (c, i) => `<div style="width:1060px;padding:14px 20px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff;${i?'page-break-before:always':''}" class="${i?'html2pdf__page-break-antes':''}">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid ${verde};padding-bottom:6px">
+      <div><div style="font-size:20px;font-weight:700">Ficha diária de produção – Prensagem</div><div style="font-size:11px;color:${mut}">Contrato ${esc(contrato.nome)} · marque 1 quadradinho para cada fardo prensado</div></div>
+      <div style="font-size:11px;color:${mut};text-align:right">Nº ${String(i+1).padStart(2,'0')}</div></div>
+    <table style="width:100%;border-collapse:collapse;margin:10px 0;font-size:12.5px"><tr>
+      <td style="border:1px solid #c9d1cc;padding:7px 9px;width:44%"><span style="color:${mut};font-size:10px">PRENSISTA</span><div style="font-weight:700;font-size:15px;min-height:19px">${c?esc(c.nome):''}</div></td>
+      <td style="border:1px solid #c9d1cc;padding:7px 9px"><span style="color:${mut};font-size:10px">DATA</span><div style="font-weight:700;font-size:15px">${dataBR(FF.data)} <span style="font-weight:400;font-size:11px;color:${mut}">${dow}</span></div></td>
+      <td style="border:1px solid #c9d1cc;padding:7px 9px"><span style="color:${mut};font-size:10px">TURNO</span><div style="font-weight:700;font-size:15px">${FF.turno}${c?.equipe&&c.equipe!==ADM_EQ?` <span style="font-weight:400;font-size:11px;color:${mut}">· ${esc(c.equipe)}</span>`:''}</div></td>
+      <td style="border:1px solid #c9d1cc;padding:7px 9px"><span style="color:${mut};font-size:10px">PRENSA</span><div style="min-height:19px"></div></td></tr></table>
+    <table style="width:100%;border-collapse:collapse">
+      <thead><tr><th style="background:${verde};color:#fff;text-align:left;padding:6px 9px;font-size:12px;width:130px">Resíduo</th><th style="background:${verde};color:#fff;text-align:left;padding:6px 9px;font-size:12px">Fardos (1 quadradinho = 1 fardo · grupos de 5)</th><th style="background:${verde};color:#fff;padding:6px 9px;font-size:12px;width:90px">Total</th></tr></thead>
+      <tbody>${RESIDUOS.map(([,l],j)=>`<tr style="background:${j%2?'#f6f8f7':'#fff'}"><td style="border-bottom:1px solid #dfe4e1;padding:10px 9px;font-weight:700;font-size:14px">${l}</td><td style="border-bottom:1px solid #dfe4e1;padding:8px 9px">${caixas}<div style="height:5px"></div>${caixas}</td><td style="border-bottom:1px solid #dfe4e1;padding:8px"><div style="border:1.5px solid #44504a;border-radius:4px;height:38px"></div></td></tr>`).join('')}
+      <tr><td style="padding:10px 9px;font-weight:700;font-size:14px">TOTAL DO DIA</td><td style="padding:8px 9px;font-size:10.5px;color:${mut}">Se passar de 100 fardos em algum resíduo, continue no verso.</td><td style="padding:8px"><div style="border:2px solid ${verde};border-radius:4px;height:40px"></div></td></tr></tbody></table>
+    <table style="width:100%;border-collapse:collapse;margin-top:10px;font-size:11px"><tr>
+      <td style="border:1px solid #c9d1cc;padding:6px 9px;width:52%;height:58px;vertical-align:top"><span style="color:${mut};font-size:10px">OBSERVAÇÕES (paradas da prensa, falta de material, etc.)</span></td>
+      <td style="border:1px solid #c9d1cc;padding:6px 9px;vertical-align:bottom;text-align:center"><div style="border-top:1px solid #44504a;margin:0 10px;padding-top:3px">Assinatura do prensista</div></td>
+      <td style="border:1px solid #c9d1cc;padding:6px 9px;vertical-align:bottom;text-align:center"><div style="border-top:1px solid #44504a;margin:0 10px;padding-top:3px">Líder / supervisor</div></td></tr></table>
+    <div style="font-size:9px;color:${mut};margin-top:5px">Após o turno: lançar os totais em SGC → Operação → Produção de fardos – Prensagem. Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</div></div>`;
+  return { html: `<div>${ops.map(pagina).join('')}</div>`, n: ops.length };
+}
+async function gerarFichasPrensa(){
+  const { html, n } = fichaPrensaHTML(), FF = est.ficha, nome = `Fichas_prensagem_${FF.data}_${FF.turno}.pdf`;
+  const caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0'; caixa.innerHTML = html; document.body.appendChild(caixa);
+  carregando(true);
+  try{
+    await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
+    await html2pdf().set({ margin:[6,6,6,6], filename:nome, image:{type:'jpeg',quality:0.95}, html2canvas:{scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'landscape'}, pagebreak:{mode:['css'], before:'.html2pdf__page-break-antes'} }).from(caixa.firstElementChild).save();
+    toast(`${n} ficha(s) gerada(s): ${nome}`);
+  }catch(e){ console.error(e); const w = window.open('', '_blank'); if(w){ w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${nome}</title><style>@page{size:A4 landscape;margin:6mm}</style></head><body>${caixa.innerHTML}</body></html>`); w.document.close(); setTimeout(()=>w.print(), 600); } else alert('Não foi possível gerar as fichas: '+(e.message||e)); }
+  finally{ carregando(false); caixa.remove(); }
+}
+function prepPrensagem(){
+  prepararForm('fardos');
+  const FF = est.ficha;
+  $('#fiData')?.addEventListener('change', e=>{ FF.data = e.target.value || hoje(); });
+  $('#fiTurno')?.addEventListener('change', e=>{ FF.turno = e.target.value; });
+  $('#fiSo')?.addEventListener('change', e=>{ FF.so = e.target.value; });
+  $('#fiPDF')?.addEventListener('click', ()=>gerarFichasPrensa());
 }
 // Custos por equipamento: combustível (abastecimentos) + manutenções + outros custos lançados à parte
 function telaCustosEquip(){
