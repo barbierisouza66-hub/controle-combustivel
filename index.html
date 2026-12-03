@@ -267,7 +267,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '9.3';
+const VERSAO = '9.4';
 document.getElementById('versao').textContent = VERSAO;
 // Confere de tempos em tempos se foi publicada uma versão nova e avisa para recarregar.
 async function checarVersao(){
@@ -388,7 +388,11 @@ function ajustarVaga(o){
   return o;
 }
 const diasVaga = v => !v.abertura ? 0 : Math.max(0, Math.round((new Date((vagaAberta(v)?hoje():(v.fechamento||hoje()))+'T12:00:00') - new Date(v.abertura+'T12:00:00'))/864e5));
-const funcoes = () => [...new Set([...FUNCOES_PADRAO, ...L('quadro').map(q=>q.funcao), ...L('colaboradores').map(c=>c.funcao)].filter(Boolean))];
+// Funções: só as do próprio contrato (quadro previsto + colaboradores); contrato vazio usa a lista padrão
+const ordPt = (a,b) => a.localeCompare(b,'pt-BR');
+const funcoes = () => { const f = [...new Set([...L('quadro').map(q=>q.funcao), ...L('colaboradores').map(c=>c.funcao)].filter(Boolean))].sort(ordPt); return f.length ? f : FUNCOES_PADRAO; };
+// Vagas: só as funções do quadro previsto do contrato
+const funcoesVaga = () => { const f = [...new Set(L('quadro').map(q=>q.funcao).filter(Boolean))].sort(ordPt); return f.length ? f : funcoes(); };
 const materiais = () => [...new Set([...MATERIAIS_PADRAO, ...L('fardos').map(f=>f.material)].filter(Boolean))];
 const doMes = (lista, campo) => est.mes ? lista.filter(r=>String(r[campo]||'').slice(0,7)===est.mes) : lista;
 const jornada = () => +contrato?.jornada || 8;
@@ -450,7 +454,7 @@ const ENT = {
     cols:[col('Função',r=>r.funcao),col('Turno',r=>turnoDe(r)),col('Previsto',r=>num(r.previsto,0),{n:1,tot:l=>num(soma(l,r=>r.previsto),0)}),col('Ativos hoje',r=>num(ativosQ(r),0),{n:1,tot:l=>num(soma(l,ativosQ),0)}),col('Diferença (hoje − previsto)',r=>difTag(ativosQ(r)-(+r.previsto||0)),{n:1,html:1,tot:l=>{ const d=soma(l,ativosQ)-soma(l,r=>r.previsto); return d>0?'+'+d:String(d); }}),col('Observação',r=>r.obs)] },
 
   vagas: { nome:'vaga em aberto', titulo:r=>`${r.numero} – ${r.nome}`, ordem:(a,b)=>(vagaAberta(b)-vagaAberta(a)) || String(a.abertura).localeCompare(String(b.abertura)), campos:[
-      {k:'numero',l:'Nº da vaga',req:1},{k:'nome',l:'Nome da vaga (função)',t:'list',op:funcoes,req:1},{k:'turno',l:'Turno',t:'select',op:['Diurno','Noturno']},
+      {k:'numero',l:'Nº da vaga',req:1},{k:'nome',l:'Nome da vaga (função do quadro)',t:'list',op:funcoesVaga,req:1},{k:'turno',l:'Turno',t:'select',op:['Diurno','Noturno']},
       {k:'qtd',l:'Quantidade de posições',t:'number',step:'1',def:'1'},{k:'abertura',l:'Data de abertura',t:'date',req:1},
       {k:'status',l:'Situação da vaga',t:'select',op:['Aberta','Em seleção','Preenchida','Cancelada']},
       {k:'fechamento',l:'Data de fechamento',t:'date',semDef:1,se:o=>['Preenchida','Cancelada'].includes(o.status)},
