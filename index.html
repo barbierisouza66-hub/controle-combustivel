@@ -267,7 +267,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '9.4';
+const VERSAO = '9.5';
 document.getElementById('versao').textContent = VERSAO;
 // Confere de tempos em tempos se foi publicada uma versão nova e avisa para recarregar.
 async function checarVersao(){
@@ -353,6 +353,7 @@ const AUSENCIAS = ['Falta','Falta justificada','Atestado','Atraso / saída antec
 const MOTIVOS_AUS = ['Falta','Abonado','Falta justificada','Atraso / saída antecipada','Doença','Acidente de trabalho','Afastamento','Férias','Folga / banco de horas','Outro'];
 const FUNCOES_PADRAO = ['Jardineiro operador','Líder de áreas verdes','Operador de roçadeira','Motorista de trator','Ajudante geral','Coletor','Técnico agrícola','Ajudante de conservação e limpeza'];
 const MATERIAIS_PADRAO = ['Papelão','Plástico','Filme stretch','Big bag','Papel misto','Sucata metálica','Outro'];
+const EQUIPES = ['Equipe 01','Equipe 02'];
 const TIPOS_OPERACAO = ['Áreas verdes (roçada)','Manutenção de coletores','Ambos'];
 const TURNOS = ['1º turno','2º turno','3º turno','Administrativo'];
 
@@ -419,7 +420,8 @@ const ENT = {
       {k:'telefone',l:'Telefone'},{k:'turno',l:'Turno de trabalho',t:'select',op:['Diurno','Noturno']},
       {k:'escala',l:'Escala de trabalho',t:'select',op:['Segunda a sexta','12x36']},
       {k:'plEntrada',l:'12x36 – entrada do plantão',t:'time',se:o=>o.escala==='12x36'},{k:'plSaida',l:'12x36 – saída do plantão',t:'time',se:o=>o.escala==='12x36'},{k:'plIntervalo',l:'12x36 – intervalo (min)',t:'number',step:'5',def:'60',se:o=>o.escala==='12x36'},
-      {k:'plBase',l:'12x36 – data de um plantão (referência)',t:'date',semDef:1,se:o=>o.escala==='12x36'},
+      {k:'equipe',l:'12x36 – equipe',t:'select',vazio:'Sem equipe',op:EQUIPES,se:o=>o.escala==='12x36'},
+      {k:'plBase',l:'12x36 – data de um plantão (só se não tiver equipe)',t:'date',semDef:1,se:o=>o.escala==='12x36' && !o.equipe},
       {k:'sqEntrada',l:'Seg a Qui – entrada',t:'time',se:o=>o.escala!=='12x36'},{k:'sqSaida',l:'Seg a Qui – saída',t:'time',se:o=>o.escala!=='12x36'},{k:'sqIntervalo',l:'Seg a Qui – intervalo (min)',t:'number',step:'5',def:'60',se:o=>o.escala!=='12x36'},
       {k:'sxEntrada',l:'Sexta – entrada',t:'time',se:o=>o.escala!=='12x36'},{k:'sxSaida',l:'Sexta – saída',t:'time',se:o=>o.escala!=='12x36'},{k:'sxIntervalo',l:'Sexta – intervalo (min)',t:'number',step:'5',def:'60',se:o=>o.escala!=='12x36'},
       {k:'sbEntrada',l:'Sábado – entrada (se trabalha)',t:'time',se:o=>o.escala!=='12x36'},{k:'sbSaida',l:'Sábado – saída',t:'time',se:o=>o.escala!=='12x36'},{k:'sbIntervalo',l:'Sábado – intervalo (min)',t:'number',step:'5',def:'0',se:o=>o.escala!=='12x36'},
@@ -431,7 +433,7 @@ const ENT = {
       // Preenche sozinho a jornada diária, de sexta e semanal a partir da escala (seg–qui × 4 + sexta)
       const el = f.elements;
       if(e12x36(c)){ el.horasDia.value = +hPlantao(c).toFixed(2); el.horasSexta.value = ''; el.horasSemana.value = 42; [el.horasDia, el.horasSexta, el.horasSemana].forEach(i=>{ i.readOnly = true; i.classList.add('calc'); });
-        return `Escala 12x36: plantão de ${hhmm(hPlantao(c))} (dia sim, dia não${c.plBase?' a partir de '+dataBR(c.plBase):' – informe a data de um plantão'}) · média de 42 h/semana (divisor 210) · plantão em domingo/feriado não é hora extra; trabalho na folga = hora extra.`; }
+        return `Escala 12x36: plantão de ${hhmm(hPlantao(c))} (dia sim, dia não${baseDe(c)?' a partir de '+dataBR(baseDe(c))+(c.equipe?' · '+c.equipe:''):' – informe a equipe ou a data de um plantão'}) · média de 42 h/semana (divisor 210) · plantão em domingo/feriado não é hora extra; trabalho na folga = hora extra.`; }
       const hq = hSegQui(c), hs = hSex(c), auto = hq > 0 || hs > 0;
       if(hq > 0) el.horasDia.value = +hq.toFixed(2);
       if(hs > 0) el.horasSexta.value = +hs.toFixed(2);
@@ -671,7 +673,7 @@ const COLECOES_CONTRATO = ['colaboradores','equipamentos','custos','lli','ladoar
 const MODULOS = [
   { id:'geral', nome:'Visão geral', abas:[ {nome:'Resumo do mês', painel:()=>painelGeral()} ] },
   { id:'combustivel', nome:'Operação', abas:[ {nome:'Painel', op:'col', painel:()=>painelColetores(), depois:()=>prepPainelCol()}, {nome:'Coletores', op:'col', ent:'coletores'}, {nome:'Manutenções de coletores', op:'col', painel:()=>telaMancol(), depois:()=>prepararForm('mancol')}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>prepararForm('improdutividade')}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
-  { id:'rh', nome:'RH', abas:[ {nome:'Painel', painel:()=>painelRH()}, {nome:'Ocorrências – calendário do mês', painel:()=>telaCalendarioRH(), depois:()=>prepCalendarioRH()}, {nome:'Quadro previsto e vagas', painel:()=>telaQuadroVagas(), depois:()=>{ prepararForm('quadro'); prepararForm('vagas'); }} ] },
+  { id:'rh', nome:'RH', abas:[ {nome:'Painel', painel:()=>painelRH()}, {nome:'Ocorrências – calendário do mês', painel:()=>telaCalendarioRH(), depois:()=>prepCalendarioRH()}, {nome:'Quadro previsto e vagas', painel:()=>telaQuadroVagas(), depois:()=>{ prepararForm('quadro'); prepararForm('vagas'); }}, {nome:'Equipes', painel:()=>telaEquipes(), depois:()=>prepEquipes()} ] },
   { id:'equipamentos', nome:'Controle de Equipamentos', abas:[ {nome:'Painel', painel:()=>cardDispDiaria()+painelEquip(), depois:()=>prepDispDiaria()}, {nome:'Manutenções', painel:()=>graficoDispEquip() + telaEntidade('manutencoes'), depois:()=>prepararForm('manutencoes')}, {nome:'Documentos – CRLV e opacidade', painel:()=>telaDocsEquip(), depois:()=>prepDocsEquip()}, {nome:'Custos por equipamento', painel:()=>telaCustosEquip(), depois:()=>prepararForm('custos')}, {nome:'LLI', painel:()=>telaLLI(), depois:()=>prepLLI()} ] },
   { id:'receita', nome:'Receita / Contrato', abas:[ {nome:'Painel', painel:()=>painelReceita(), depois:()=>prepReceita()}, {nome:'Faturamento e recebimentos', painel:()=>telaEntidade('receitas'), depois:()=>prepReceitas()}, {nome:'Documentos do contrato', painel:()=>telaDocsContrato(), depois:()=>prepDocsContrato()} ] },
   { id:'cadastros', nome:'Cadastros', abas:[ {nome:'Colaboradores', ent:'colaboradores'}, {nome:'Equipamentos', ent:'equipamentos'}, {nome:'Acessos de usuários', painel:()=>telaAcessos(), depois:()=>prepAcessos()} ] },
@@ -1328,6 +1330,33 @@ function jornadaPadraoForm(f, o){
   if(f.elements.plBase) f.elements.plBase.value = '';
   const ex = $('#extra_colaboradores'); if(ex) ex.textContent = ENT.colaboradores.extra(f);
   if(av) av.innerHTML = `✓ Escala e horários preenchidos conforme ${m.qtd>1?`os ${m.qtd}`:'o'} ${esc(o.funcao)}${m.doTurno?` do turno ${esc(o.turno||'Diurno')}`:''} já cadastrado${m.qtd>1?'s':''}. ${m.modelo.escala==='12x36'?'<b>Falta só a data de um plantão (turma).</b>':''} Pode ajustar se for diferente.`;
+}
+// ===== RH → Equipes (escala 12x36): Equipe 01 e Equipe 02 se revezam dia sim, dia não em cada turno =====
+function telaEquipes(){
+  const c12 = L('colaboradores').filter(c=>ativoColab(c) && e12x36(c)).sort(ENT.colaboradores.ordem), m = contrato.equipesBase || {}, turnos = ['Diurno','Noturno'];
+  const hojeEq = t => { const e = EQUIPES.find(e=>{ const b = baseEquipe(e, t); return b && plantaoNoDia({ equipe:e, turno:t }, hoje()); }); return e ? `<span class="tag">${e} hoje</span>` : ''; };
+  const datas = turnos.map(t=>`<tr><td><b>${t}</b></td>${EQUIPES.map(e=>`<td><input type="date" data-eqbase="${e}|${t}" value="${m[`${e}|${t}`]||''}" placeholder="${baseEquipe(e,t)||''}">${!m[`${e}|${t}`] && baseEquipe(e,t)?`<div class="s">automático: ${dataBR(baseEquipe(e,t))}</div>`:''}</td>`).join('')}<td>${hojeEq(t)}</td></tr>`).join('');
+  const blocos = turnos.map(t=>{ const doT = c12.filter(c=>turnoDe(c)===t); if(!doT.length) return '';
+    const funcs = [...new Set(doT.map(c=>c.funcao||'—'))].sort(ordPt);
+    const linhas = funcs.map(f=>{ const prev = soma(L('quadro').filter(q=>normF(q.funcao)===normF(f) && turnoDe(q)===t), q=>q.previsto), porEq = prev ? Math.ceil(prev/2) : 0;
+      const cel = e => { const l = doT.filter(c=>(c.funcao||'—')===f && (c.equipe||'')===e); const falta = e && porEq ? porEq - l.length : 0;
+        return `<td>${l.map(c=>{ const n = c.nome.trim().split(/\s+/); return esc(n.length>1 ? n[0]+' '+n[n.length-1] : n[0]); }).join('<br>')||'<span class="s">—</span>'}${falta>0?`<div><span class="tag d">faltando ${falta}</span></div>`:''}</td>`; };
+      return `<tr><td><b>${esc(f)}</b>${prev?`<div class="s">quadro ${prev} (${porEq} por equipe)</div>`:''}</td>${cel('Equipe 01')}${cel('Equipe 02')}${cel('')}</tr>`; }).join('');
+    return `<div class="card"><h2>Turno ${t}</h2><div class="tabela-wrap"><table><thead><tr><th>Função</th><th>Equipe 01</th><th>Equipe 02</th><th>Sem equipe</th></tr></thead><tbody>${linhas}</tbody></table></div></div>`; }).join('');
+  const lista = c12.map(c=>`<tr><td>${esc(c.nome)}</td><td>${esc(c.funcao||'')}</td><td>${turnoDe(c)}</td><td><select data-eqcolab="${c.id}"><option value="">Sem equipe</option>${EQUIPES.map(e=>`<option ${c.equipe===e?'selected':''}>${e}</option>`).join('')}</select></td><td>${baseDe(c)?(plantaoNoDia(c, hoje())?'<span class="tag">plantão</span>':'<span class="tag n">folga</span>'):'<span class="tag w">sem data</span>'}</td></tr>`).join('');
+  return `<div class="card"><h2>Equipes da escala 12x36</h2><p class="info">A Equipe 01 e a Equipe 02 de cada turno se revezam: quando uma trabalha, a outra folga. Informe <b>uma data em que a Equipe 01 trabalhou</b> em cada turno (a Equipe 02 fica automaticamente no dia seguinte). O calendário do RH usa isso para saber o dia de plantão e de folga de cada um.</p>
+    <div class="tabela-wrap"><table><thead><tr><th>Turno</th><th>Equipe 01 – data de um plantão</th><th>Equipe 02 – data de um plantão</th><th>Hoje</th></tr></thead><tbody>${datas}</tbody></table></div>
+    <div class="linha-botoes"><button class="pri" id="eqSalvarDatas">Salvar datas</button></div></div>
+    ${blocos || '<div class="card"><p class="info" style="margin:0">Nenhum colaborador ativo com escala 12x36 neste contrato.</p></div>'}
+    ${c12.length?`<div class="card"><h2>Colaboradores 12x36 – trocar de equipe</h2><p class="info">Mude a equipe na lista: grava na hora.</p><div class="tabela-wrap"><table><thead><tr><th>Colaborador</th><th>Função</th><th>Turno</th><th>Equipe</th><th>Hoje</th></tr></thead><tbody>${lista}</tbody></table></div></div>`:''}`;
+}
+function prepEquipes(){
+  $('#eqSalvarDatas')?.addEventListener('click', async ()=>{
+    const m = { ...(contrato.equipesBase||{}) }; document.querySelectorAll('[data-eqbase]').forEach(i=>{ if(i.value) m[i.dataset.eqbase] = i.value; else delete m[i.dataset.eqbase]; });
+    try{ await salvarContrato({ equipesBase:m }); toast('Datas das equipes salvas.'); }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); } renderTudo(); });
+  document.querySelectorAll('[data-eqcolab]').forEach(sel=>sel.addEventListener('change', async ()=>{
+    const c = L('colaboradores').find(x=>x.id===sel.dataset.eqcolab); if(!c) return;
+    try{ await gravar('colaboradores', { ...c, equipe:sel.value }); toast(`${c.nome.split(' ')[0]}: ${sel.value||'sem equipe'}.`); }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); } renderTudo(); }));
 }
 // Manutenção: a situação informada (Disponível / Em manutenção / Parado) atualiza o cadastro do equipamento
 async function sitEquipDaManut(o){
@@ -2204,7 +2233,14 @@ const hSab = c => horasDoHorario(c?.sbEntrada, c?.sbSaida, c?.sbIntervalo);
 const e12x36 = c => c?.escala==='12x36';
 const hPlantao = c => horasDoHorario(c?.plEntrada, c?.plSaida, c?.plIntervalo) || 11;
 // 12x36: dia sim, dia não a partir da data de referência (domingos e feriados do plantão já estão compensados na escala)
-const plantaoNoDia = (c, d) => !!c?.plBase && ((Math.round((new Date(d+'T12:00:00') - new Date(c.plBase+'T12:00:00'))/864e5) % 2) + 2) % 2 === 0;
+// Data de referência do plantão: a do colaborador ou a da equipe dele (equipes do mesmo turno alternam: a outra equipe = dia seguinte)
+function baseEquipe(equipe, turno){
+  const m = contrato?.equipesBase || {}, k = e => `${e}|${turno||'Diurno'}`;
+  if(m[k(equipe)]) return m[k(equipe)];
+  const outra = EQUIPES.find(e=>e!==equipe && m[k(e)]); return outra ? addDias(m[k(outra)], 1) : '';
+}
+const baseDe = c => c?.plBase || (c?.equipe ? baseEquipe(c.equipe, turnoDe(c)) : '');
+const plantaoNoDia = (c, d) => { const b = baseDe(c); return !!b && ((Math.round((new Date(d+'T12:00:00') - new Date(b+'T12:00:00'))/864e5) % 2) + 2) % 2 === 0; };
 const temHorario = c => hSegQui(c) > 0 && hSex(c) > 0;
 const textoHorario = c => e12x36(c) ? `12x36 ${c.plEntrada||''}–${c.plSaida||''}` : temHorario(c) ? `Seg–Qui ${c.sqEntrada}–${c.sqSaida} · Sex ${c.sxEntrada}–${c.sxSaida}${hSab(c)?` · Sáb ${c.sbEntrada}–${c.sbSaida}`:''}` : '—';
 const jDia = c => e12x36(c) ? hPlantao(c) : temHorario(c) ? hSegQui(c) : (+c?.horasDia || jornada());
@@ -2507,7 +2543,7 @@ function tipoDia(d){ const dow = new Date(d+'T12:00:00').getDay(); return feriad
 const sabadoFolga = () => (contrato?.folgaSemanal || 'Sábado e domingo') !== 'Somente domingo';
 // Dia de folga semanal ou feriado: abonado automaticamente (remunerado, sem desconto); se trabalhar, vira hora extra.
 // Abono por colaborador: na 12x36 a folga é o dia fora do plantão; quem trabalha sábado não tem o sábado abonado
-function abonoDia(c, d){ if(e12x36(c)) return c.plBase ? (plantaoNoDia(c, d) ? '' : 'Folga da escala 12x36') : ''; if(hSab(c) && new Date(d+'T12:00:00').getDay()===6 && !feriado(d)) return ''; return diaAbonado(d); }
+function abonoDia(c, d){ if(e12x36(c)) return baseDe(c) ? (plantaoNoDia(c, d) ? '' : 'Folga da escala 12x36') : ''; if(hSab(c) && new Date(d+'T12:00:00').getDay()===6 && !feriado(d)) return ''; return diaAbonado(d); }
 function diaAbonado(d){
   if(feriado(d)) return 'Feriado – dia abonado';
   const dow = new Date(d+'T12:00:00').getDay();
@@ -2572,7 +2608,7 @@ function telaCalendarioRH(){
       <button id="calAnt" title="Colaborador anterior">◀</button>
       <select id="calColab" style="min-width:240px">${colabs.map(x=>`<option value="${x.id}" ${x.id===cid?'selected':''}>${esc(x.nome)}</option>`).join('')}</select>
       <button id="calProx" title="Próximo colaborador">▶</button>
-      <b title="Período de apuração do ponto (ajuste no cadastro do contrato)">${per.texto}</b><span class="info" style="margin:0">${esc(c.funcao||'')}${c.funcao?' · ':''}${e12x36(c) ? `Escala 12x36 · plantão ${c.plEntrada||'?'}–${c.plSaida||'?'} (${hhmm(hPlantao(c))}) · ${c.plBase?'dia sim, dia não':'<b style="color:var(--danger)">informe no cadastro a data de um plantão</b>'}` : temHorario(c) ? `Seg–Qui ${c.sqEntrada}–${c.sqSaida} (${hhmm(hSegQui(c))}) · Sex ${c.sxEntrada}–${c.sxSaida} (${hhmm(hSex(c))})${hSab(c)?` · Sáb ${c.sbEntrada}–${c.sbSaida} (${hhmm(hSab(c))})`:''} · ${hhmm(jSem(c))}/semana · ${hSab(c)?'dom':'sáb, dom'} e feriado = HE` : `jornada ${num(jDia(c))} h seg–sex · sábado ${num(jSab)} h · ${num(jSem(c))} h/semana · <b>cadastre o horário do colaborador</b>`}</span><span style="flex:1"></span>
+      <b title="Período de apuração do ponto (ajuste no cadastro do contrato)">${per.texto}</b><span class="info" style="margin:0">${esc(c.funcao||'')}${c.funcao?' · ':''}${e12x36(c) ? `Escala 12x36 · plantão ${c.plEntrada||'?'}–${c.plSaida||'?'} (${hhmm(hPlantao(c))}) · ${baseDe(c)?`dia sim, dia não${c.equipe?' · '+esc(c.equipe):''}`:'<b style="color:var(--danger)">informe a equipe (RH → Equipes) ou a data de um plantão</b>'}` : temHorario(c) ? `Seg–Qui ${c.sqEntrada}–${c.sqSaida} (${hhmm(hSegQui(c))}) · Sex ${c.sxEntrada}–${c.sxSaida} (${hhmm(hSex(c))})${hSab(c)?` · Sáb ${c.sbEntrada}–${c.sbSaida} (${hhmm(hSab(c))})`:''} · ${hhmm(jSem(c))}/semana · ${hSab(c)?'dom':'sáb, dom'} e feriado = HE` : `jornada ${num(jDia(c))} h seg–sex · sábado ${num(jSab)} h · ${num(jSem(c))} h/semana · <b>cadastre o horário do colaborador</b>`}</span><span style="flex:1"></span>
       <button id="calUteis">Marcar dias úteis vazios como Presença (até hoje)</button><button class="pri" id="calSalvar">Salvar mês</button></div>
     <div class="valorbox"><b>💰 Valor financeiro de ${esc(c.nome)}</b>
       ${salOculto(c) ? `<label>Salário mensal (R$) <input type="text" id="calSal" value="" placeholder="🔒 restrito" disabled></label>` : `<label>Salário mensal (R$) <input type="text" inputmode="decimal" id="calSal" value="${sal?fmtBR(+sal.toFixed(2)):''}" placeholder="Ex.: 2.400,00" autocomplete="off"></label>`}
