@@ -267,7 +267,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '8.9';
+const VERSAO = '9.3';
 document.getElementById('versao').textContent = VERSAO;
 // Confere de tempos em tempos se foi publicada uma versão nova e avisa para recarregar.
 async function checarVersao(){
@@ -338,7 +338,13 @@ const STATUS_LA = ['Não executada','Em andamento','Executada'];
 const CLS_LA = { 'Executada':'', 'Em andamento':'w', 'Não executada':'d' };
 const COR_LA = { 'Executada':'#1f6f4a', 'Em andamento':'#d97706', 'Não executada':'#b42318' };
 const CAT_CUSTO = ['Peças','Mão de obra / serviço','Pneus','Lubrificantes / óleo','Locação / aluguel','IPVA / licenciamento / seguro','Outros'];
-const TIPOS_EQ = ['Trator','Roçadeira','Giro Zero','Roçadeira de Arraste – Simples','Roçadeira de Arraste – Dupla','Roçadeira de Arraste – Hidráulica','Motociclo','Caminhão','Reboque / Julieta','Empilhadeira','Lavadora de alta pressão','Prensa','Compactadora'];
+const TIPOS_EQ = ['Trator','Roçadeira','Giro Zero','Roçadeira de Arraste – Simples','Roçadeira de Arraste – Dupla','Roçadeira de Arraste – Hidráulica','Motociclo','Caminhão','Reboque / Julieta','Empilhadeira','Lavadora de alta pressão','Caixa roll-on','Prensa','Compactadora'];
+// Placa x nº de série: cadastros antigos tinham os dois no mesmo campo; o que não tem formato de placa vira nº de série
+const ehPlaca = v => /^[A-Z]{3}-?\d[A-Z0-9]\d{2}$/i.test(String(v||'').trim());
+const placaEq = r => r?.serie!==undefined ? (r.placa||'') : (ehPlaca(r?.placa) ? String(r.placa).toUpperCase() : '');
+const serieEq = r => r?.serie!==undefined ? (r.serie||'') : (r?.placa && !ehPlaca(r.placa) ? r.placa : '');
+// Tipos de equipamento: só os já cadastrados neste contrato (contrato sem equipamento usa a lista padrão)
+const tiposDoContrato = () => { const t = [...new Set(L('equipamentos').map(tipoEquip).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')); return t.length ? t : TIPOS_EQ; };
 const tipoEquip = r => r?.tipo==='Roçadeira Costal' ? 'Roçadeira' : (r?.tipo || '');   // 'Roçadeira Costal' antigo = Roçadeira
 const SIT_MANUT = ['Em manutenção','Parado','Disponível'];   // situação informada no lançamento da manutenção (atualiza o cadastro do equipamento)
 const SIT_EQ = ['Operando','Em manutenção','Parado','Inativo / Condenada'];
@@ -432,11 +438,12 @@ const ENT = {
     cols:[col('Nome',r=>r.nome),col('Matrícula',r=>r.matricula),col('Função',r=>r.funcao),col('Admissão',r=>dataBR(r.admissao)),col('Telefone',r=>r.telefone),col('Turno',r=>r.turno||'Diurno'),col('Escala',r=>r.escala||'Segunda a sexta'),col('Horário',r=>textoHorario(r)),col('Jornada/dia',r=>e12x36(r)?hhmm(hPlantao(r)):temHorario(r)?`${hhmm(hSegQui(r))} · sex ${hhmm(hSex(r))}`:hhmm(jDia(r)),{n:1}),col('Semana',r=>`${hhmm(jSem(r))} (÷${num(jSem(r)*5,0)})`,{n:1}),col('Valor/hora',r=>salOculto(r)?'🔒':vHora(r)?brl(vHora(r)):'—',{n:1}),col('Situação',r=>sitTag(sitColab(r))+(sitColab(r)==='Afastado'&&r.dataAfast?`<div class="s">desde ${dataBR(r.dataAfast)}</div>`:''),{html:1})] },
 
   equipamentos: { nome:'equipamento', titulo:r=>`${r.codigo}${r.controle?' (int. '+r.controle+')':''} – ${tipoEquip(r)}${r.modelo?' ('+r.modelo+')':''}`, ordem:(a,b)=>String(a.codigo).localeCompare(b.codigo), campos:[
-      {k:'codigo',l:'Código / Patrimônio',req:1},{k:'controle',l:'Nº de controle interno'},{k:'tipo',l:'Tipo',t:'select',op:()=>[...new Set([...TIPOS_EQ, ...L('equipamentos').map(tipoEquip).filter(Boolean)])]},{k:'modelo',l:'Marca / Modelo'},{k:'placa',l:'Placa / Nº de série'},
+      {k:'codigo',l:'Frota',req:1},{k:'controle',l:'Nº de controle interno'},{k:'tipo',l:'Tipo (escolha da lista ou digite um novo)',t:'list',op:tiposDoContrato},{k:'modelo',l:'Marca / Modelo (escolha da lista ou digite)',t:'list',op:()=>[...new Set(L('equipamentos').map(e=>e.modelo).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'))},{k:'placa',l:'Placa'},{k:'serie',l:'Nº de série / chassi'},
       {k:'combustivel',l:'Combustível padrão',t:'select',op:OPT_COMB},{k:'horimetro',l:'Horímetro / Km atual',t:'number',step:'0.1'},{k:'situacao',l:'Situação',t:'select',op:SIT_EQ}],
-    paraForm:r=>({ situacao:sitEquip(r), tipo:tipoEquip(r) }),
+    paraForm:r=>({ situacao:sitEquip(r), tipo:tipoEquip(r), placa:placaEq(r), serie:serieEq(r) }),
+    antesSalvar:o=>{ o.placa = String(o.placa||'').toUpperCase().replace(/[\s-]/g,''); return o; },
     manter:['crlv','opac'],
-    cols:[col('Código',r=>r.codigo),col('Nº controle interno',r=>r.controle),col('Tipo',r=>tipoEquip(r)),col('Modelo',r=>r.modelo),col('Placa / Série',r=>r.placa),col('Combustível',r=>r.combustivel),col('Horímetro',r=>r.horimetro?num(r.horimetro,1):'',{n:1}),col('Situação',r=>sitTag(sitEquip(r)),{html:1})] },
+    cols:[col('Frota',r=>r.codigo),col('Nº controle interno',r=>r.controle),col('Tipo',r=>tipoEquip(r)),col('Modelo',r=>r.modelo),col('Placa',r=>placaEq(r)),col('Nº de série',r=>serieEq(r)),col('Combustível',r=>r.combustivel),col('Horímetro',r=>r.horimetro?num(r.horimetro,1):'',{n:1}),col('Situação',r=>sitTag(sitEquip(r)),{html:1})] },
 
   quadro: { nome:'função no quadro', titulo:r=>`${r.funcao} – ${turnoDe(r)}`, ordem:(a,b)=>String(a.funcao).localeCompare(b.funcao) || turnoDe(a).localeCompare(turnoDe(b)), campos:[
       {k:'funcao',l:'Função',t:'list',op:funcoes,req:1},{k:'turno',l:'Turno',t:'select',op:['Diurno','Noturno']},{k:'previsto',l:'Quantidade prevista',t:'number',step:'1',req:1},{k:'obs',l:'Observação'}],
@@ -1350,7 +1357,7 @@ function telaDocsEquip(){
   const kpis = `<div class="kpis">${kpi('CRLV enviados', `${eq.length - sem(eq,'crlv')} de ${eq.length}`, `${sem(eq,'crlv')} sem arquivo`)}${kpi('CRLV vencidos', venc(eq,'crlv'), `${aVencer(eq,'crlv')} vencem em até 30 dias`)}
     ${kpi('Opacidade (caminhões)', `${cam.length - sem(cam,'opac')} de ${cam.length}`, `${sem(cam,'opac')} sem teste enviado`)}${kpi('Opacidade vencida', venc(cam,'opac'), `${aVencer(cam,'opac')} vencem em até 30 dias`)}</div>`;
   if(!eq.length) return kpis + '<div class="card"><p style="margin:0">Nenhum caminhão, trator ou motociclo ativo. Cadastre em <b>Cadastros → Equipamentos</b>.</p></div>';
-  const linhas = eq.map(e=>`<tr><td><b>${esc(e.codigo)}</b>${e.controle?`<div class="s">int. ${esc(e.controle)}</div>`:''}</td><td>${esc(tipoEquip(e))}</td><td>${esc(e.placa||'')}</td>${celDoc(e,'crlv')}${precisaOpac(e)?celDoc(e,'opac'):'<td class="s">só para caminhões</td>'}</tr>`).join('');
+  const linhas = eq.map(e=>`<tr><td><b>${esc(e.codigo)}</b>${e.controle?`<div class="s">int. ${esc(e.controle)}</div>`:''}</td><td>${esc(tipoEquip(e))}</td><td>${esc(placaEq(e))}</td>${celDoc(e,'crlv')}${precisaOpac(e)?celDoc(e,'opac'):'<td class="s">só para caminhões</td>'}</tr>`).join('');
   return kpis + `<div class="card"><h2>CRLV de caminhões, tratores e motociclos · teste de opacidade dos caminhões</h2>
     <p class="info">Envie o arquivo em PDF ou foto (até 10 MB). Informe o vencimento para o sistema avisar quando estiver perto de vencer. As datas são salvas assim que você muda o campo.</p>
     <div class="tabela-wrap"><table class="docs"><thead><tr><th>Equipamento</th><th>Tipo</th><th>Placa</th><th>CRLV</th><th>Teste de opacidade</th></tr></thead><tbody>${linhas}</tbody></table></div></div>`;
@@ -2008,7 +2015,7 @@ function relDispHTML(d){
     <table class="relTab" style="width:100%;border-collapse:collapse;font-size:9.5px"><thead><tr><th ${th}>Tipo</th><th ${th}>Total</th><th ${th}>Disponíveis</th><th ${th}>Em manutenção</th><th ${th}>Parados</th><th ${th}>% disponível</th></tr></thead>
       <tbody>${linhasTipo}<tr style="background:#f3f5f4;font-weight:700"><td>Total</td><td style="text-align:right">${r.tot}</td><td style="text-align:right">${r.disp}</td><td style="text-align:right">${r.man}</td><td style="text-align:right">${r.par}</td><td style="text-align:right">${r.pct===null?'—':brN(r.pct,1)+'%'}</td></tr></tbody></table>
     <div style="font-size:14px;font-weight:700;margin:14px 0 4px">Equipamentos indisponíveis no dia</div>
-    ${fora?`<table class="relTab" style="width:100%;border-collapse:collapse;font-size:9.5px"><thead><tr><th ${th}>Código</th><th ${th}>Tipo</th><th ${th}>Modelo</th><th ${th}>Situação</th><th ${th}>Desde</th><th ${th}>Dias</th><th ${th}>Defeito / serviço</th></tr></thead><tbody>${fora}</tbody></table>`:`<p style="font-size:11px;color:${mut};margin:0">Todos os equipamentos estavam disponíveis.</p>`}
+    ${fora?`<table class="relTab" style="width:100%;border-collapse:collapse;font-size:9.5px"><thead><tr><th ${th}>Frota</th><th ${th}>Tipo</th><th ${th}>Modelo</th><th ${th}>Situação</th><th ${th}>Desde</th><th ${th}>Dias</th><th ${th}>Defeito / serviço</th></tr></thead><tbody>${fora}</tbody></table>`:`<p style="font-size:11px;color:${mut};margin:0">Todos os equipamentos estavam disponíveis.</p>`}
     <div style="font-size:14px;font-weight:700;margin:16px 0 6px">Evolução – últimos 15 dias (% disponível)</div>
     ${barrasDispHTML(serie, meta, 110, 724)}
     <div style="font-size:9.5px;color:${mut};display:flex;gap:16px;margin-top:4px"><span><b style="color:${verde}">■</b> na meta</span><span><b style="color:${lar}">■</b> até 10 pontos abaixo</span><span><b style="color:${verm}">■</b> mais de 10 pontos abaixo</span></div>
@@ -2143,7 +2150,7 @@ function painelEquip(){
   const abertas = L('manutencoes').filter(m=>m.status!=='Concluída').sort((a,b)=>String(a.data).localeCompare(b.data)).map(m=>`<tr><td>${dataBR(m.data)}</td><td>${manutParada(m)?tagDias(diasParadoM(m)):''}</td><td>${esc(nomeEquip(m.equipId))}</td><td>${esc(m.descricao)}</td><td>${sitTag(m.status)}</td></tr>`);
   return `<div class="kpis">${kpi('Equipamentos ativos', r.eq.length)}${kpi('Operando', r.operando, r.eq.length?num(r.operando/r.eq.length*100,0)+'% da frota':'')}${kpi('Em manutenção', r.manut)}${kpi('Parados', r.parado)}
     ${kpi('Manutenções abertas', r.abertas)}${kpi('Manutenções no período', r.mt.length, num(r.horas)+' h parado · '+brl(r.custo))}</div>
-    <div class="grid2"><div class="card"><h2>Fora de operação</h2><div class="tabela-wrap"><table><thead><tr><th>Código</th><th>Situação</th><th>Dias parado</th><th>Desde</th><th>Tipo</th><th>Modelo</th></tr></thead><tbody>${fora.join('')||'<tr><td class="vazio" colspan="6">Todos operando.</td></tr>'}</tbody></table></div></div>
+    <div class="grid2"><div class="card"><h2>Fora de operação</h2><div class="tabela-wrap"><table><thead><tr><th>Frota</th><th>Situação</th><th>Dias parado</th><th>Desde</th><th>Tipo</th><th>Modelo</th></tr></thead><tbody>${fora.join('')||'<tr><td class="vazio" colspan="6">Todos operando.</td></tr>'}</tbody></table></div></div>
     <div class="card"><h2>Manutenções em aberto</h2><div class="tabela-wrap"><table><thead><tr><th>Abertura</th><th>Dias parado</th><th>Equipamento</th><th>Defeito / serviço</th><th>Status</th></tr></thead><tbody>${abertas.join('')||'<tr><td class="vazio" colspan="5">Nenhuma em aberto.</td></tr>'}</tbody></table></div></div></div>
     <div class="card"><h2>Custo de manutenção por equipamento</h2><div class="tabela-wrap">${tabelaBarras(['Equipamento','Custo'], agrupa(r.mt,m=>nomeEquip(m.equipId),m=>m.custo).filter(p=>p[1]>0), brl)}</div></div>
     <p class="info">A situação do equipamento muda sozinha ao lançar uma manutenção (Disponível, Em manutenção ou Parado). Também dá para mudar em Cadastros → Equipamentos.</p>`;
