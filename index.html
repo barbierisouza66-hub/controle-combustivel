@@ -267,7 +267,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '10.4';
+const VERSAO = '10.5';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -2133,13 +2133,13 @@ function telaPrensagem(){
   const totRes = RESIDUOS.map(([k,l])=>[l, soma(fd,r=>qtdRes(r,k))]), mx = Math.max(1, ...totRes.map(x=>x[1]));
   const barras = totRes.map(([l,v])=>`<tr><td>${l}</td><td style="width:55%"><div style="height:12px;background:var(--pri);border-radius:3px;width:${v?Math.max(2,v/mx*100):0}%"></div></td><td class="num">${num(v,0)}</td><td class="num s">${tot?num(v/tot*100,0)+'%':''}</td></tr>`).join('');
   const turnos = ['Diurno','Noturno'].map(t=>{ const l = fd.filter(r=>(r.turno||'Diurno')===t); return `<tr><td><b>${t}</b></td>${RESIDUOS.map(([k])=>{ const v = soma(l,r=>qtdRes(r,k)); return `<td class="num">${v?num(v,0):''}</td>`; }).join('')}<td class="num"><b>${num(soma(l,totalFardos),0)}</b></td></tr>`; }).join('');
-  const FF = est.ficha ||= { data:hoje(), turno:'Diurno', so:'escala' };
+  const FF = est.ficha ||= { data:hoje(), turno:'Todos', so:'todos' };
   const cardFicha = `<div class="card"><div class="filtros"><h2 style="margin:0">🖨️ Fichas de contagem do dia (papel)</h2><span style="flex:1"></span>
       <label style="flex-direction:row;align-items:center;gap:6px">Dia <input type="date" id="fiData" value="${FF.data}"></label>
-      <label style="flex-direction:row;align-items:center;gap:6px">Turno <select id="fiTurno">${['Diurno','Noturno'].map(t=>`<option ${FF.turno===t?'selected':''}>${t}</option>`).join('')}</select></label>
-      <label style="flex-direction:row;align-items:center;gap:6px">Prensistas <select id="fiSo"><option value="escala" ${FF.so==='escala'?'selected':''}>só quem está de plantão</option><option value="todos" ${FF.so==='todos'?'selected':''}>todos do turno</option><option value="branco" ${FF.so==='branco'?'selected':''}>1 ficha em branco</option></select></label>
+      <label style="flex-direction:row;align-items:center;gap:6px">Turno <select id="fiTurno">${[['Todos','Diurno e noturno'],['Diurno','Diurno'],['Noturno','Noturno']].map(([v,t])=>`<option value="${v}" ${FF.turno===v?'selected':''}>${t}</option>`).join('')}</select></label>
+      <label style="flex-direction:row;align-items:center;gap:6px">Prensistas <select id="fiSo"><option value="todos" ${FF.so==='todos'?'selected':''}>todos os operadores</option><option value="escala" ${FF.so==='escala'?'selected':''}>só quem está de plantão no dia</option><option value="branco" ${FF.so==='branco'?'selected':''}>1 ficha em branco</option></select></label>
       <button class="pri" id="fiPDF">Gerar fichas</button></div>
-    <p class="info" style="margin:8px 0 0">Uma folha por prensista, com o nome já preenchido: ele marca um quadradinho a cada fardo, por tipo de resíduo. No fim do turno, some e lance abaixo.</p></div>`;
+    <p class="info" style="margin:8px 0 0">Uma folha por operador de máquina fixa (${L('colaboradores').filter(c=>ativoColab(c) && ehOpPrensa(c)).length} cadastrados), com o nome e o turno já preenchidos: ele marca um quadradinho a cada fardo, por tipo de resíduo. No fim do turno, some e lance abaixo.</p></div>`;
   return cardFicha + `<div class="card"><h2>Produção de fardos – Prensagem</h2><p class="info">Lance por dia, para cada operador de máquina fixa, quantos fardos fez de cada resíduo. O turno vem do cadastro do operador (pode ajustar). Os números abaixo são do mês selecionado no topo.</p>
     <div class="kpis">${kpi('Fardos no mês', num(tot,0), dias+' dia(s) com produção')}${kpi('Turno diurno', num(porTurno('Diurno'),0))}${kpi('Turno noturno', num(porTurno('Noturno'),0))}${kpi('Média por dia', dias?num(tot/dias,1):'—')}${kpi('Maior produção', melhor?esc(melhor.c.nome?.split(' ')[0]||'—'):'—', melhor?num(melhor.t,0)+' fardos':'')}</div></div>
     <div class="card"><h2>Fardos por tipo de resíduo</h2><div class="tabela-wrap"><table><tbody>${barras}</tbody></table></div></div>
@@ -2149,7 +2149,7 @@ function telaPrensagem(){
 }
 function opsDaFicha(){
   const FF = est.ficha; if(FF.so==='branco') return [null];
-  const l = L('colaboradores').filter(c=>ativoColab(c) && ehOpPrensa(c) && turnoDe(c)===FF.turno && c.equipe!==ADM_EQ).sort((a,b)=>a.nome.localeCompare(b.nome));
+  const l = L('colaboradores').filter(c=>ativoColab(c) && ehOpPrensa(c) && (FF.turno==='Todos' || turnoDe(c)===FF.turno) && c.equipe!==ADM_EQ).sort((a,b)=>turnoDe(a).localeCompare(turnoDe(b)) || a.nome.localeCompare(b.nome));
   if(FF.so==='todos') return l.length ? l : [null];
   const doDia = l.filter(c=>!e12x36(c) || !baseDe(c) || plantaoNoDia(c, FF.data));
   return doDia.length ? doDia : (l.length ? l : [null]);
@@ -2165,7 +2165,7 @@ function fichaPrensaHTML(){
     <table style="width:100%;border-collapse:collapse;margin:10px 0;font-size:12.5px"><tr>
       <td style="border:1px solid #c9d1cc;padding:7px 9px;width:44%"><span style="color:${mut};font-size:10px">PRENSISTA</span><div style="font-weight:700;font-size:15px;min-height:19px">${c?esc(c.nome):''}</div></td>
       <td style="border:1px solid #c9d1cc;padding:7px 9px"><span style="color:${mut};font-size:10px">DATA</span><div style="font-weight:700;font-size:15px">${dataBR(FF.data)} <span style="font-weight:400;font-size:11px;color:${mut}">${dow}</span></div></td>
-      <td style="border:1px solid #c9d1cc;padding:7px 9px"><span style="color:${mut};font-size:10px">TURNO</span><div style="font-weight:700;font-size:15px">${FF.turno}${c?.equipe&&c.equipe!==ADM_EQ?` <span style="font-weight:400;font-size:11px;color:${mut}">· ${esc(c.equipe)}</span>`:''}</div></td>
+      <td style="border:1px solid #c9d1cc;padding:7px 9px"><span style="color:${mut};font-size:10px">TURNO</span><div style="font-weight:700;font-size:15px">${c ? turnoDe(c) : (FF.turno==='Todos' ? '' : FF.turno)}${c?.equipe&&c.equipe!==ADM_EQ?` <span style="font-weight:400;font-size:11px;color:${mut}">· ${esc(c.equipe)}</span>`:''}</div></td>
       <td style="border:1px solid #c9d1cc;padding:7px 9px"><span style="color:${mut};font-size:10px">PRENSA</span><div style="min-height:19px"></div></td></tr></table>
     <table style="width:100%;border-collapse:collapse">
       <thead><tr><th style="background:${verde};color:#fff;text-align:left;padding:6px 9px;font-size:12px;width:130px">Resíduo</th><th style="background:${verde};color:#fff;text-align:left;padding:6px 9px;font-size:12px">Fardos (1 quadradinho = 1 fardo · grupos de 5)</th><th style="background:${verde};color:#fff;padding:6px 9px;font-size:12px;width:90px">Total</th></tr></thead>
@@ -2179,7 +2179,7 @@ function fichaPrensaHTML(){
   return { html: `<div>${ops.map(pagina).join('')}</div>`, n: ops.length };
 }
 async function gerarFichasPrensa(){
-  const { html, n } = fichaPrensaHTML(), FF = est.ficha, nome = `Fichas_prensagem_${FF.data}_${FF.turno}.pdf`;
+  const { html, n } = fichaPrensaHTML(), FF = est.ficha, nome = `Fichas_prensagem_${FF.data}${FF.turno==='Todos'?'':'_'+FF.turno}.pdf`;
   const caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0'; caixa.innerHTML = html; document.body.appendChild(caixa);
   carregando(true);
   try{
