@@ -267,7 +267,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '10.8';
+const VERSAO = '10.9';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -359,7 +359,7 @@ const AUSENCIAS = ['Falta','Falta justificada','Atestado','Atraso / saída antec
 const MOTIVOS_AUS = ['Falta','Abonado','Falta justificada','Atraso / saída antecipada','Doença','Acidente de trabalho','Afastamento','Férias','Folga / banco de horas','Outro'];
 const FUNCOES_PADRAO = ['Jardineiro operador','Líder de áreas verdes','Operador de roçadeira','Motorista de trator','Ajudante geral','Coletor','Técnico agrícola','Ajudante de conservação e limpeza'];
 // Prensagem (Nestlé): fardos por tipo de resíduo, operador de máquina fixa e turno
-const RESIDUOS = [['fPapelao','Papelão'],['fKraft','Kraft'],['fPlastFino','Plástico fino'],['fPlastRigido','Plástico rígido'],['fBags','Bags'],['fTetra','Tetra Pak']];
+const RESIDUOS = [['fPapelao','Papelão'],['fKraft','Kraft'],['fPlastFino','Plástico fino'],['fPlastRigido','Plástico rígido'],['fBags','Bags'],['fTetra','Tetra Pak'],['fFitilho','Fitilho']];
 const ehOpPrensa = c => /maquina fixa|prensa/.test(normF(c?.funcao));
 // lançamentos antigos (um material por linha) continuam contando
 const qtdRes = (r, k) => { if(r[k]!==undefined && r[k]!=='') return +r[k]||0; if(!r.material) return 0; const m = normF(r.material), l = normF(RESIDUOS.find(x=>x[0]===k)[1]); return m===l || (k==='fBags' && /big ?bag|bag/.test(m)) ? +r.quantidade||0 : 0; };
@@ -690,25 +690,21 @@ ENT.mancont = { nome:'manutenção de container', data:'abertura', manter:['foto
   cols:[col('Abertura',r=>dataBR(r.abertura)),col('Container',r=>contDe(r.equipId)?.codigo||''),col('Dias',r=>r.status!=='Concluída'&&r.parado==='Sim'?tagDias(diasReparo(r)):`<span class="s">${diasReparo(r)}</span>`,{n:1,html:1}),
     col('Tipo',r=>r.tipo),col('Defeito / solicitação',r=>r.defeito),col('Status',r=>tagMC(r.status),{html:1}),col('Conclusão',r=>dataBR(r.conclusao)),col('Fora de uso',r=>r.parado||''),
     col('Custo',r=>r.custo?brl(r.custo):'',{n:1,tot:l=>brl(soma(l,r=>r.custo))}),col('Fotos',r=>(r.fotos||[]).length||'',{n:1}),col('Responsável',r=>r.responsavel)] };
-/* ===== Retirada de coletores dos Eco Pontos (operadores de empilhadeira) ===== */
+/* ===== Retirada de coletores (operadores de empilhadeira), por tipo de resíduo ===== */
 const ehOpEmp = c => /empilhadeira/.test(normF(c?.funcao));
-const ecopontos = () => (contrato?.ecopontos||[]).filter(Boolean);
-const kEP = n => 'ep_'+normF(n).replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');
-const qtdEP = (r, n) => +r[kEP(n)]||0;
-const totalColetas = r => soma(Object.keys(r).filter(k=>k.startsWith('ep_') || k==='qTotal'), k=>+r[k]||0);
-ENT.retiradas = { nome:'retirada de coletores', data:'data',
-  get campos(){ const eps = ecopontos(); return [
+const totalColetas = r => soma(RESIDUOS, ([k])=>+r[k]||0) + (+r.qTotal||0);
+ENT.retiradas = { nome:'retirada de coletores', data:'data', campos:[
     {k:'data',l:'Data',t:'date',req:1},{k:'colabId',l:'Operador de empilhadeira',t:'ref',ent:'colaboradores',filtro:c=>ativoColab(c) && (ehOpEmp(c) || !L('colaboradores').some(x=>ativoColab(x) && ehOpEmp(x))),req:1},
     {k:'turno',l:'Turno',t:'select',op:['Diurno','Noturno']},
-    ...(eps.length ? eps.map(n=>({k:kEP(n), l:`${n} (coletores)`, t:'number', step:'1'})) : [{k:'qTotal',l:'Coletores retirados',t:'number',step:'1'}]),
-    {k:'obs',l:'Observação',t:'textarea'}]; },
-  validar:o=>totalColetas(o) > 0 ? '' : 'Informe quantos coletores foram retirados em pelo menos um Eco Ponto.',
+    ...RESIDUOS.map(([k,l])=>({k, l:`${l} (coletores)`, t:'number', step:'1'})),
+    {k:'obs',l:'Observação',t:'textarea'}],
+  validar:o=>totalColetas(o) > 0 ? '' : 'Informe quantos coletores foram retirados de pelo menos um resíduo.',
   aoMudar:(f,o)=>{ const c = L('colaboradores').find(x=>x.id===o.colabId); if(c && f.dataset.turnoDe!==c.id){ f.elements.turno.value = turnoDe(c); f.dataset.turnoDe = c.id; } },
   ajustarForm:f=>{ f.dataset.turnoDe = ''; },
   extra:f=>`Total do lançamento: ${totalColetas(Object.fromEntries(new FormData(f).entries()))} coletor(es)`,
-  get cols(){ const eps = ecopontos(); return [col('Data',r=>dataBR(r.data)),col('Turno',r=>r.turno||''),col('Operador',r=>r.colabId?nomeColabH(r.colabId):'',{html:1}),
-    ...eps.map(n=>col(n,r=>qtdEP(r,n)||'',{n:1,tot:l2=>num(soma(l2,r=>qtdEP(r,n)),0)})),
-    col('Total',r=>`<b>${totalColetas(r)}</b>`,{n:1,html:1,tot:l2=>num(soma(l2,totalColetas),0)}),col('Observação',r=>r.obs)]; } };
+  cols:[col('Data',r=>dataBR(r.data)),col('Turno',r=>r.turno||''),col('Operador',r=>r.colabId?nomeColabH(r.colabId):'',{html:1}),
+    ...RESIDUOS.map(([k,l])=>col(l,r=>+r[k]||'',{n:1,tot:l2=>num(soma(l2,r=>+r[k]||0),0)})),
+    col('Total',r=>`<b>${totalColetas(r)}</b>`,{n:1,html:1,tot:l2=>num(soma(l2,totalColetas),0)}),col('Observação',r=>r.obs)] };
 ENT.frequencia = { nome:'frequência', data:'data', campos:[], cols:[] };
 // Ocorrências antigas tinham só "tipo": aqui viram situação/motivo/atestado.
 function situacaoOc(r){
@@ -2237,9 +2233,9 @@ function telaPrensagem(modo='lanc'){
     <div class="kpis">${kpi('Fardos no mês', num(tot,0), dias+' dia(s) com produção')}${kpi('Turno diurno', num(porTurno('Diurno'),0))}${kpi('Turno noturno', num(porTurno('Noturno'),0))}${kpi('Média por dia', dias?num(tot/dias,1):'—')}${kpi('Maior produção', melhor?esc(melhor.c.nome?.split(' ')[0]||'—'):'—', melhor?num(melhor.t,0)+' fardos':'')}</div></div>
     <div class="card"><h2>Fardos por tipo de resíduo</h2><div class="tabela-wrap"><table><tbody>${barras}</tbody></table></div></div>
     <div class="card"><h2>Por turno</h2><div class="tabela-wrap"><table><thead><tr><th>Turno</th>${RESIDUOS.map(([,l])=>`<th class="num">${l}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>${turnos}</tbody></table></div></div>
-    <div class="card"><h2>Produção por dia</h2><div class="tabela-wrap"><table><thead><tr><th>Dia</th>${RESIDUOS.map(([,l])=>`<th class="num">${l}</th>`).join('')}<th class="num">Total</th><th class="num">Operadores</th></tr></thead><tbody>${[...new Set(fd.map(r=>r.data))].sort().reverse().map(d=>{ const l = fd.filter(r=>r.data===d); return `<tr><td>${dataBR(d)}</td>${RESIDUOS.map(([k])=>{ const v = soma(l,r=>qtdRes(r,k)); return `<td class="num">${v?num(v,0):''}</td>`; }).join('')}<td class="num"><b>${num(soma(l,totalFardos),0)}</b></td><td class="num">${new Set(l.map(r=>r.colabId)).size}</td></tr>`; }).join('') || '<tr><td class="vazio" colspan="9">Nenhuma produção lançada no mês.</td></tr>'}</tbody></table></div></div>
+    <div class="card"><h2>Produção por dia</h2><div class="tabela-wrap"><table><thead><tr><th>Dia</th>${RESIDUOS.map(([,l])=>`<th class="num">${l}</th>`).join('')}<th class="num">Total</th><th class="num">Operadores</th></tr></thead><tbody>${[...new Set(fd.map(r=>r.data))].sort().reverse().map(d=>{ const l = fd.filter(r=>r.data===d); return `<tr><td>${dataBR(d)}</td>${RESIDUOS.map(([k])=>{ const v = soma(l,r=>qtdRes(r,k)); return `<td class="num">${v?num(v,0):''}</td>`; }).join('')}<td class="num"><b>${num(soma(l,totalFardos),0)}</b></td><td class="num">${new Set(l.map(r=>r.colabId)).size}</td></tr>`; }).join('') || `<tr><td class="vazio" colspan="${RESIDUOS.length+3}">Nenhuma produção lançada no mês.</td></tr>`}</tbody></table></div></div>
     <div class="card"><h2>Produtividade por operador de máquina fixa</h2><div class="tabela-wrap"><table><thead><tr><th>Operador</th><th>Turno</th>${RESIDUOS.map(([,l])=>`<th class="num">${l}</th>`).join('')}<th class="num">Total</th><th class="num">Dias</th><th class="num">Fardos/dia</th></tr></thead>
-      <tbody>${piv||'<tr><td class="vazio" colspan="11">Nenhum operador de máquina fixa cadastrado.</td></tr>'}</tbody></table></div></div>`;
+      <tbody>${piv||'<tr><td class="vazio" colspan="${RESIDUOS.length+5}">Nenhum operador de máquina fixa cadastrado.</td></tr>'}</tbody></table></div></div>`;
 }
 function opsDaFicha(){
   const FF = est.ficha; if(FF.so==='branco') return [null];
@@ -2293,7 +2289,7 @@ function prepPrensagem(){
 }
 /* ===================== RETIRADA DE COLETORES – EMPILHADEIRAS ===================== */
 function telaRetiradas(modo='lanc'){
-  const rt = doMes(L('retiradas'),'data'), tot = soma(rt, totalColetas), dias = new Set(rt.map(r=>r.data)).size, eps = ecopontos();
+  const rt = doMes(L('retiradas'),'data'), tot = soma(rt, totalColetas), dias = new Set(rt.map(r=>r.data)).size;
   const porTurno = t => soma(rt.filter(r=>(r.turno||'Diurno')===t), totalColetas);
   const ops = L('colaboradores').filter(c=>ativoColab(c) && ehOpEmp(c));
   const ids = [...new Set([...ops.map(c=>c.id), ...rt.map(r=>r.colabId).filter(Boolean)])];
@@ -2302,27 +2298,24 @@ function telaRetiradas(modo='lanc'){
   const kpis = `<div class="kpis">${kpi('Coletores retirados no mês', num(tot,0), dias+' dia(s) com lançamento')}${kpi('Turno diurno', num(porTurno('Diurno'),0))}${kpi('Turno noturno', num(porTurno('Noturno'),0))}${kpi('Média por dia', dias?num(tot/dias,1):'—')}${kpi('Maior retirada', melhor?esc(melhor.c.nome?.split(' ')[0]||'—'):'—', melhor?num(melhor.t,0)+' coletores':'')}</div>`;
   if(modo==='lanc'){
     const FR = est.fichaRt ||= { data:hoje(), turno:'Todos', so:'todos' };
-    return `<div class="card"><h2>📍 Eco Pontos</h2><p class="info">Um Eco Ponto por linha, na ordem em que aparecem na ficha e no lançamento. ${eps.length?`${eps.length} cadastrado(s).`:'<b>Nenhum cadastrado ainda</b>: enquanto isso o lançamento é só pelo total de coletores.'}</p>
-      <textarea id="rtEps" rows="${Math.max(3, Math.min(12, eps.length+1))}" style="width:100%" placeholder="Ex.: Eco Ponto Portaria&#10;Eco Ponto Refeitório&#10;Eco Ponto Fábrica 1">${esc(eps.join('\n'))}</textarea>
-      <div style="margin-top:8px"><button class="pri" id="rtSalvarEps">Salvar Eco Pontos</button></div></div>
-    <div class="card"><div class="filtros"><h2 style="margin:0">🖨️ Fichas de contagem do dia (papel)</h2><span style="flex:1"></span>
+    return `<div class="card"><div class="filtros"><h2 style="margin:0">🖨️ Fichas de contagem do dia (papel)</h2><span style="flex:1"></span>
       <label style="flex-direction:row;align-items:center;gap:6px">Dia <input type="date" id="rfData" value="${FR.data}"></label>
       <label style="flex-direction:row;align-items:center;gap:6px">Turno <select id="rfTurno">${[['Todos','Diurno e noturno'],['Diurno','Diurno'],['Noturno','Noturno']].map(([v,t])=>`<option value="${v}" ${FR.turno===v?'selected':''}>${t}</option>`).join('')}</select></label>
       <label style="flex-direction:row;align-items:center;gap:6px">Operadores <select id="rfSo"><option value="todos" ${FR.so==='todos'?'selected':''}>todos os operadores</option><option value="escala" ${FR.so==='escala'?'selected':''}>só quem está de plantão no dia</option><option value="branco" ${FR.so==='branco'?'selected':''}>1 ficha em branco</option></select></label>
       <button class="pri" id="rfPDF">Gerar fichas</button></div>
-      <p class="info" style="margin:8px 0 0">Uma folha por operador de empilhadeira (${ops.length} cadastrados), com nome e turno preenchidos: a cada coletor retirado ele marca um quadradinho na linha do Eco Ponto. No fim do turno, some e lance abaixo.</p></div>
-    <div class="card"><h2>Coletores – lançamento</h2><p class="info">Lance por dia, para cada operador de empilhadeira, quantos coletores retirou de cada Eco Ponto (somando a ficha de papel). Os resultados ficam no botão <b>Retirada de coletores</b>.</p>${kpis}</div>` + telaEntidade('retiradas');
+      <p class="info" style="margin:8px 0 0">Uma folha por operador de empilhadeira (${ops.length} cadastrados), com nome e turno preenchidos: a cada coletor retirado ele marca um quadradinho na linha do tipo de resíduo. No fim do turno, some e lance abaixo.</p></div>
+    <div class="card"><h2>Coletores – lançamento</h2><p class="info">Lance por dia, para cada operador de empilhadeira, quantos coletores retirou de cada tipo de resíduo (somando a ficha de papel). Os resultados ficam no botão <b>Retirada de coletores</b>.</p>${kpis}</div>` + telaEntidade('retiradas');
   }
-  const totEp = eps.map(n=>[n, soma(rt, r=>qtdEP(r,n))]), semEp = tot - soma(totEp, x=>x[1]); if(semEp>0) totEp.push(['Sem Eco Ponto informado', semEp]);
+  const totEp = RESIDUOS.map(([k,l])=>[l, soma(rt, r=>+r[k]||0)]);
   const mx = Math.max(1, ...totEp.map(x=>x[1]));
   const barras = totEp.map(([l,v])=>`<tr><td>${esc(l)}</td><td style="width:55%"><div style="height:12px;background:var(--pri);border-radius:3px;width:${v?Math.max(2,v/mx*100):0}%"></div></td><td class="num">${num(v,0)}</td><td class="num s">${tot?num(v/tot*100,0)+'%':''}</td></tr>`).join('');
-  const cabEp = eps.map(n=>`<th class="num">${esc(n)}</th>`).join(''), celEp = l => eps.map(n=>{ const v = soma(l,r=>qtdEP(r,n)); return `<td class="num">${v?num(v,0):''}</td>`; }).join('');
+  const cabEp = RESIDUOS.map(([,l])=>`<th class="num">${l}</th>`).join(''), celEp = l => RESIDUOS.map(([k])=>{ const v = soma(l,r=>+r[k]||0); return `<td class="num">${v?num(v,0):''}</td>`; }).join('');
   const turnos = ['Diurno','Noturno'].map(t=>{ const l = rt.filter(r=>(r.turno||'Diurno')===t); return `<tr><td><b>${t}</b></td>${celEp(l)}<td class="num"><b>${num(soma(l,totalColetas),0)}</b></td></tr>`; }).join('');
   const porDia = [...new Set(rt.map(r=>r.data))].sort().reverse().map(d=>{ const l = rt.filter(r=>r.data===d); return `<tr><td>${dataBR(d)}</td>${celEp(l)}<td class="num"><b>${num(soma(l,totalColetas),0)}</b></td><td class="num">${new Set(l.map(r=>r.colabId)).size}</td></tr>`; }).join('');
   const piv = linhas.map(x=>`<tr><td>${x.c.nome?nomeEsc(x.c, x.c.nome):'—'}${x.c.equipe?`<div class="s">${esc(x.c.equipe)}</div>`:''}</td><td>${esc(turnoDe(x.c))}</td>${celEp(x.l)}<td class="num"><b>${num(x.t,0)}</b></td><td class="num">${x.d||''}</td><td class="num">${x.d?num(x.t/x.d,1):''}</td></tr>`).join('');
-  const nc = eps.length;
-  return `<div class="card"><h2>Retirada de coletores – Eco Pontos</h2><p class="info">Coletores retirados dos Eco Pontos pelos operadores de empilhadeira no mês selecionado no topo. Para lançar ou imprimir as fichas, use <b>Coletores – lançamento</b>.</p>${kpis}</div>
-    <div class="card"><h2>Coletores por Eco Ponto</h2>${barras?`<div class="tabela-wrap"><table><tbody>${barras}</tbody></table></div>`:'<p class="info" style="margin:0">Cadastre os Eco Pontos em Coletores – lançamento.</p>'}</div>
+  const nc = RESIDUOS.length;
+  return `<div class="card"><h2>Retirada de coletores</h2><p class="info">Coletores retirados pelos operadores de empilhadeira no mês selecionado no topo. Para lançar ou imprimir as fichas, use <b>Coletores – lançamento</b>.</p>${kpis}</div>
+    <div class="card"><h2>Coletores por tipo de resíduo</h2><div class="tabela-wrap"><table><tbody>${barras}</tbody></table></div></div>
     <div class="card"><h2>Por turno</h2><div class="tabela-wrap"><table><thead><tr><th>Turno</th>${cabEp}<th class="num">Total</th></tr></thead><tbody>${turnos}</tbody></table></div></div>
     <div class="card"><h2>Retiradas por dia</h2><div class="tabela-wrap"><table><thead><tr><th>Dia</th>${cabEp}<th class="num">Total</th><th class="num">Operadores</th></tr></thead><tbody>${porDia||`<tr><td class="vazio" colspan="${nc+3}">Nenhuma retirada lançada no mês.</td></tr>`}</tbody></table></div></div>
     <div class="card"><h2>Produtividade por operador de empilhadeira</h2><div class="tabela-wrap"><table><thead><tr><th>Operador</th><th>Turno</th>${cabEp}<th class="num">Total</th><th class="num">Dias</th><th class="num">Coletores/dia</th></tr></thead>
@@ -2336,14 +2329,14 @@ function opsDaFichaRt(){
   return doDia.length ? doDia : (l.length ? l : [null]);
 }
 function fichaRetiradaHTML(){
-  const FR = est.fichaRt, ops = opsDaFichaRt(), verde='#1f6f4a', mut='#5f6b65', eps = ecopontos();
-  const linhas = eps.length ? eps : Array(8).fill('');
+  const FR = est.fichaRt, ops = opsDaFichaRt(), verde='#1f6f4a', mut='#5f6b65';
+  const linhas = RESIDUOS.map(x=>x[1]);
   const dupla = linhas.length <= 7, N = 50, alt = linhas.length > 10 ? 6 : 10;
   const dow = ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'][new Date(FR.data+'T12:00:00').getDay()];
   const caixas = `<div style="display:flex;gap:6px">${Array.from({length:N/5},()=>`<div style="display:flex;gap:2px">${'<div style="width:13px;height:16px;border:1.2px solid #44504a;border-radius:2px"></div>'.repeat(5)}</div>`).join('')}</div>`;
   const pagina = (c, i) => `<div style="width:1060px;padding:14px 20px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff" class="${i?'html2pdf__page-break-antes':''}">
     <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid ${verde};padding-bottom:6px">
-      <div><div style="font-size:20px;font-weight:700">Ficha diária – Retirada de coletores dos Eco Pontos</div><div style="font-size:11px;color:${mut}">Contrato ${esc(contrato.nome)} · marque 1 quadradinho para cada coletor retirado</div></div>
+      <div><div style="font-size:20px;font-weight:700">Ficha diária – Retirada de coletores</div><div style="font-size:11px;color:${mut}">Contrato ${esc(contrato.nome)} · marque 1 quadradinho para cada coletor retirado</div></div>
       <div style="font-size:11px;color:${mut};text-align:right">Nº ${String(i+1).padStart(2,'0')}</div></div>
     <table style="width:100%;border-collapse:collapse;margin:10px 0;font-size:12.5px"><tr>
       <td style="border:1px solid #c9d1cc;padding:7px 9px;width:44%"><span style="color:${mut};font-size:10px">OPERADOR DE EMPILHADEIRA</span><div style="font-weight:700;font-size:15px;min-height:19px">${c?esc(c.nome):''}</div></td>
@@ -2351,11 +2344,11 @@ function fichaRetiradaHTML(){
       <td style="border:1px solid #c9d1cc;padding:7px 9px"><span style="color:${mut};font-size:10px">TURNO</span><div style="font-weight:700;font-size:15px">${c ? turnoDe(c) : (FR.turno==='Todos' ? '' : FR.turno)}${c?.equipe&&c.equipe!==ADM_EQ?` <span style="font-weight:400;font-size:11px;color:${mut}">· ${esc(c.equipe)}</span>`:''}</div></td>
       <td style="border:1px solid #c9d1cc;padding:7px 9px"><span style="color:${mut};font-size:10px">EMPILHADEIRA (FROTA)</span><div style="min-height:19px"></div></td></tr></table>
     <table style="width:100%;border-collapse:collapse">
-      <thead><tr><th style="background:${verde};color:#fff;text-align:left;padding:6px 9px;font-size:12px;width:170px">Eco Ponto</th><th style="background:${verde};color:#fff;text-align:left;padding:6px 9px;font-size:12px">Coletores retirados (1 quadradinho = 1 coletor · grupos de 5)</th><th style="background:${verde};color:#fff;padding:6px 9px;font-size:12px;width:90px">Total</th></tr></thead>
+      <thead><tr><th style="background:${verde};color:#fff;text-align:left;padding:6px 9px;font-size:12px;width:170px">Resíduo</th><th style="background:${verde};color:#fff;text-align:left;padding:6px 9px;font-size:12px">Coletores retirados (1 quadradinho = 1 coletor · grupos de 5)</th><th style="background:${verde};color:#fff;padding:6px 9px;font-size:12px;width:90px">Total</th></tr></thead>
       <tbody>${linhas.map((n,j)=>`<tr style="background:${j%2?'#f6f8f7':'#fff'}"><td style="border-bottom:1px solid #dfe4e1;padding:${alt}px 9px;font-weight:700;font-size:13px">${n?esc(n):`<div style="border-bottom:1px solid #9aa5a0;height:18px"></div>`}</td><td style="border-bottom:1px solid #dfe4e1;padding:${dupla?8:5}px 9px">${caixas}${dupla?`<div style="height:5px"></div>${caixas}`:''}</td><td style="border-bottom:1px solid #dfe4e1;padding:${dupla?8:5}px"><div style="border:1.5px solid #44504a;border-radius:4px;height:${dupla?38:22}px"></div></td></tr>`).join('')}
-      <tr><td style="padding:10px 9px;font-weight:700;font-size:14px">TOTAL DO DIA</td><td style="padding:8px 9px;font-size:10.5px;color:${mut}">Se faltar quadradinho em algum Eco Ponto, continue no verso.</td><td style="padding:8px"><div style="border:2px solid ${verde};border-radius:4px;height:36px"></div></td></tr></tbody></table>
+      <tr><td style="padding:10px 9px;font-weight:700;font-size:14px">TOTAL DO DIA</td><td style="padding:8px 9px;font-size:10.5px;color:${mut}">Se faltar quadradinho em algum resíduo, continue no verso.</td><td style="padding:8px"><div style="border:2px solid ${verde};border-radius:4px;height:36px"></div></td></tr></tbody></table>
     <table style="width:100%;border-collapse:collapse;margin-top:10px;font-size:11px"><tr>
-      <td style="border:1px solid #c9d1cc;padding:6px 9px;width:52%;height:52px;vertical-align:top"><span style="color:${mut};font-size:10px">OBSERVAÇÕES (coletor danificado, Eco Ponto sem acesso, empilhadeira parada, etc.)</span></td>
+      <td style="border:1px solid #c9d1cc;padding:6px 9px;width:52%;height:52px;vertical-align:top"><span style="color:${mut};font-size:10px">OBSERVAÇÕES (coletor danificado, empilhadeira parada, etc.)</span></td>
       <td style="border:1px solid #c9d1cc;padding:6px 9px;vertical-align:bottom;text-align:center"><div style="border-top:1px solid #44504a;margin:0 10px;padding-top:3px">Assinatura do operador</div></td>
       <td style="border:1px solid #c9d1cc;padding:6px 9px;vertical-align:bottom;text-align:center"><div style="border-top:1px solid #44504a;margin:0 10px;padding-top:3px">Líder / supervisor</div></td></tr></table>
     <div style="font-size:9px;color:${mut};margin-top:5px">Após o turno: lançar os totais em SGC → Operação → Coletores – lançamento. Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</div></div>`;
@@ -2379,11 +2372,6 @@ function prepRetiradas(){
   $('#rfTurno')?.addEventListener('change', e=>{ FR.turno = e.target.value; });
   $('#rfSo')?.addEventListener('change', e=>{ FR.so = e.target.value; });
   $('#rfPDF')?.addEventListener('click', ()=>gerarFichasRetirada());
-  $('#rtSalvarEps')?.addEventListener('click', async ()=>{
-    const v = [...new Set($('#rtEps').value.split('\n').map(x=>x.trim()).filter(Boolean))];
-    try{ await salvarContrato({ ecopontos:v }); toast(`${v.length} Eco Ponto(s) salvo(s).`); }catch(err){ alert('Não foi possível salvar os Eco Pontos: '+(err.message||err)); }
-    renderTudo();
-  });
 }
 // Custos por equipamento: combustível (abastecimentos) + manutenções + outros custos lançados à parte
 function telaCustosEquip(){
@@ -2641,7 +2629,7 @@ function painelGeral(){
   const ids = modulosDoContrato().map(m=>m.id);
   let h = '';
   if(ids.includes('containers')){ const I=indicadoresCont(); if(I.total) h+=`<h3>Manutenção de Containers</h3><div class="kpis">${kpi('Containers disponíveis', `${I.operando} de ${I.total}`, I.disp===null?'':num(I.disp,1)+'% de disponibilidade')}${kpi('Manutenções no mês', I.l.length, `${I.conc.length} concluídas · ${I.parados.length} fora de uso`)}${kpi('Custo de manutenção', brl(I.custo))}</div>`; }
-  if(ids.includes('combustivel') && opsDoContrato().includes('col')){ const fd=doMes(L('fardos'),'data'); h+=`<h3>Produção de fardos</h3><div class="kpis">${kpi('Fardos no mês', num(soma(fd,totalFardos),0))}${kpi('Dias com produção', new Set(fd.map(r=>r.data)).size)}</div>`;  const rt=doMes(L('retiradas'),'data'); h+=`<h3>Retirada de coletores – Eco Pontos</h3><div class="kpis">${kpi('Coletores retirados no mês', num(soma(rt,totalColetas),0))}${kpi('Dias com lançamento', new Set(rt.map(r=>r.data)).size)}</div>`; }
+  if(ids.includes('combustivel') && opsDoContrato().includes('col')){ const fd=doMes(L('fardos'),'data'); h+=`<h3>Produção de fardos</h3><div class="kpis">${kpi('Fardos no mês', num(soma(fd,totalFardos),0))}${kpi('Dias com produção', new Set(fd.map(r=>r.data)).size)}</div>`;  const rt=doMes(L('retiradas'),'data'); h+=`<h3>Retirada de coletores</h3><div class="kpis">${kpi('Coletores retirados no mês', num(soma(rt,totalColetas),0))}${kpi('Dias com lançamento', new Set(rt.map(r=>r.data)).size)}</div>`; }
   if(ids.includes('combustivel') && opsDoContrato().includes('av')){ const r=resumoCombustivel(); h+=`<h3>Operação</h3><div class="kpis">${kpi('Combustível', num(r.lit)+' L', r.custo?brl(r.custo):'')}${kpi('Nylon / Faca', `${num(r.nylon)} / ${num(r.faca,0)}`)}${kpi('Ordens de serviço', r.os.length, num(r.hh)+' homem-hora')}</div>`; }
   if(ids.includes('rh')){ const r=resumoRH(); h+=`<h3>RH</h3><div class="kpis">${kpi('Efetivo ativo / previsto', `${r.ativos.length} / ${num(r.previsto,0)}`)}${kpi('Absenteísmo', r.abs===null?'—':num(r.abs,1)+'%')}${kpi('Horas extras', num(r.he50+r.he100)+' h', `50%: ${num(r.he50)} h · 100%: ${num(r.he100)} h`)}</div>`; }
   if(ids.includes('equipamentos')){ const r=resumoEquip(); h+=`<h3>Equipamentos</h3><div class="kpis">${kpi('Operando', `${r.operando} de ${r.eq.length}`)}${kpi('Manutenções abertas', r.abertas)}${kpi('Custo de manutenção', brl(r.custo), num(r.horas)+' h parado')}</div>`; }
