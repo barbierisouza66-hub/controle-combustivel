@@ -267,7 +267,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '9.8';
+const VERSAO = '9.9';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -349,6 +349,8 @@ const placaEq = r => r?.serie!==undefined ? (r.placa||'') : (ehPlaca(r?.placa) ?
 const serieEq = r => r?.serie!==undefined ? (r.serie||'') : (r?.placa && !ehPlaca(r.placa) ? r.placa : '');
 // Tipos de equipamento: só os já cadastrados neste contrato (contrato sem equipamento usa a lista padrão)
 const tiposDoContrato = () => { const t = [...new Set(L('equipamentos').map(tipoEquip).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')); return t.length ? t : TIPOS_EQ; };
+const ehContainer = e => /container/i.test(e?.tipo||'');
+const ativoFrota = e => ativoEquip(e) && !ehContainer(e);   // containers têm módulo próprio e não entram na disponibilidade da frota
 const tipoEquip = r => r?.tipo==='Roçadeira Costal' ? 'Roçadeira' : (r?.tipo || '');   // 'Roçadeira Costal' antigo = Roçadeira
 const SIT_MANUT = ['Em manutenção','Parado','Disponível'];   // situação informada no lançamento da manutenção (atualiza o cadastro do equipamento)
 const SIT_EQ = ['Operando','Em manutenção','Parado','Inativo / Condenada'];
@@ -408,7 +410,7 @@ const diasUteis = () => +contrato?.diasUteis || 22;
 const col = (l, v, o={}) => ({ l, v, ...o });
 const sitTag = s => tag(s||'—', s==='Operando'||s==='Ativo'||s==='Concluída' ? '' : s==='Em manutenção'||s==='Em andamento'||s==='Suspenso'||s==='Afastado' ? 'w' : s==='Parado'||s==='Aberta'||s==='Desligado'||s==='Inativo / Condenada' ? 'd' : 'n');
 
-const MODULOS_OPCIONAIS = [['combustivel','Operação'],['rh','RH'],['equipamentos','Controle de Equipamentos']];   // Produção de Fardos retirada (os lançamentos antigos continuam guardados no banco)
+const MODULOS_OPCIONAIS = [['combustivel','Operação'],['rh','RH'],['equipamentos','Controle de Equipamentos'],['containers','Manutenção de Containers']];   // Produção de Fardos retirada (os lançamentos antigos continuam guardados no banco)
 
 const ENT = {
   contratos: { nome:'contrato', titulo:r=>r.nome, manter:['lli','precoLA','precoVias','precoLT','docs','acessos','ocultarSalario'], campos:[
@@ -588,7 +590,7 @@ const ENT = {
       col('Valor',r=>brl(r.valor),{n:1,tot:l=>brl(soma(l,r=>r.valor))})] },
 
   manutencoes: { nome:'manutenção', data:'data', campos:[
-      {k:'data',l:'Data de abertura',t:'date',req:1},{k:'equipId',l:'Equipamento',t:'ref',ent:'equipamentos',filtro:()=>true,req:1},{k:'situacaoEq',l:'Situação do equipamento',t:'select',op:SIT_MANUT},{k:'tipo',l:'Tipo',t:'select',op:['Corretiva','Preventiva','Inspeção / checklist']},
+      {k:'data',l:'Data de abertura',t:'date',req:1},{k:'equipId',l:'Equipamento',t:'ref',ent:'equipamentos',filtro:e=>!ehContainer(e),req:1},{k:'situacaoEq',l:'Situação do equipamento',t:'select',op:SIT_MANUT},{k:'tipo',l:'Tipo',t:'select',op:['Corretiva','Preventiva','Inspeção / checklist']},
       {k:'descricao',l:'Defeito / serviço',req:1},{k:'status',l:'Status',t:'select',op:['Aberta','Em andamento','Concluída']},{k:'conclusao',l:'Data de conclusão',t:'date',semDef:1},
       {k:'horasParado',l:'Horas parado',t:'number'},{k:'custo',l:'Custo (R$)',t:'moeda'},{k:'responsavel',l:'Responsável / Oficina'},{k:'obs',l:'Observação',t:'textarea'}],
     paraForm:r=>({ situacaoEq: r.situacaoEq || 'Em manutenção' }),   // lançamentos antigos (sem o campo) contam como Em manutenção
@@ -660,6 +662,25 @@ ENT.mancol = { nome:'manutenção de coletor', data:'abertura', manter:['fotos']
   cols:[col('Abertura',r=>dataBR(r.abertura)),col('Coletor',r=>nomeColetor(r.coletorId)),col('Local',r=>coletor(r.coletorId)?.local||''),col('Tipo',r=>r.tipo),col('Defeito / solicitação',r=>r.defeito),
     col('Status',r=>tagMC(r.status),{html:1}),col('Conclusão',r=>dataBR(r.conclusao)),col('Dias',r=>diasReparo(r),{n:1}),col('Fora de uso',r=>r.parado||''),
     col('Custo',r=>r.custo?brl(r.custo):'',{n:1,tot:l=>brl(soma(l,r=>r.custo))}),col('Fotos',r=>(r.fotos||[]).length||'',{n:1,tot:l=>soma(l,r=>(r.fotos||[]).length)}),col('Responsável',r=>r.responsavel)] };
+/* ===== Manutenção de Containers (módulo próprio, fora da Operação) ===== */
+const DEFEITOS_CONT = ['Furo / vazamento','Válvula / registro','Tampa / bocal','Gaiola / estrutura metálica','Palete / base','Amassado','Limpeza / higienização','Identificação / etiqueta'];
+const containers = () => L('equipamentos').filter(e=>ehContainer(e) && ativoEquip(e)).sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo),'pt-BR',{numeric:true}));
+const contDe = id => L('equipamentos').find(e=>e.id===id);
+ENT.mancont = { nome:'manutenção de container', data:'abertura', manter:['fotos'], campos:[
+    {k:'abertura',l:'Data de abertura',t:'date',req:1},{k:'equipId',l:'Container (patrimônio)',t:'ref',ent:'equipamentos',filtro:e=>ehContainer(e) && ativoEquip(e),req:1},
+    {k:'tipo',l:'Tipo de manutenção',t:'select',op:['Corretiva','Preventiva','Limpeza / higienização','Inspeção']},
+    {k:'defeito',l:'Defeito / solicitação',t:'list',op:()=>[...new Set([...DEFEITOS_CONT, ...L('mancont').map(m=>m.defeito)].filter(Boolean))],req:1},
+    {k:'status',l:'Status',t:'select',op:STATUS_MC},{k:'conclusao',l:'Data de conclusão',t:'date',semDef:1,se:o=>o.status==='Concluída'},
+    {k:'parado',l:'O container ficou fora de uso?',t:'select',op:['Sim','Não']},{k:'pecas',l:'Peças / materiais usados'},{k:'custo',l:'Custo (R$)',t:'moeda'},{k:'responsavel',l:'Responsável / executante'},
+    {k:'servico',l:'Serviço executado',t:'textarea'},{k:'fotos',l:'Fotos (antes e depois)',t:'fotos'}],
+  validar:o=>o.status==='Concluída' && o.conclusao && o.conclusao < o.abertura ? 'A conclusão não pode ser antes da abertura.' : '',
+  antesSalvar:o=>{ if(o.status==='Concluída' && !o.conclusao) o.conclusao = hoje(); return o; },
+  ajustarForm:f=>fotosDoForm(f),
+  preSalvar:(o, f)=>enviarFotosAtv(o, f, 'containers', o.abertura), falhaSalvar:pre=>{ if(pre?.novas?.length) sb.storage.from(BUCKET_DOCS).remove(pre.novas); },
+  posSalvar:async (o, pre)=>{ if(pre?.remover?.length) sb.storage.from(BUCKET_DOCS).remove(pre.remover); return await situacaoContainer(o.equipId); },
+  cols:[col('Abertura',r=>dataBR(r.abertura)),col('Container',r=>contDe(r.equipId)?.codigo||''),col('Dias',r=>r.status!=='Concluída'&&r.parado==='Sim'?tagDias(diasReparo(r)):`<span class="s">${diasReparo(r)}</span>`,{n:1,html:1}),
+    col('Tipo',r=>r.tipo),col('Defeito / solicitação',r=>r.defeito),col('Status',r=>tagMC(r.status),{html:1}),col('Conclusão',r=>dataBR(r.conclusao)),col('Fora de uso',r=>r.parado||''),
+    col('Custo',r=>r.custo?brl(r.custo):'',{n:1,tot:l=>brl(soma(l,r=>r.custo))}),col('Fotos',r=>(r.fotos||[]).length||'',{n:1}),col('Responsável',r=>r.responsavel)] };
 ENT.frequencia = { nome:'frequência', data:'data', campos:[], cols:[] };
 // Ocorrências antigas tinham só "tipo": aqui viram situação/motivo/atestado.
 function situacaoOc(r){
@@ -672,7 +693,7 @@ function situacaoOc(r){
 const he50Oc = r => (+r.he50||0) + (r.tipo==='Hora extra 50%' ? (+r.horas||0) : 0);
 const he100Oc = r => (+r.he100||0) + (r.tipo==='Hora extra 100%' ? (+r.horas||0) : 0);
 const heOc = r => he50Oc(r) + he100Oc(r);
-const COLECOES_CONTRATO = ['colaboradores','equipamentos','custos','lli','ladoar','ladoterra','quadro','vagas','ocorrencias','abastecimentos','abastposto','receitas','improdutividade','nylon','ordens','manutencoes','fardos','frequencia','atividades','coletores','mancol'];
+const COLECOES_CONTRATO = ['colaboradores','equipamentos','custos','lli','ladoar','ladoterra','quadro','vagas','ocorrencias','abastecimentos','abastposto','receitas','improdutividade','nylon','ordens','manutencoes','fardos','frequencia','atividades','coletores','mancol','mancont'];
 
 /* ===================== MÓDULOS E ABAS ===================== */
 const MODULOS = [
@@ -680,6 +701,7 @@ const MODULOS = [
   { id:'combustivel', nome:'Operação', abas:[ {nome:'Painel', op:'col', painel:()=>painelColetores(), depois:()=>prepPainelCol()}, {nome:'Coletores', op:'col', ent:'coletores'}, {nome:'Manutenções de coletores', op:'col', painel:()=>telaMancol(), depois:()=>prepararForm('mancol')}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>prepararForm('improdutividade')}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
   { id:'rh', nome:'RH', abas:[ {nome:'Painel', painel:()=>painelRH()}, {nome:'Ocorrências – calendário do mês', painel:()=>telaCalendarioRH(), depois:()=>prepCalendarioRH()}, {nome:'Quadro previsto e vagas', painel:()=>telaQuadroVagas(), depois:()=>{ prepararForm('quadro'); prepararForm('vagas'); }}, {nome:'Equipes', painel:()=>telaEquipes(), depois:()=>prepEquipes()} ] },
   { id:'equipamentos', nome:'Controle de Equipamentos', abas:[ {nome:'Painel', painel:()=>cardDispDiaria()+painelEquip(), depois:()=>prepDispDiaria()}, {nome:'Manutenções', painel:()=>graficoDispEquip() + telaEntidade('manutencoes'), depois:()=>prepararForm('manutencoes')}, {nome:'Documentos – CRLV e opacidade', painel:()=>telaDocsEquip(), depois:()=>prepDocsEquip()}, {nome:'Custos por equipamento', painel:()=>telaCustosEquip(), depois:()=>prepararForm('custos')}, {nome:'LLI', painel:()=>telaLLI(), depois:()=>prepLLI()} ] },
+  { id:'containers', nome:'Manutenção de Containers', abas:[ {nome:'Painel', painel:()=>painelCont(), depois:()=>prepPainelCont()}, {nome:'Manutenções', painel:()=>telaMancont(), depois:()=>prepararForm('mancont')}, {nome:'Containers', painel:()=>telaListaCont()} ] },
   { id:'receita', nome:'Receita / Contrato', abas:[ {nome:'Painel', painel:()=>painelReceita(), depois:()=>prepReceita()}, {nome:'Faturamento e recebimentos', painel:()=>telaEntidade('receitas'), depois:()=>prepReceitas()}, {nome:'Documentos do contrato', painel:()=>telaDocsContrato(), depois:()=>prepDocsContrato()} ] },
   { id:'cadastros', nome:'Cadastros', abas:[ {nome:'Colaboradores', ent:'colaboradores'}, {nome:'Equipamentos', ent:'equipamentos'}, {nome:'Acessos de usuários', painel:()=>telaAcessos(), depois:()=>prepAcessos()} ] },
 ];
@@ -1302,7 +1324,7 @@ function painelRH(){
     <p class="info">Absenteísmo = horas de falta, falta justificada, atestado e atraso ÷ (efetivo ativo × ${diasUteis()} dias úteis × ${num(jornada())} h). Dias úteis e jornada são ajustados no cadastro do contrato.</p>`;
 }
 function resumoEquip(){
-  const eq = L('equipamentos').filter(ativoEquip), mt = doMes(L('manutencoes'),'data');
+  const eq = L('equipamentos').filter(ativoFrota), mt = doMes(L('manutencoes'),'data');
   const conta = s => eq.filter(e=>e.situacao===s).length;
   return { eq, mt, operando:conta('Operando'), manut:conta('Em manutenção'), parado:conta('Parado'), abertas:L('manutencoes').filter(m=>m.status!=='Concluída').length, horas:soma(mt,m=>m.horasParado), custo:soma(mt,m=>m.custo) };
 }
@@ -1957,6 +1979,86 @@ async function gerarPdfCol(){
     else alert('Não foi possível gerar o PDF: '+(e.message||e));
   }finally{ carregando(false); caixa.remove(); }
 }
+/* ===================== MANUTENÇÃO DE CONTAINERS ===================== */
+async function situacaoContainer(id){
+  const c = contDe(id); if(!c || sitEquip(c)==='Inativo / Condenada') return '';
+  const fora = L('mancont').some(m=>m.equipId===id && m.status!=='Concluída' && m.parado==='Sim');
+  const nova = fora ? 'Em manutenção' : (sitEquip(c)==='Em manutenção' ? 'Operando' : sitEquip(c));
+  if(nova===sitEquip(c)) return '';
+  await gravar('equipamentos', { ...c, situacao:nova });
+  return `Salvo! Container ${c.codigo} agora está "${nova==='Operando'?'Disponível':nova}".`;
+}
+function periodoCont(){
+  const m = est.mes || hoje().slice(0,7), [a,mm] = m.split('-').map(Number), ult = new Date(a, mm, 0).getDate();
+  const P = est.contPer ||= {}; if(P.mes!==est.mes){ P.mes = est.mes; P.de = m+'-01'; P.ate = `${m}-${String(ult).padStart(2,'0')}`; }
+  return P;
+}
+function indicadoresCont(){
+  const P = periodoCont(), l = L('mancont').filter(r=>(!P.de || r.abertura>=P.de) && (!P.ate || r.abertura<=P.ate)).sort((a,b)=>String(a.abertura).localeCompare(String(b.abertura)));
+  const cs = containers(), manut = cs.filter(c=>sitEquip(c)==='Em manutenção' || sitEquip(c)==='Parado').length, conc = l.filter(x=>x.status==='Concluída');
+  const parados = L('mancont').filter(x=>x.status!=='Concluída' && x.parado==='Sim').sort((a,b)=>String(a.abertura).localeCompare(String(b.abertura)));
+  const porCont = Object.values(l.reduce((g,x)=>{ (g[x.equipId] ||= { id:x.equipId, n:0, custo:0 }); g[x.equipId].n++; g[x.equipId].custo += +x.custo||0; return g; }, {})).sort((a,b)=>b.n-a.n || b.custo-a.custo);
+  return { P, l, cs, total:cs.length, operando:cs.length-manut, manut, disp: cs.length ? (cs.length-manut)/cs.length*100 : null, conc, tmr: conc.length ? soma(conc, diasReparo)/conc.length : null,
+    porTipo: agrupa(l, x=>x.tipo||'Corretiva', ()=>1), porDef: agrupa(l, x=>x.defeito, ()=>1), porCont, parados, custo: soma(l, x=>x.custo) };
+}
+function painelCont(){
+  const I = indicadoresCont(), P = I.P;
+  const barras = (pares) => { const mx = Math.max(1, ...pares.map(p=>p[1])); return pares.length ? `<div class="tabela-wrap"><table><tbody>${pares.slice(0,10).map(([k,v])=>`<tr><td>${esc(k)}</td><td style="width:45%"><div style="height:12px;background:var(--pri);border-radius:3px;width:${Math.max(3,v/mx*100)}%"></div></td><td class="num">${v}</td></tr>`).join('')}</tbody></table></div>` : '<p class="info" style="margin:0">Sem manutenções no período.</p>'; };
+  return `<div class="card"><div class="filtros"><h2 style="margin:0">Manutenção de Containers</h2><span style="flex:1"></span>
+      <label style="flex-direction:row;align-items:center;gap:6px">De <input type="date" id="ctDe" value="${P.de||''}"></label><label style="flex-direction:row;align-items:center;gap:6px">Até <input type="date" id="ctAte" value="${P.ate||''}"></label>
+      <button class="pri" id="ctPDF">📄 Gerar PDF</button></div>
+    <div class="kpis" style="margin-top:10px">${kpi('Containers disponíveis', `${I.operando} de ${I.total}`, I.disp===null?'Cadastre os containers em Cadastros → Equipamentos (tipo Container)':num(I.disp,1)+'% de disponibilidade')}${kpi('Em manutenção agora', I.manut, I.parados.length+' fora de uso')}
+      ${kpi('Manutenções no período', I.l.length, I.porTipo.map(([t,n])=>`${t}: ${n}`).join(' · '))}${kpi('Concluídas', I.conc.length, `${I.l.length-I.conc.length} em aberto`)}
+      ${kpi('Tempo médio de reparo', I.tmr===null?'—':num(I.tmr,1)+' dia(s)')}${kpi('Custo no período', brl(I.custo))}</div></div>
+    <div class="card"><h2>Containers fora de uso agora</h2>${I.parados.length?`<div class="tabela-wrap"><table><thead><tr><th>Container</th><th>Dias parado</th><th>Desde</th><th>Defeito</th><th>Status</th></tr></thead><tbody>${I.parados.map(x=>`<tr><td><b>${esc(contDe(x.equipId)?.codigo||'')}</b></td><td>${tagDias(diasReparo(x))}</td><td>${dataBR(x.abertura)}</td><td>${esc(x.defeito||'')}</td><td>${tagMC(x.status)}</td></tr>`).join('')}</tbody></table></div>`:'<p class="info" style="margin:0">Nenhum container fora de uso. 👍</p>'}</div>
+    <div class="grid2"><div class="card"><h2>Defeitos mais frequentes</h2>${barras(I.porDef)}</div><div class="card"><h2>Containers com mais manutenções</h2>${barras(I.porCont.map(x=>[contDe(x.id)?.codigo||'—', x.n]))}</div></div>`;
+}
+function prepPainelCont(){
+  const P = periodoCont();
+  $('#ctDe')?.addEventListener('change', e=>{ P.de = e.target.value; renderTudo(); });
+  $('#ctAte')?.addEventListener('change', e=>{ P.ate = e.target.value; renderTudo(); });
+  $('#ctPDF')?.addEventListener('click', ()=>gerarPdfCont());
+}
+function telaMancont(){
+  const I = indicadoresCont(), abertas = L('mancont').filter(x=>x.status!=='Concluída').length;
+  return `<div class="card"><p class="info" style="margin:0">Abra uma manutenção para cada container com problema. Com <b>fora de uso = Sim</b> o container passa para "Em manutenção" e volta a "Disponível" quando a manutenção é concluída. Anexe fotos do antes e do depois: elas saem no PDF do Painel.</p>
+    <div class="kpis" style="margin-top:10px">${kpi('Containers', I.total)}${kpi('Em aberto', abertas)}${kpi('Fora de uso agora', I.parados.length)}${kpi('Custo no período', brl(I.custo))}</div></div>` + telaEntidade('mancont');
+}
+function telaListaCont(){
+  const cs = containers(), aberta = id => L('mancont').filter(m=>m.equipId===id && m.status!=='Concluída').sort((a,b)=>String(a.abertura).localeCompare(b.abertura))[0];
+  const linhas = cs.map(c=>{ const m = aberta(c.id), n = L('mancont').filter(x=>x.equipId===c.id).length, cu = soma(L('mancont').filter(x=>x.equipId===c.id), x=>x.custo), s2 = sitEquip(c);
+    return `<tr><td><b>${esc(c.codigo)}</b></td><td>${esc(c.modelo||'')}</td><td>${tag(s2==='Operando'?'Disponível':s2, s2==='Operando'?'':s2==='Parado'?'d':'w')}</td><td>${m?`${tagDias(diasReparo(m))} <span class="s">${esc(m.defeito||'')}</span>`:''}</td><td class="num">${n||''}</td><td class="num">${cu?brl(cu):''}</td></tr>`; }).join('');
+  return `<div class="card"><h2>Containers (${cs.length})</h2><p class="info">Para incluir ou alterar containers use Cadastros → Equipamentos com o tipo <b>Container</b>.</p>
+    <div class="tabela-wrap"><table><thead><tr><th>Patrimônio</th><th>Modelo</th><th>Situação</th><th>Manutenção aberta</th><th class="num">Manutenções</th><th class="num">Custo total</th></tr></thead><tbody>${linhas||'<tr><td class="vazio" colspan="6">Nenhum container cadastrado.</td></tr>'}</tbody></table></div></div>`;
+}
+async function gerarPdfCont(){
+  const I = indicadoresCont(), P = I.P, verde='#1f6f4a', lar='#d97706', verm='#b42318', mut='#5f6b65';
+  if(!I.total){ alert('Cadastre os containers antes de gerar o relatório.'); return; }
+  const nome = `Manutencao_containers_${P.de||'inicio'}_a_${P.ate||'hoje'}.pdf`, periodo = P.de===P.ate ? dataBR(P.de) : `${dataBR(P.de)||'início'} a ${dataBR(P.ate)||'hoje'}`;
+  carregando(true);
+  const imgs = {}; await Promise.all(I.l.map(async r=>{ imgs[r.id] = (await Promise.all((r.fotos||[]).map(async x=>{ try{ const { data, error } = await sb.storage.from(BUCKET_DOCS).download(x.path); if(error) throw error; return await recortarFoto(data); }catch(e){ return null; } }))).filter(Boolean); }));
+  const box = (t,v,s2,cor='#1d2420') => `<td style="width:25%;padding:0 4px"><div style="border:1px solid #dfe4e1;border-radius:6px;padding:7px 9px"><div style="font-size:10px;color:${mut}">${t}</div><div style="font-size:19px;font-weight:700;color:${cor};margin:2px 0">${v}</div><div style="font-size:9.5px;color:${mut}">${s2}</div></div></td>`;
+  const th = `style="background:${verde};color:#fff;text-align:left;padding:4px 6px;font-size:10px"`, cor = { 'Concluída':verde, 'Em andamento':lar, 'Aberta':verm };
+  const st = x => `<span style="color:${cor[x.status||'Aberta']};font-weight:700">${esc(x.status||'Aberta')}</span>`, cod = id => esc(contDe(id)?.codigo||'');
+  const linhas = I.l.map(x=>`<tr><td>${dataBR(x.abertura).slice(0,5)}</td><td style="font-weight:700">${cod(x.equipId)}</td><td>${esc(x.tipo||'')}</td><td>${esc(x.defeito||'')}</td><td>${st(x)}</td><td>${dataBR(x.conclusao).slice(0,5)}</td><td style="text-align:right">${diasReparo(x)}</td><td style="text-align:right">${x.custo?brl(x.custo):''}</td></tr>`).join('');
+  const fotos = I.l.filter(x=>(imgs[x.id]||[]).length).map(x=>`<div class="av" style="border-left:3px solid ${verde};padding:6px 0 6px 10px;margin:0 0 12px"><div style="font-size:11.5px;font-weight:700;margin-bottom:4px">Container ${cod(x.equipId)} – ${esc(x.defeito||'')}</div><div style="font-size:10px;color:${mut};margin-bottom:6px">Abertura ${dataBR(x.abertura)}${x.conclusao?' · Conclusão '+dataBR(x.conclusao):''} · ${st(x)}</div>
+    <table class="semlinha" style="border-collapse:separate;border-spacing:0 4px">${[0,3].filter(i=>imgs[x.id][i]).map(i=>`<tr>${imgs[x.id].slice(i,i+3).map(d=>`<td style="padding:0 6px 0 0"><img src="${d}" style="width:232px;height:174px;display:block;border-radius:4px"></td>`).join('')}</tr>`).join('')}</table></div>`).join('');
+  const html = `<div id="relCt" style="width:760px;"><style>#relCt td,#relCt th{padding:3px 6px;text-transform:none;letter-spacing:0;font-weight:inherit;vertical-align:middle;border-bottom:1px solid #e6e9e7}#relCt table.semlinha td{border:none}#relCt .relTab td{font-size:9.5px}#relCt .relTab th{font-weight:700}</style><div style="width:760px;padding:10px 18px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff">
+    <div style="border-top:3px solid ${verde};padding-top:10px"><div style="font-size:22px;font-weight:700">Relatório Gerencial – Manutenção de Containers</div><div style="font-size:11.5px;color:${mut};margin-top:3px">Contrato ${esc(contrato.nome)} · Período: ${periodo} · Emitido em ${dataBR(hoje())}</div></div>
+    <table class="semlinha" style="width:100%;border-collapse:separate;margin:12px -4px 8px"><tr>${box('Disponibilidade', I.disp===null?'—':brN(I.disp,1)+'%', `${I.operando} de ${I.total} containers`, verde)}${box('Manutenções no período', I.l.length, I.porTipo.map(([t,n])=>`${t}: ${n}`).join(' · '))}${box('Tempo médio de reparo', I.tmr===null?'—':brN(I.tmr,1)+' dia(s)', `${I.conc.length} concluída(s)`)}${box('Custo no período', brl(I.custo), '', lar)}</tr></table>
+    ${I.parados.length?`<div style="font-size:14px;font-weight:700;margin:12px 0 4px">Containers fora de uso agora</div><table class="relTab" style="width:100%;border-collapse:collapse"><thead><tr><th ${th}>Container</th><th ${th}>Desde</th><th ${th}>Dias</th><th ${th}>Defeito</th><th ${th}>Status</th></tr></thead><tbody>${I.parados.map(x=>`<tr><td style="font-weight:700">${cod(x.equipId)}</td><td>${dataBR(x.abertura)}</td><td style="text-align:right">${diasReparo(x)}</td><td>${esc(x.defeito||'')}</td><td>${st(x)}</td></tr>`).join('')}</tbody></table>`:''}
+    <div style="font-size:14px;font-weight:700;margin:14px 0 4px">Manutenções do período</div>
+    <table class="relTab" style="width:100%;border-collapse:collapse"><thead><tr><th ${th}>Abertura</th><th ${th}>Container</th><th ${th}>Tipo</th><th ${th}>Defeito</th><th ${th}>Status</th><th ${th}>Conclusão</th><th ${th}>Dias</th><th ${th}>Custo</th></tr></thead><tbody>${linhas||'<tr><td colspan="8">Nenhuma manutenção no período.</td></tr>'}${I.l.length?`<tr style="background:#f3f5f4;font-weight:700"><td>Total</td><td colspan="6">${I.l.length} manutenção(ões)</td><td style="text-align:right">${brl(I.custo)}</td></tr>`:''}</tbody></table>
+    ${fotos?`<div class="html2pdf__page-break"></div><div style="border-top:3px solid ${verde};padding-top:10px;font-size:14px;font-weight:700;margin-bottom:8px">Registro fotográfico</div>${fotos}`:''}
+    <p style="font-size:9px;color:${mut};margin-top:10px">Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
+  const caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-10000px;top:0'; caixa.innerHTML = html; document.body.appendChild(caixa);
+  try{
+    await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
+    await html2pdf().set({ margin:[8,8,10,8], filename:nome, image:{type:'jpeg',quality:0.9}, html2canvas:{scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}, pagebreak:{mode:['css','legacy'], avoid:['tr','.av']} }).from(caixa.firstElementChild).save();
+    toast('PDF gerado: '+nome);
+  }catch(e){ console.error(e); const w = window.open('', '_blank'); if(w){ w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${nome}</title><style>@page{size:A4;margin:10mm} .html2pdf__page-break{page-break-before:always} .av{page-break-inside:avoid}</style></head><body>${caixa.innerHTML}</body></html>`); w.document.close(); setTimeout(()=>w.print(), 700); } else alert('Não foi possível gerar o PDF: '+(e.message||e)); }
+  finally{ carregando(false); caixa.remove(); }
+}
 // Custos por equipamento: combustível (abastecimentos) + manutenções + outros custos lançados à parte
 function telaCustosEquip(){
   const ab = doMes(L('abastecimentos'),'data'), mt = doMes(L('manutencoes'),'data'), ou = doMes(L('custos'),'data');
@@ -1978,7 +2080,7 @@ function telaCustosEquip(){
 }
 // Gráfico: equipamentos disponíveis (Operando) x parados (Em manutenção / Parado), no total e por tipo
 function graficoDispEquip(){
-  const eq = L('equipamentos').filter(ativoEquip), disp = e => sitEquip(e)==='Operando';
+  const eq = L('equipamentos').filter(ativoFrota), disp = e => sitEquip(e)==='Operando';
   const nD = eq.filter(disp).length, nM = eq.filter(e=>sitEquip(e)==='Em manutenção').length, nP = eq.filter(e=>sitEquip(e)==='Parado').length, tot = eq.length;
   if(!tot) return '<div class="card"><h2>Equipamentos disponíveis x parados</h2><p class="info" style="margin:0">Cadastre os equipamentos em <b>Cadastros → Equipamentos</b>.</p></div>';
   const pc = n => tot ? Math.round(n/tot*100) : 0, seg = (n, cls, t) => n ? `<i class="${cls}" style="width:${n/tot*100}%" title="${t}: ${n}">${pc(n)>=8?n:''}</i>` : '';
@@ -2002,7 +2104,7 @@ function sitNaData(e, d){
   return m ? (m.situacaoEq || 'Em manutenção') : 'Disponível';
 }
 function dispDoDia(d){
-  const eq = L('equipamentos').filter(ativoEquip).sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo))), st = new Map(eq.map(e=>[e.id, sitNaData(e, d)]));
+  const eq = L('equipamentos').filter(ativoFrota).sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo))), st = new Map(eq.map(e=>[e.id, sitNaData(e, d)]));
   const n = s => eq.filter(e=>st.get(e.id)===s).length, tot = eq.length, disp = n('Disponível');
   return { d, eq, st, tot, disp, man:n('Em manutenção'), par:n('Parado'), pct: tot ? disp/tot*100 : null };
 }
