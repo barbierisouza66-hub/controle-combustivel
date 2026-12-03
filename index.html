@@ -267,7 +267,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '9.7';
+const VERSAO = '9.8';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -357,7 +357,7 @@ const AUSENCIAS = ['Falta','Falta justificada','Atestado','Atraso / saída antec
 const MOTIVOS_AUS = ['Falta','Abonado','Falta justificada','Atraso / saída antecipada','Doença','Acidente de trabalho','Afastamento','Férias','Folga / banco de horas','Outro'];
 const FUNCOES_PADRAO = ['Jardineiro operador','Líder de áreas verdes','Operador de roçadeira','Motorista de trator','Ajudante geral','Coletor','Técnico agrícola','Ajudante de conservação e limpeza'];
 const MATERIAIS_PADRAO = ['Papelão','Plástico','Filme stretch','Big bag','Papel misto','Sucata metálica','Outro'];
-const EQUIPES = ['Equipe 01','Equipe 02'];
+const EQUIPES = ['Equipe 01','Equipe 02'], ADM_EQ = 'Horário ADM (temporário)', EQUIPES_OP = [...EQUIPES, ADM_EQ];
 const TIPOS_OPERACAO = ['Áreas verdes (roçada)','Manutenção de coletores','Ambos'];
 const TURNOS = ['1º turno','2º turno','3º turno','Administrativo'];
 
@@ -424,7 +424,7 @@ const ENT = {
       {k:'telefone',l:'Telefone'},{k:'turno',l:'Turno de trabalho',t:'select',op:['Diurno','Noturno']},
       {k:'escala',l:'Escala de trabalho',t:'select',op:['Segunda a sexta','12x36']},
       {k:'plEntrada',l:'12x36 – entrada do plantão',t:'time',se:o=>o.escala==='12x36'},{k:'plSaida',l:'12x36 – saída do plantão',t:'time',se:o=>o.escala==='12x36'},{k:'plIntervalo',l:'12x36 – intervalo (min)',t:'number',step:'5',def:'60',se:o=>o.escala==='12x36'},
-      {k:'equipe',l:'12x36 – equipe',t:'select',vazio:'Sem equipe',op:EQUIPES,se:o=>o.escala==='12x36'},
+      {k:'equipe',l:'12x36 – equipe',t:'select',vazio:'Sem equipe',op:EQUIPES_OP,se:o=>o.escala==='12x36'},
       {k:'obsEscala',l:'Observação temporária da escala (nome fica em negrito; apague quando voltar ao normal)',t:'textarea'},
       {k:'plBase',l:'12x36 – data de um plantão (só se não tiver equipe)',t:'date',semDef:1,se:o=>o.escala==='12x36' && !o.equipe},
       {k:'sqEntrada',l:'Seg a Qui – entrada',t:'time',se:o=>o.escala!=='12x36'},{k:'sqSaida',l:'Seg a Qui – saída',t:'time',se:o=>o.escala!=='12x36'},{k:'sqIntervalo',l:'Seg a Qui – intervalo (min)',t:'number',step:'5',def:'60',se:o=>o.escala!=='12x36'},
@@ -1338,17 +1338,17 @@ function jornadaPadraoForm(f, o){
 }
 // ===== RH → Equipes (escala 12x36): Equipe 01 e Equipe 02 se revezam dia sim, dia não em cada turno =====
 function telaEquipes(){
-  const c12 = L('colaboradores').filter(c=>ativoColab(c) && e12x36(c)).sort(ENT.colaboradores.ordem), m = contrato.equipesBase || {}, turnos = ['Diurno','Noturno'];
+  const c12 = L('colaboradores').filter(c=>ativoColab(c) && c.escala==='12x36').sort(ENT.colaboradores.ordem), m = contrato.equipesBase || {}, turnos = ['Diurno','Noturno'];
   const hojeEq = t => { const e = EQUIPES.find(e=>{ const b = baseEquipe(e, t); return b && plantaoNoDia({ equipe:e, turno:t }, hoje()); }); return e ? `<span class="tag">${e} hoje</span>` : ''; };
   const datas = turnos.map(t=>`<tr><td><b>${t}</b></td>${EQUIPES.map(e=>`<td><input type="date" data-eqbase="${e}|${t}" value="${m[`${e}|${t}`]||''}" placeholder="${baseEquipe(e,t)||''}">${!m[`${e}|${t}`] && baseEquipe(e,t)?`<div class="s">automático: ${dataBR(baseEquipe(e,t))}</div>`:''}</td>`).join('')}<td>${hojeEq(t)}</td></tr>`).join('');
   const blocos = turnos.map(t=>{ const doT = c12.filter(c=>turnoDe(c)===t); if(!doT.length) return '';
-    const funcs = [...new Set(doT.map(c=>c.funcao||'—'))].sort(ordPt);
+    const funcs = [...new Set(doT.map(c=>c.funcao||'—'))].sort(ordPt), temAdm = doT.some(c=>c.equipe===ADM_EQ);
     const linhas = funcs.map(f=>{ const prev = soma(L('quadro').filter(q=>normF(q.funcao)===normF(f) && turnoDe(q)===t), q=>q.previsto), porEq = prev ? Math.ceil(prev/2) : 0;
-      const cel = e => { const l = doT.filter(c=>(c.funcao||'—')===f && (c.equipe||'')===e); const falta = e && porEq ? porEq - l.length : 0;
+      const cel = e => { const l = doT.filter(c=>(c.funcao||'—')===f && (c.equipe||'')===e); const falta = EQUIPES.includes(e) && porEq ? porEq - l.length : 0;
         return `<td>${l.map(c=>{ const n = c.nome.trim().split(/\s+/); return nomeEsc(c, n.length>1 ? n[0]+' '+n[n.length-1] : n[0]) + (c.obsEscala?' <span class="tag w" title="'+esc(c.obsEscala)+'">obs.</span>':''); }).join('<br>')||'<span class="s">—</span>'}${falta>0?`<div><span class="tag d">faltando ${falta}</span></div>`:''}</td>`; };
-      return `<tr><td><b>${esc(f)}</b>${prev?`<div class="s">quadro ${prev} (${porEq} por equipe)</div>`:''}</td>${cel('Equipe 01')}${cel('Equipe 02')}${cel('')}</tr>`; }).join('');
-    return `<div class="card"><h2>Turno ${t}</h2><div class="tabela-wrap"><table><thead><tr><th>Função</th><th>Equipe 01</th><th>Equipe 02</th><th>Sem equipe</th></tr></thead><tbody>${linhas}</tbody></table></div></div>`; }).join('');
-  const lista = c12.map(c=>`<tr><td>${nomeEsc(c, c.nome)}${c.obsEscala?`<div class="s">${esc(c.obsEscala)}</div>`:''}</td><td>${esc(c.funcao||'')}</td><td>${turnoDe(c)}</td><td><select data-eqcolab="${c.id}"><option value="">Sem equipe</option>${EQUIPES.map(e=>`<option ${c.equipe===e?'selected':''}>${e}</option>`).join('')}</select></td><td>${baseDe(c)?(plantaoNoDia(c, hoje())?'<span class="tag">plantão</span>':'<span class="tag n">folga</span>'):'<span class="tag w">sem data</span>'}</td></tr>`).join('');
+      return `<tr><td><b>${esc(f)}</b>${prev?`<div class="s">quadro ${prev} (${porEq} por equipe)</div>`:''}</td>${cel('Equipe 01')}${cel('Equipe 02')}${temAdm?cel(ADM_EQ):''}${cel('')}</tr>`; }).join('');
+    return `<div class="card"><h2>Turno ${t}</h2><div class="tabela-wrap"><table><thead><tr><th>Função</th><th>Equipe 01</th><th>Equipe 02</th>${temAdm?'<th style="color:var(--warn)">Horário ADM (temporário)</th>':''}<th>Sem equipe</th></tr></thead><tbody>${linhas}</tbody></table></div></div>`; }).join('');
+  const lista = c12.map(c=>`<tr><td>${nomeEsc(c, c.nome)}${c.obsEscala?`<div class="s">${esc(c.obsEscala)}</div>`:''}</td><td>${esc(c.funcao||'')}</td><td>${turnoDe(c)}</td><td><select data-eqcolab="${c.id}"><option value="">Sem equipe</option>${EQUIPES_OP.map(e=>`<option ${c.equipe===e?'selected':''}>${e}</option>`).join('')}</select></td><td>${c.equipe===ADM_EQ?'<span class="tag w">horário ADM</span>':baseDe(c)?(plantaoNoDia(c, hoje())?'<span class="tag">plantão</span>':'<span class="tag n">folga</span>'):'<span class="tag w">sem data</span>'}</td></tr>`).join('');
   return `<div class="card"><h2>Equipes da escala 12x36</h2><p class="info">A Equipe 01 e a Equipe 02 de cada turno se revezam: quando uma trabalha, a outra folga. Informe <b>uma data em que a Equipe 01 trabalhou</b> em cada turno (a Equipe 02 fica automaticamente no dia seguinte). O calendário do RH usa isso para saber o dia de plantão e de folga de cada um.</p>
     <div class="tabela-wrap"><table><thead><tr><th>Turno</th><th>Equipe 01 – data de um plantão</th><th>Equipe 02 – data de um plantão</th><th>Hoje</th></tr></thead><tbody>${datas}</tbody></table></div>
     <div class="linha-botoes"><button class="pri" id="eqSalvarDatas">Salvar datas</button></div></div>
@@ -2235,7 +2235,7 @@ function horasDoHorario(e, s, intervalo){
 const hSegQui = c => horasDoHorario(c?.sqEntrada, c?.sqSaida, c?.sqIntervalo);
 const hSex = c => horasDoHorario(c?.sxEntrada, c?.sxSaida, c?.sxIntervalo);
 const hSab = c => horasDoHorario(c?.sbEntrada, c?.sbSaida, c?.sbIntervalo);
-const e12x36 = c => c?.escala==='12x36';
+const e12x36 = c => c?.escala==='12x36' && c?.equipe!==ADM_EQ;   // em horário ADM temporário segue segunda a sexta
 const hPlantao = c => horasDoHorario(c?.plEntrada, c?.plSaida, c?.plIntervalo) || 11;
 // 12x36: dia sim, dia não a partir da data de referência (domingos e feriados do plantão já estão compensados na escala)
 // Data de referência do plantão: a do colaborador ou a da equipe dele (equipes do mesmo turno alternam: a outra equipe = dia seguinte)
