@@ -267,7 +267,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '11.2';
+const VERSAO = '11.3';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -773,7 +773,7 @@ const COLECOES_CONTRATO = ['colaboradores','equipamentos','custos','lli','ladoar
 /* ===================== MÓDULOS E ABAS ===================== */
 const MODULOS = [
   { id:'geral', nome:'Visão geral', abas:[ {nome:'Resumo do mês', painel:()=>painelGeral()} ] },
-  { id:'combustivel', nome:'Operação', abas:[ {nome:'Produção de fardos', op:'col', painel:()=>telaPrensagem('painel'), depois:()=>prepProdFardos()}, {nome:'Prensagem – lançamento', op:'col', painel:()=>telaPrensagem('lanc'), depois:()=>prepPrensagem()}, {nome:'Retirada de coletores', op:'col', painel:()=>telaRetiradas('painel'), depois:()=>prepPeriodoOp('rt', ()=>gerarRelOp('retiradas'))}, {nome:'Coletores – lançamento', op:'col', painel:()=>telaRetiradas('lanc'), depois:()=>prepRetiradas()}, {nome:'Check list de containers', op:'col', painel:()=>telaChecklist(), depois:()=>prepararForm('checklist')}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>prepararForm('improdutividade')}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
+  { id:'combustivel', nome:'Operação', abas:[ {nome:'Produção de fardos', op:'col', painel:()=>telaPrensagem('painel'), depois:()=>prepProdFardos()}, {nome:'Prensagem – lançamento', op:'col', painel:()=>telaPrensagem('lanc'), depois:()=>prepPrensagem()}, {nome:'Retirada de coletores', op:'col', painel:()=>telaRetiradas('painel'), depois:()=>prepPeriodoOp('rt', ()=>gerarRelOp('retiradas'))}, {nome:'Coletores – lançamento', op:'col', painel:()=>telaRetiradas('lanc'), depois:()=>prepRetiradas()}, {nome:'Check list de containers', op:'col', painel:()=>telaChecklist(), depois:()=>{ prepararForm('checklist'); prepPeriodoOp('ck', ()=>gerarPdfChecklist()); }}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>prepararForm('improdutividade')}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
   { id:'rh', nome:'RH', abas:[ {nome:'Painel', painel:()=>painelRH()}, {nome:'Ocorrências – calendário do mês', painel:()=>telaCalendarioRH(), depois:()=>prepCalendarioRH()}, {nome:'Quadro previsto e vagas', painel:()=>telaQuadroVagas(), depois:()=>{ prepararForm('quadro'); prepararForm('vagas'); }}, {nome:'Equipes', painel:()=>telaEquipes(), depois:()=>prepEquipes()} ] },
   { id:'equipamentos', nome:'Controle de Equipamentos', abas:[ {nome:'Painel', painel:()=>cardDispDiaria()+painelEquip(), depois:()=>prepDispDiaria()}, {nome:'Manutenções', painel:()=>graficoDispEquip() + telaEntidade('manutencoes'), depois:()=>prepararForm('manutencoes')}, {nome:'Documentos – CRLV e opacidade', painel:()=>telaDocsEquip(), depois:()=>prepDocsEquip()}, {nome:'Custos por equipamento', painel:()=>telaCustosEquip(), depois:()=>prepararForm('custos')}, {nome:'LLI', painel:()=>telaLLI(), depois:()=>prepLLI()} ] },
   { id:'containers', nome:'Manutenção de Containers', abas:[ {nome:'Painel', painel:()=>painelCont(), depois:()=>prepPainelCont()}, {nome:'Manutenção de container', painel:()=>telaMancont(), depois:()=>{ prepararForm('mancont'); prepMancont(); }}, {nome:'Container', painel:()=>telaListaCont()} ] },
@@ -2260,21 +2260,73 @@ async function gerarPdfCont(){
   finally{ carregando(false); caixa.remove(); }
 }
 /* ===================== CHECK LIST DIÁRIO DE CONTAINERS ===================== */
+function dadosChecklist(){
+  const P = periodoOp('ck'), hj = hoje(), l = doPeriodo(L('checklist'), P).sort((a,b)=>String(a.data).localeCompare(String(b.data)));
+  const fim = (P.ate && P.ate < hj) ? P.ate : hj, dias = []; if(P.de) for(let d = P.de; d <= fim; d = addDias(d,1)) dias.push(d);
+  const comCheck = new Set(l.map(r=>r.data)), faltam = dias.filter(d=>!comCheck.has(d));
+  const probs = l.flatMap(r=>probsDe(r).map(p=>({ ...p, data:r.data, colabId:r.colabId })));
+  const verif = soma(l, r=>r.verificados), porDef = agrupa(probs, p=>p.defeito||'—', ()=>1);
+  const porCont = Object.values(probs.reduce((g,p)=>{ const x = (g[p.equipId] ||= { id:p.equipId, n:0, defs:new Set(), ult:'' }); x.n++; x.defs.add(p.defeito); if(p.data>x.ult) x.ult = p.data; return g; }, {})).sort((a,b)=>b.n-a.n || String(contDe(a.id)?.codigo).localeCompare(String(contDe(b.id)?.codigo)));
+  const manAberta = id => L('mancont').find(m=>m.equipId===id && m.status!=='Concluída'), manConc = (id, de) => L('mancont').filter(m=>m.equipId===id && m.status==='Concluída' && m.conclusao>=de).sort((a,b)=>String(b.conclusao).localeCompare(String(a.conclusao)))[0];
+  const porResp = agrupa(l, r=>L('colaboradores').find(c=>c.id===r.colabId)?.nome || '—', ()=>1);
+  return { P, l, dias, comCheck, faltam, probs, verif, porDef, porCont, rep:porCont.filter(x=>x.n>=2), manAberta, manConc, porResp, tot:containers().length, fora:probs.filter(p=>p.fora!=='Não').length };
+}
+function relChecklistHTML(){
+  const D = dadosChecklist(), P = D.P, verde='#1f6f4a', lar='#d97706', verm='#b42318', azul='#0b4f8f', mut='#5f6b65';
+  const periodo = P.de===P.ate ? dataBR(P.de) : `${dataBR(P.de)||'início'} a ${dataBR(P.ate)||'hoje'}`, cod = id => esc(contDe(id)?.codigo||'?');
+  const cobertura = D.dias.length ? D.comCheck.size/D.dias.length*100 : null, emOrdem = D.verif ? (D.verif-D.probs.length)/D.verif*100 : null;
+  const cor = (p, a, b) => p===null ? '#1d2420' : p>=a ? verde : p>=b ? lar : verm;
+  const box = (t,v,s2,c='#1d2420') => `<td style="width:25%;padding:0 4px"><div style="border:1px solid #dfe4e1;border-radius:6px;padding:8px 10px;height:64px"><div style="font-size:10px;color:${mut}">${t}</div><div style="font-size:20px;font-weight:700;color:${c};margin:2px 0">${v}</div><div style="font-size:9.5px;color:${mut}">${s2}</div></div></td>`;
+  const th = (t,r) => `<th style="background:${verde};color:#fff;text-align:${r?'right':'left'};padding:4px 6px;font-size:9.5px">${t}</th>`, h2 = t => `<div style="font-size:13.5px;font-weight:700;margin:14px 0 6px;color:${verde}">${t}</div>`;
+  const mx = Math.max(1, ...D.porDef.map(x=>x[1]));
+  const barras = D.porDef.map(([k,v])=>`<tr><td style="font-size:10px;padding:3px 8px 3px 0;white-space:nowrap">${esc(k)}</td><td style="width:200px"><div style="height:12px;background:${azul};border-radius:2px;width:${Math.max(4,Math.round(v/mx*190))}px"></div></td><td style="font-size:10px;padding-left:6px">${v}</td><td style="font-size:9.5px;color:${mut};padding-left:6px">${brN(v/D.probs.length*100,0)}%</td></tr>`).join('');
+  const linD = D.l.map((r,i)=>{ const v = +r.verificados||0, n = probsDe(r).length, p = v ? (v-n)/v*100 : null;
+    return `<tr style="${i%2?'background:#f7f9f8':''}"><td>${dataBR(r.data)}</td><td>${esc(L('colaboradores').find(c=>c.id===r.colabId)?.nome||'')}</td><td style="text-align:right">${v}</td><td style="text-align:right">${n||''}</td><td style="text-align:right;font-weight:700;color:${cor(p,95,85)}">${p===null?'':brN(p,0)+'%'}</td><td>${probsDe(r).map(x=>`<b>${cod(x.equipId)}</b> ${esc(x.defeito||'')}${x.fora==='Não'?'':' <span style="color:'+verm+'">(fora de uso)</span>'}${x.obs?' – '+esc(x.obs):''}`).join('<br>')||'<span style="color:'+verde+'">Nenhum problema</span>'}</td></tr>`; }).join('');
+  const linC = D.porCont.map((x,i)=>{ const a = D.manAberta(x.id), c = !a && D.manConc(x.id, P.de||'');
+    const sit = a ? `<span style="color:${lar};font-weight:700">Em manutenção</span> <span style="color:${mut}">desde ${dataBR(a.abertura)}</span>` : c ? `<span style="color:${verde};font-weight:700">Reparado</span> <span style="color:${mut}">em ${dataBR(c.conclusao)}</span>` : `<span style="color:${verm};font-weight:700">Sem manutenção aberta</span>`;
+    return `<tr style="${i%2?'background:#f7f9f8':''}"><td style="font-weight:700">${cod(x.id)}</td><td style="text-align:right;${x.n>=2?'color:'+verm+';font-weight:700':''}">${x.n}</td><td>${[...x.defs].map(esc).join(', ')}</td><td>${dataBR(x.ult)}</td><td>${sit}</td></tr>`; }).join('');
+  const semMan = D.porCont.filter(x=>!D.manAberta(x.id) && !D.manConc(x.id, P.de||'')).length;
+  const resumo = D.l.length ? `No período de ${periodo} foram realizados <b>${D.l.length} check list(s)</b> em ${D.comCheck.size} de ${D.dias.length} dia(s) (<b>${brN(cobertura,0)}% de cobertura</b>), com <b>${num(D.verif,0)} verificações</b> de containers (média de ${num(D.verif/D.l.length,0)} por dia, frota de ${D.tot}). Foram apontados <b>${D.probs.length} problema(s)</b> em <b>${D.porCont.length} container(s)</b>${D.probs.length?`, sendo o mais frequente <b>${esc(String(D.porDef[0][0]).toLowerCase())}</b> (${D.porDef[0][1]})`:''}. ${D.rep.length?`${D.rep.length} container(s) foram apontados mais de uma vez. `:''}${D.faltam.length?`<b>${D.faltam.length} dia(s) ficaram sem check list.</b>`:'Não houve dia sem check list.'}${semMan?` Atenção: ${semMan} container(s) com problema estão sem manutenção aberta.`:''}` : `Não há check list registrado no período de ${periodo}.`;
+  return `<div id="relCk" style="width:760px"><style>#relCk td,#relCk th{padding:3px 6px;border-bottom:1px solid #e6e9e7;font-size:9.5px;vertical-align:top;text-transform:none;letter-spacing:0}#relCk table.sl td{border:none}</style><div style="width:760px;padding:10px 18px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff">
+    <div style="background:linear-gradient(90deg,${verde},#2c8a5f);color:#fff;border-radius:8px;padding:12px 16px">
+      <div style="font-size:11px;letter-spacing:.6px;opacity:.85">RELATÓRIO DE INSPEÇÃO</div>
+      <div style="font-size:22px;font-weight:700;margin-top:2px">Check List Diário de Containers</div>
+      <div style="font-size:11.5px;margin-top:4px;opacity:.95">Contrato ${esc(contrato.nome)}${contrato.cliente?' · Cliente '+esc(contrato.cliente):''} · Período: ${periodo} · Emitido em ${dataBR(hoje())}</div></div>
+    <table class="sl" style="width:100%;border-collapse:separate;margin:10px -4px 2px"><tr>
+      ${box('Check lists realizados', D.l.length, `${D.comCheck.size} de ${D.dias.length} dia(s) · ${cobertura===null?'—':brN(cobertura,0)+'% de cobertura'}`, cor(cobertura,100,85))}
+      ${box('Containers verificados', num(D.verif,0), D.l.length?`média ${num(D.verif/D.l.length,0)}/dia · frota ${D.tot}`:`frota ${D.tot}`)}
+      ${box('Problemas apontados', D.probs.length, `${D.porCont.length} container(s) · ${D.fora} fora de uso`, D.probs.length?lar:verde)}
+      ${box('Containers em ordem', emOrdem===null?'—':brN(emOrdem,1)+'%', 'das verificações sem problema', cor(emOrdem,95,85))}</tr></table>
+    ${h2('Resumo')}<p style="font-size:11px;line-height:1.5;margin:0">${resumo}</p>
+    <table class="sl" style="width:100%"><tr><td style="vertical-align:top;width:58%">${h2('Problemas por tipo')}${barras?`<table class="sl">${barras}</table>`:'<p style="font-size:10.5px;color:'+verde+';margin:0">Nenhum problema apontado.</p>'}</td>
+      <td style="vertical-align:top">${h2('Responsáveis')}<table class="sl">${D.porResp.map(([k,v])=>`<tr><td style="font-size:10px;padding:2px 8px 2px 0">${esc(k)}</td><td style="font-size:10px;font-weight:700">${v} check list(s)</td></tr>`).join('')||'<tr><td style="font-size:10px">—</td></tr>'}</table>
+      ${D.faltam.length?`${h2('Dias sem check list')}<p style="font-size:10px;color:${verm};margin:0;line-height:1.5">${D.faltam.map(d=>dataBR(d).slice(0,5)).join(' · ')}</p>`:''}</td></tr></table>
+    ${h2('Containers com problema identificado')}${linC?`<table style="width:100%;border-collapse:collapse"><thead><tr>${th('Patrimônio')}${th('Vezes',1)}${th('Problema(s)')}${th('Último apontamento')}${th('Situação atual')}</tr></thead><tbody>${linC}</tbody></table>`:'<p style="font-size:10.5px;color:'+verde+';margin:0">Nenhum container com problema no período.</p>'}
+    ${h2('Check lists realizados')}<table style="width:100%;border-collapse:collapse"><thead><tr>${th('Data')}${th('Responsável')}${th('Verificados',1)}${th('Com problema',1)}${th('% em ordem',1)}${th('Patrimônios com problema')}</tr></thead><tbody>${linD||'<tr><td colspan="6">Nenhum check list no período.</td></tr>'}</tbody></table>
+    <table class="sl" style="width:100%;margin-top:26px"><tr><td style="width:50%;text-align:center;padding:0 20px"><div style="border-top:1px solid #1d2420;padding-top:4px;font-size:10px">Supervisão operacional</div></td><td style="text-align:center;padding:0 20px"><div style="border-top:1px solid #1d2420;padding-top:4px;font-size:10px">Gestão ${esc(contrato.cliente||'do cliente')}</div></td></tr></table>
+    <p style="font-size:8.5px;color:${mut};margin-top:10px;border-top:1px solid #e6e9e7;padding-top:5px">Cobertura = dias com check list ÷ dias do período (até hoje). % em ordem = (containers verificados − containers com problema) ÷ verificados. Situação atual conforme Manutenção de Containers. Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
+}
+async function gerarPdfChecklist(){
+  const P = periodoOp('ck'), nome = `Check_list_containers_${P.de||'inicio'}_a_${P.ate||'hoje'}.pdf`;
+  const caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0'; caixa.innerHTML = relChecklistHTML(); document.body.appendChild(caixa);
+  carregando(true);
+  try{
+    await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
+    await html2pdf().set({ margin:[8,8,10,8], filename:nome, image:{type:'jpeg',quality:0.92}, html2canvas:{scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}, pagebreak:{mode:['css','legacy'], avoid:['tr']} }).from(caixa.firstElementChild).save();
+    toast('PDF gerado: '+nome);
+  }catch(e){ console.error(e); const w = window.open('', '_blank'); if(w){ w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${nome}</title><style>@page{size:A4;margin:8mm}</style></head><body>${caixa.innerHTML}</body></html>`); w.document.close(); setTimeout(()=>w.print(), 600); } else alert('Não foi possível gerar o relatório: '+(e.message||e)); }
+  finally{ carregando(false); caixa.remove(); }
+}
 function telaChecklist(){
-  const l = doMes(L('checklist'),'data'), tot = containers().length, hj = hoje(), feitoHoje = L('checklist').filter(r=>r.data===hj);
-  const m = est.mes || hj.slice(0,7), ult = m===hj.slice(0,7) ? hj : (()=>{ const [a,mm] = m.split('-').map(Number); return `${m}-${String(new Date(a,mm,0).getDate()).padStart(2,'0')}`; })();
-  const diasMes = []; for(let d = m+'-01'; d <= ult && d.startsWith(m); d = addDias(d,1)) diasMes.push(d);
-  const comCheck = new Set(l.map(r=>r.data)), faltam = diasMes.filter(d=>!comCheck.has(d));
-  const verif = soma(l, r=>r.verificados), probs = soma(l, r=>probsDe(r).length);
-  const porDef = agrupa(l.flatMap(probsDe), p=>p.defeito||'—', ()=>1);
-  const rep = Object.values(l.flatMap(probsDe).reduce((g,p)=>{ (g[p.equipId] ||= { id:p.equipId, n:0 }).n++; return g; }, {})).filter(x=>x.n>=2).sort((a,b)=>b.n-a.n);
+  const D = dadosChecklist(), P = D.P, l = D.l, tot = D.tot, hj = hoje(), feitoHoje = L('checklist').filter(r=>r.data===hj);
+  const comCheck = D.comCheck, faltam = D.faltam, diasMes = D.dias, verif = D.verif, probs = D.probs.length, porDef = D.porDef, rep = D.rep;
   const status = feitoHoje.length ? `<span class="tag">Check list de hoje feito</span> <span class="s">por ${feitoHoje.map(r=>esc(L('colaboradores').find(c=>c.id===r.colabId)?.nome?.split(' ')[0]||'')).join(', ')}</span>` : `<span class="tag d">Check list de hoje pendente</span>`;
-  return `<div class="card"><div class="filtros"><h2 style="margin:0">Check list diário de containers</h2><span style="flex:1"></span>${status}</div>
+  return `<div class="card"><div class="filtros"><h2 style="margin:0">Check list diário de containers</h2> ${status}<span style="flex:1"></span>${filtroPeriodoHTML('ck', P)}</div>
     <p class="info">Feito todo dia pela Supervisora ou pela Administração: informe quantos containers foram verificados e adicione uma linha para cada container com problema, pelo número de patrimônio. Com <b>"Abrir manutenção = Sim"</b>, cada container com problema ganha uma manutenção aberta em <b>Manutenção de Containers</b> (se já não tiver uma em aberto).</p>
-    <div class="kpis">${kpi('Check lists no mês', l.length, `${comCheck.size} de ${diasMes.length} dia(s)`)}${kpi('Dias sem check list', faltam.length, faltam.length?faltam.slice(-4).map(d=>dataBR(d).slice(0,5)).join(', ')+(faltam.length>4?'…':''):'nenhum')}
+    <div class="kpis">${kpi('Check lists no período', l.length, `${comCheck.size} de ${diasMes.length} dia(s)`)}${kpi('Dias sem check list', faltam.length, faltam.length?faltam.slice(-4).map(d=>dataBR(d).slice(0,5)).join(', ')+(faltam.length>4?'…':''):'nenhum')}
       ${kpi('Containers verificados', num(verif,0), l.length?`média ${num(verif/l.length,0)} por check list · frota ${tot}`:`frota de ${tot}`)}${kpi('Problemas encontrados', num(probs,0), verif?`${num(probs/verif*100,1)}% dos verificados`:'')}
       ${kpi('Mais encontrado', porDef[0]?esc(porDef[0][0]):'—', porDef[0]?porDef[0][1]+' vez(es)':'')}</div>
-    ${rep.length?`<p class="info" style="margin:10px 0 0">⚠️ Containers apontados em mais de um check list no mês: ${rep.map(x=>`<b>${esc(contDe(x.id)?.codigo||'?')}</b> (${x.n}x)`).join(', ')}.</p>`:''}</div>` + telaEntidade('checklist');
+    ${rep.length?`<p class="info" style="margin:10px 0 0">⚠️ Containers apontados em mais de um check list no período: ${rep.map(x=>`<b>${esc(contDe(x.id)?.codigo||'?')}</b> (${x.n}x)`).join(', ')}.</p>`:''}</div>` + telaEntidade('checklist');
 }
 /* ===================== PRODUÇÃO DE FARDOS – PRENSAGEM ===================== */
 function periodoOp(ch){
