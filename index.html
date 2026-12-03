@@ -267,7 +267,11 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '9.5';
+const VERSAO = '9.7';
+// Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
+const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
+const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
+const nomeColabH = id => { const c = L('colaboradores').find(x=>x.id===id); return c ? nomeEsc(c, c.nome) : esc(nomeColab(id)); };
 document.getElementById('versao').textContent = VERSAO;
 // Confere de tempos em tempos se foi publicada uma versão nova e avisa para recarregar.
 async function checarVersao(){
@@ -421,6 +425,7 @@ const ENT = {
       {k:'escala',l:'Escala de trabalho',t:'select',op:['Segunda a sexta','12x36']},
       {k:'plEntrada',l:'12x36 – entrada do plantão',t:'time',se:o=>o.escala==='12x36'},{k:'plSaida',l:'12x36 – saída do plantão',t:'time',se:o=>o.escala==='12x36'},{k:'plIntervalo',l:'12x36 – intervalo (min)',t:'number',step:'5',def:'60',se:o=>o.escala==='12x36'},
       {k:'equipe',l:'12x36 – equipe',t:'select',vazio:'Sem equipe',op:EQUIPES,se:o=>o.escala==='12x36'},
+      {k:'obsEscala',l:'Observação temporária da escala (nome fica em negrito; apague quando voltar ao normal)',t:'textarea'},
       {k:'plBase',l:'12x36 – data de um plantão (só se não tiver equipe)',t:'date',semDef:1,se:o=>o.escala==='12x36' && !o.equipe},
       {k:'sqEntrada',l:'Seg a Qui – entrada',t:'time',se:o=>o.escala!=='12x36'},{k:'sqSaida',l:'Seg a Qui – saída',t:'time',se:o=>o.escala!=='12x36'},{k:'sqIntervalo',l:'Seg a Qui – intervalo (min)',t:'number',step:'5',def:'60',se:o=>o.escala!=='12x36'},
       {k:'sxEntrada',l:'Sexta – entrada',t:'time',se:o=>o.escala!=='12x36'},{k:'sxSaida',l:'Sexta – saída',t:'time',se:o=>o.escala!=='12x36'},{k:'sxIntervalo',l:'Sexta – intervalo (min)',t:'number',step:'5',def:'60',se:o=>o.escala!=='12x36'},
@@ -441,7 +446,7 @@ const ENT = {
       else if(hq > 0) el.horasSemana.value = +(5*hq).toFixed(2);
       [el.horasDia, el.horasSexta, el.horasSemana].forEach(i=>{ i.readOnly = auto; i.classList.toggle('calc', auto); });
       return temHorario(c) ? `Jornada calculada: Seg a Qui ${hhmm(hSegQui(c))}/dia · Sexta ${hhmm(hSex(c))}${hSab(c)?` · Sábado ${hhmm(hSab(c))}`:''} · Semana ${hhmm(jSem(c))} (divisor ${num(jSem(c)*5,0)} h) · ${hSab(c)?'Domingo':'Sábado, domingo'} e feriado = hora extra` : 'Preencha os horários de seg a qui e de sexta para o sistema calcular a jornada (sábado, domingo e feriado viram hora extra).'; },
-    cols:[col('Nome',r=>r.nome),col('Matrícula',r=>r.matricula),col('Função',r=>r.funcao),col('Admissão',r=>dataBR(r.admissao)),col('Telefone',r=>r.telefone),col('Turno',r=>r.turno||'Diurno'),col('Escala',r=>r.escala||'Segunda a sexta'),col('Horário',r=>textoHorario(r)),col('Jornada/dia',r=>e12x36(r)?hhmm(hPlantao(r)):temHorario(r)?`${hhmm(hSegQui(r))} · sex ${hhmm(hSex(r))}`:hhmm(jDia(r)),{n:1}),col('Semana',r=>`${hhmm(jSem(r))} (÷${num(jSem(r)*5,0)})`,{n:1}),col('Valor/hora',r=>salOculto(r)?'🔒':vHora(r)?brl(vHora(r)):'—',{n:1}),col('Situação',r=>sitTag(sitColab(r))+(sitColab(r)==='Afastado'&&r.dataAfast?`<div class="s">desde ${dataBR(r.dataAfast)}</div>`:''),{html:1})] },
+    cols:[col('Nome',r=>nomeEsc(r, r.nome)+(r.obsEscala?`<div class="s">${esc(r.obsEscala)}</div>`:''),{html:1}),col('Matrícula',r=>r.matricula),col('Função',r=>r.funcao),col('Admissão',r=>dataBR(r.admissao)),col('Telefone',r=>r.telefone),col('Turno',r=>r.turno||'Diurno'),col('Escala',r=>r.escala||'Segunda a sexta'),col('Horário',r=>textoHorario(r)),col('Jornada/dia',r=>e12x36(r)?hhmm(hPlantao(r)):temHorario(r)?`${hhmm(hSegQui(r))} · sex ${hhmm(hSex(r))}`:hhmm(jDia(r)),{n:1}),col('Semana',r=>`${hhmm(jSem(r))} (÷${num(jSem(r)*5,0)})`,{n:1}),col('Valor/hora',r=>salOculto(r)?'🔒':vHora(r)?brl(vHora(r)):'—',{n:1}),col('Situação',r=>sitTag(sitColab(r))+(sitColab(r)==='Afastado'&&r.dataAfast?`<div class="s">desde ${dataBR(r.dataAfast)}</div>`:''),{html:1})] },
 
   equipamentos: { nome:'equipamento', titulo:r=>`${r.codigo}${r.controle?' (int. '+r.controle+')':''} – ${tipoEquip(r)}${r.modelo?' ('+r.modelo+')':''}`, ordem:(a,b)=>String(a.codigo).localeCompare(b.codigo), campos:[
       {k:'codigo',l:'Frota',req:1},{k:'controle',l:'Nº de controle interno'},{k:'tipo',l:'Tipo (escolha da lista ou digite um novo)',t:'list',op:tiposDoContrato},{k:'modelo',l:'Marca / Modelo (escolha da lista ou digite)',t:'list',op:()=>[...new Set(L('equipamentos').map(e=>e.modelo).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'))},{k:'placa',l:'Placa'},{k:'serie',l:'Nº de série / chassi'},
@@ -493,7 +498,7 @@ const ENT = {
     antesSalvar:o=>{ o.cid = (o.cid||'').trim().toUpperCase(); o.tipo = o.situacao==='Presença' ? 'Presença' : (o.atestado==='Sim' ? 'Atestado' : o.motivo); return o; },
     paraForm:r=>situacaoOc(r),
     aoMudar:(f,o)=>{ if(o.situacao==='Ausência' && !f.elements.dias.value && !f.elements.horas.value) f.elements.dias.value='1'; },
-    cols:[col('Data',r=>dataBR(r.data)),col('Colaborador',r=>nomeColab(r.colabId)),col('Situação',r=>{ const x=situacaoOc(r); return tag(x.situacao, x.situacao==='Presença'?'':'d'); },{html:1}),
+    cols:[col('Data',r=>dataBR(r.data)),col('Colaborador',r=>nomeColabH(r.colabId),{html:1}),col('Situação',r=>{ const x=situacaoOc(r); return tag(x.situacao, x.situacao==='Presença'?'':'d'); },{html:1}),
       col('Motivo',r=>situacaoOc(r).motivo||''),col('Atestado',r=>situacaoOc(r).atestado||''),col('CID',r=>r.cid||''),col('Arquivo',r=>r.atestadoArq?.path?`<a href="#" data-veratest="${esc(r.atestadoArq.path)}">📎 ver</a>`:(situacaoOc(r).atestado==='Sim'?'<span class="tag w">falta anexar</span>':''),{html:1}),
       col('Dias',r=>r.dias?num(r.dias,1):'',{n:1,tot:l=>num(soma(l,r=>r.dias),1)}),col('Horas aus.',r=>situacaoOc(r).situacao==='Ausência'&&r.horas?num(r.horas):'',{n:1}),
       col('H. extra',r=>{ const h=heOc(r); return h?num(h):''; },{n:1,tot:l=>num(soma(l,heOc))}),col('Observação',r=>r.obs)] },
@@ -1287,7 +1292,7 @@ function painelRH(){
   const porColab = {};
   r.oc.forEach(o=>{ const p=porColab[o.colabId]=porColab[o.colabId]||{aus:0,faltas:0,he:0}; const h=r.horasOc(o);
     if(AUSENCIAS.includes(o.tipo)) p.aus+=h; if(o.tipo==='Falta') p.faltas+=(+o.dias||0); p.he += heOc(o); });
-  const linhasC = Object.entries(porColab).sort((a,b)=>(b[1].aus+b[1].he)-(a[1].aus+a[1].he)).map(([id,p])=>`<tr><td>${esc(nomeColab(id))}</td><td class="num">${num(p.faltas,1)}</td><td class="num">${num(p.aus)}</td><td class="num">${num(p.he)}</td></tr>`);
+  const linhasC = Object.entries(porColab).sort((a,b)=>(b[1].aus+b[1].he)-(a[1].aus+a[1].he)).map(([id,p])=>`<tr><td>${nomeColabH(id)}</td><td class="num">${num(p.faltas,1)}</td><td class="num">${num(p.aus)}</td><td class="num">${num(p.he)}</td></tr>`);
   return `<div class="kpis">${kpi('Efetivo ativo', r.ativos.length, 'previsto: '+num(r.previsto,0))}${kpi('Vagas em aberto', r.vagas, 'funções abaixo do previsto')}
     ${kpi('Absenteísmo', r.abs===null?'—':num(r.abs,1)+'%', r.abs===null?'escolha um mês':num(r.ausH)+' h de ausência')}${kpi('Faltas', num(r.faltas,1)+' dias')}
     ${kpi('Hora extra 50%', num(r.he50)+' h')}${kpi('Hora extra 100%', num(r.he100)+' h')}</div>
@@ -1340,10 +1345,10 @@ function telaEquipes(){
     const funcs = [...new Set(doT.map(c=>c.funcao||'—'))].sort(ordPt);
     const linhas = funcs.map(f=>{ const prev = soma(L('quadro').filter(q=>normF(q.funcao)===normF(f) && turnoDe(q)===t), q=>q.previsto), porEq = prev ? Math.ceil(prev/2) : 0;
       const cel = e => { const l = doT.filter(c=>(c.funcao||'—')===f && (c.equipe||'')===e); const falta = e && porEq ? porEq - l.length : 0;
-        return `<td>${l.map(c=>{ const n = c.nome.trim().split(/\s+/); return esc(n.length>1 ? n[0]+' '+n[n.length-1] : n[0]); }).join('<br>')||'<span class="s">—</span>'}${falta>0?`<div><span class="tag d">faltando ${falta}</span></div>`:''}</td>`; };
+        return `<td>${l.map(c=>{ const n = c.nome.trim().split(/\s+/); return nomeEsc(c, n.length>1 ? n[0]+' '+n[n.length-1] : n[0]) + (c.obsEscala?' <span class="tag w" title="'+esc(c.obsEscala)+'">obs.</span>':''); }).join('<br>')||'<span class="s">—</span>'}${falta>0?`<div><span class="tag d">faltando ${falta}</span></div>`:''}</td>`; };
       return `<tr><td><b>${esc(f)}</b>${prev?`<div class="s">quadro ${prev} (${porEq} por equipe)</div>`:''}</td>${cel('Equipe 01')}${cel('Equipe 02')}${cel('')}</tr>`; }).join('');
     return `<div class="card"><h2>Turno ${t}</h2><div class="tabela-wrap"><table><thead><tr><th>Função</th><th>Equipe 01</th><th>Equipe 02</th><th>Sem equipe</th></tr></thead><tbody>${linhas}</tbody></table></div></div>`; }).join('');
-  const lista = c12.map(c=>`<tr><td>${esc(c.nome)}</td><td>${esc(c.funcao||'')}</td><td>${turnoDe(c)}</td><td><select data-eqcolab="${c.id}"><option value="">Sem equipe</option>${EQUIPES.map(e=>`<option ${c.equipe===e?'selected':''}>${e}</option>`).join('')}</select></td><td>${baseDe(c)?(plantaoNoDia(c, hoje())?'<span class="tag">plantão</span>':'<span class="tag n">folga</span>'):'<span class="tag w">sem data</span>'}</td></tr>`).join('');
+  const lista = c12.map(c=>`<tr><td>${nomeEsc(c, c.nome)}${c.obsEscala?`<div class="s">${esc(c.obsEscala)}</div>`:''}</td><td>${esc(c.funcao||'')}</td><td>${turnoDe(c)}</td><td><select data-eqcolab="${c.id}"><option value="">Sem equipe</option>${EQUIPES.map(e=>`<option ${c.equipe===e?'selected':''}>${e}</option>`).join('')}</select></td><td>${baseDe(c)?(plantaoNoDia(c, hoje())?'<span class="tag">plantão</span>':'<span class="tag n">folga</span>'):'<span class="tag w">sem data</span>'}</td></tr>`).join('');
   return `<div class="card"><h2>Equipes da escala 12x36</h2><p class="info">A Equipe 01 e a Equipe 02 de cada turno se revezam: quando uma trabalha, a outra folga. Informe <b>uma data em que a Equipe 01 trabalhou</b> em cada turno (a Equipe 02 fica automaticamente no dia seguinte). O calendário do RH usa isso para saber o dia de plantão e de folga de cada um.</p>
     <div class="tabela-wrap"><table><thead><tr><th>Turno</th><th>Equipe 01 – data de um plantão</th><th>Equipe 02 – data de um plantão</th><th>Hoje</th></tr></thead><tbody>${datas}</tbody></table></div>
     <div class="linha-botoes"><button class="pri" id="eqSalvarDatas">Salvar datas</button></div></div>
@@ -2284,7 +2289,7 @@ function telaFreqDia(){
     if(!r){ const cob = cobertura(c.id, d); r = cob ? { status:cob.status, cid:cob.cid, obs:`Continuação (${cob.status.toLowerCase()} de ${dataBR(cob.data)})` } : {}; prev = !!cob; }
     const opt = ['<option value="">— não lançado —</option>', ...STATUS_FREQ.map(s=>`<option ${r.status===s?'selected':''}>${s}</option>`)].join('');
     return `<tr data-c="${c.id}" class="${prev?'alterada':''}">
-      <td><b>${esc(c.nome)}</b><div class="s">${esc(c.funcao||'')}</div></td>
+      <td>${nomeEsc(c, c.nome)}<div class="s">${esc(c.funcao||'')}</div>${obsEscH(c)}</td>
       <td><input type="number" name="hd" step="0.01" min="0" value="${esc(jDia(c))}" title="Jornada diária (h)"> <input type="number" name="hs" step="0.01" min="0" value="${esc(jSem(c))}" title="Jornada semanal (h)"></td>
       <td><select name="status">${opt}</select></td>
       <td><input type="time" name="entrada" value="${esc(r.entrada||'')}"></td>
@@ -2387,7 +2392,7 @@ function telaFreqMes(){
       const r = registroFreq(c.id, d), cob = !r && cobertura(c.id, d), ab = !r && !cob && diaAbonado(d), st = r?.status || (cob ? cob.status : ab ? (feriado(d)?'Feriado':'Folga') : ''), cod = COD_FREQ[st] || '';
       return `<td class="${fds(d)?'fds':''} ${cob?'prev':''} ${ab?'abo':''}"><select data-d="${d}" ${cob?'data-prev="1"':''} class="cel s-${cod}" title="${ab?esc(ab):esc(st||'não lançado')}${r?.cid?' · CID '+esc(r.cid):''}">${opts(cod)}</select></td>`;
     }).join('');
-    return `<tr data-c="${c.id}"><td class="nome"><b>${esc(c.nome)}</b><div class="s">${esc(c.funcao||'')}</div></td>
+    return `<tr data-c="${c.id}"><td class="nome">${nomeEsc(c, c.nome)}<div class="s">${esc(c.funcao||'')}</div>${obsEscH(c)}</td>
       <td class="tot" data-t="P"></td><td class="tot" data-t="F"></td><td class="tot" data-t="A"></td><td class="tot" data-t="AF"></td><td class="tot" data-t="O"></td><td class="tot ult" data-t="HE"></td>${cels}</tr>`;
   }).join('');
   return `<div class="card"><div class="filtros"><h2 style="margin:0">Frequência de ${mesBR(mes)}</h2><span class="info" style="margin:0">(troque o mês no seletor do topo)</span><span style="flex:1"></span>
@@ -2458,12 +2463,12 @@ function painelFrequencia(){
       return { c, l, horas, he, prev, saldo: horas-prev }; })
     .sort((a,b)=>String(a.c.nome).localeCompare(b.c.nome));
   const tot = f => soma(linhas, f);
-  const corpo = linhas.map(x=>`<tr><td>${esc(x.c.nome)}</td><td class="num">${num(jDia(x.c))} / ${num(jSem(x.c))}</td><td class="num">${conta(x.l,'Presente')}</td>
+  const corpo = linhas.map(x=>`<tr><td>${nomeEsc(x.c, x.c.nome)}</td><td class="num">${num(jDia(x.c))} / ${num(jSem(x.c))}</td><td class="num">${conta(x.l,'Presente')}</td>
       <td class="num">${conta(x.l,'Falta')}</td><td class="num">${conta(x.l,'Falta justificada')}</td><td class="num">${conta(x.l,'Atestado')}</td><td class="num">${conta(x.l,'Afastamento')}</td>
       <td class="num">${conta(x.l,'Férias')+conta(x.l,'Folga')+conta(x.l,'Feriado')}</td><td class="num">${hhmm(x.horas)}</td><td class="num">${x.he?tag(hhmm(x.he),'w'):'0h00'}</td>
       <td class="num">${hhmm(x.prev)}</td><td class="num">${Math.abs(x.saldo)<0.01?'0h00':x.saldo<0?tag('−'+hhmm(-x.saldo),'d'):tag('+'+hhmm(x.saldo))}</td></tr>`);
   const atest = fr.filter(r=>COM_CID.includes(r.status) && !String(r.obs||'').startsWith('Continuação')).sort((a,b)=>b.data.localeCompare(a.data))
-    .map(r=>`<tr><td>${dataBR(r.data)}</td><td>${esc(nomeColab(r.colabId))}</td><td>${esc(r.status)}</td><td>${esc(r.cid||'—')}</td><td class="num">${r.dias||'—'}</td>
+    .map(r=>`<tr><td>${dataBR(r.data)}</td><td>${nomeColabH(r.colabId)}</td><td>${esc(r.status)}</td><td>${esc(r.cid||'—')}</td><td class="num">${r.dias||'—'}</td>
       <td>${+r.dias?dataBR(addDias(r.data,+r.dias)):'—'}</td><td>${esc(r.obs||'')}</td></tr>`);
   const afastHoje = L('colaboradores').filter(ativoColab).filter(c=>{ const r=registroFreq(c.id,hoje()); return (r && COM_CID.includes(r.status)) || (!r && cobertura(c.id,hoje())); }).length;
   return `<div class="kpis">${kpi('Presenças', conta(fr,'Presente'), est.mes?mesBR(est.mes):'todos os meses')}${kpi('Faltas', conta(fr,'Falta'), conta(fr,'Falta justificada')+' justificadas')}
@@ -2606,9 +2611,10 @@ function telaCalendarioRH(){
   const sal = salarioBase(c), div = divisorHora(c);
   return `<div class="card"><div class="filtros">
       <button id="calAnt" title="Colaborador anterior">◀</button>
-      <select id="calColab" style="min-width:240px">${colabs.map(x=>`<option value="${x.id}" ${x.id===cid?'selected':''}>${esc(x.nome)}</option>`).join('')}</select>
+      <select id="calColab" style="min-width:240px">${colabs.map(x=>`<option value="${x.id}" ${x.id===cid?'selected':''} ${x.obsEscala?`style="font-weight:700" title="${esc(x.obsEscala)}"`:''}>${esc(x.nome)}${x.obsEscala?' ★':''}</option>`).join('')}</select>
       <button id="calProx" title="Próximo colaborador">▶</button>
       <b title="Período de apuração do ponto (ajuste no cadastro do contrato)">${per.texto}</b><span class="info" style="margin:0">${esc(c.funcao||'')}${c.funcao?' · ':''}${e12x36(c) ? `Escala 12x36 · plantão ${c.plEntrada||'?'}–${c.plSaida||'?'} (${hhmm(hPlantao(c))}) · ${baseDe(c)?`dia sim, dia não${c.equipe?' · '+esc(c.equipe):''}`:'<b style="color:var(--danger)">informe a equipe (RH → Equipes) ou a data de um plantão</b>'}` : temHorario(c) ? `Seg–Qui ${c.sqEntrada}–${c.sqSaida} (${hhmm(hSegQui(c))}) · Sex ${c.sxEntrada}–${c.sxSaida} (${hhmm(hSex(c))})${hSab(c)?` · Sáb ${c.sbEntrada}–${c.sbSaida} (${hhmm(hSab(c))})`:''} · ${hhmm(jSem(c))}/semana · ${hSab(c)?'dom':'sáb, dom'} e feriado = HE` : `jornada ${num(jDia(c))} h seg–sex · sábado ${num(jSab)} h · ${num(jSem(c))} h/semana · <b>cadastre o horário do colaborador</b>`}</span><span style="flex:1"></span>
+      ${c.obsEscala?`<span class="tag w"><b>★ ${esc(c.obsEscala)}</b></span>`:''}
       <button id="calUteis">Marcar dias úteis vazios como Presença (até hoje)</button><button class="pri" id="calSalvar">Salvar mês</button></div>
     <div class="valorbox"><b>💰 Valor financeiro de ${esc(c.nome)}</b>
       ${salOculto(c) ? `<label>Salário mensal (R$) <input type="text" id="calSal" value="" placeholder="🔒 restrito" disabled></label>` : `<label>Salário mensal (R$) <input type="text" inputmode="decimal" id="calSal" value="${sal?fmtBR(+sal.toFixed(2)):''}" placeholder="Ex.: 2.400,00" autocomplete="off"></label>`}
