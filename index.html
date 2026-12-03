@@ -267,7 +267,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '10.1';
+const VERSAO = '10.2';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -358,6 +358,12 @@ const TIPOS_OC = ['Falta','Falta justificada','Atestado','Atraso / saída anteci
 const AUSENCIAS = ['Falta','Falta justificada','Atestado','Atraso / saída antecipada','Doença','Acidente de trabalho','Outro'];
 const MOTIVOS_AUS = ['Falta','Abonado','Falta justificada','Atraso / saída antecipada','Doença','Acidente de trabalho','Afastamento','Férias','Folga / banco de horas','Outro'];
 const FUNCOES_PADRAO = ['Jardineiro operador','Líder de áreas verdes','Operador de roçadeira','Motorista de trator','Ajudante geral','Coletor','Técnico agrícola','Ajudante de conservação e limpeza'];
+// Prensagem (Nestlé): fardos por tipo de resíduo, operador de máquina fixa e turno
+const RESIDUOS = [['fPapelao','Papelão'],['fKraft','Kraft'],['fPlastFino','Plástico fino'],['fPlastRigido','Plástico rígido'],['fBags','Bags'],['fTetra','Tetra Pak']];
+const ehOpPrensa = c => /maquina fixa|prensa/.test(normF(c?.funcao));
+// lançamentos antigos (um material por linha) continuam contando
+const qtdRes = (r, k) => { if(r[k]!==undefined && r[k]!=='') return +r[k]||0; if(!r.material) return 0; const m = normF(r.material), l = normF(RESIDUOS.find(x=>x[0]===k)[1]); return m===l || (k==='fBags' && /big ?bag|bag/.test(m)) ? +r.quantidade||0 : 0; };
+const totalFardos = r => r.material && RESIDUOS.every(([k])=>r[k]===undefined) ? +r.quantidade||0 : soma(RESIDUOS, ([k])=>qtdRes(r,k));
 const MATERIAIS_PADRAO = ['Papelão','Plástico','Filme stretch','Big bag','Papel misto','Sucata metálica','Outro'];
 const EQUIPES = ['Equipe 01','Equipe 02'], ADM_EQ = 'Horário ADM (temporário)', EQUIPES_OP = [...EQUIPES, ADM_EQ];
 const TIPOS_OPERACAO = ['Áreas verdes (roçada)','Manutenção de coletores','Ambos'];
@@ -600,14 +606,17 @@ const ENT = {
       col('Custo',r=>r.custo?brl(r.custo):'',{n:1,tot:l=>brl(soma(l,r=>r.custo))}),col('Responsável',r=>r.responsavel)] },
 
   fardos: { nome:'produção de fardos', data:'data', campos:[
-      {k:'data',l:'Data',t:'date',req:1},{k:'turno',l:'Turno',t:'select',op:TURNOS},{k:'prensaId',l:'Prensa',t:'ref',ent:'equipamentos',filtro:r=>r.tipo==='Prensa'&&ativoEquip(r),req:1},
-      {k:'material',l:'Material',t:'list',op:materiais,req:1},{k:'quantidade',l:'Quantidade de fardos',t:'number',step:'1',req:1},{k:'peso',l:'Peso total (kg)',t:'number'},
-      {k:'colabId',l:'Operador',t:'ref',ent:'colaboradores',filtro:ativoColab},{k:'obs',l:'Observação',t:'textarea'}],
-    extra:f=>{ const q=+f.quantidade.value||0, p=+f.peso.value||0; return `Peso médio por fardo: ${q&&p?num(p/q,1)+' kg':'–'}`; },
-    cols:[col('Data',r=>dataBR(r.data)),col('Turno',r=>r.turno),col('Prensa',r=>nomeEquip(r.prensaId)),col('Material',r=>r.material),
-      col('Fardos',r=>num(r.quantidade,0),{n:1,tot:l=>num(soma(l,r=>r.quantidade),0)}),col('Peso (kg)',r=>r.peso?num(r.peso,1):'',{n:1,tot:l=>num(soma(l,r=>r.peso),1)}),
-      col('kg/fardo',r=>(+r.peso&&+r.quantidade)?num(r.peso/r.quantidade,1):'',{n:1,tot:l=>{const q=soma(l,r=>r.quantidade),p=soma(l,r=>r.peso);return q&&p?num(p/q,1):'';}}),
-      col('Operador',r=>r.colabId?nomeColab(r.colabId):'')] },
+      {k:'data',l:'Data',t:'date',req:1},{k:'colabId',l:'Operador de máquina fixa',t:'ref',ent:'colaboradores',filtro:c=>ativoColab(c) && (ehOpPrensa(c) || !L('colaboradores').some(x=>ativoColab(x) && ehOpPrensa(x))),req:1},
+      {k:'turno',l:'Turno',t:'select',op:['Diurno','Noturno']},
+      ...RESIDUOS.map(([k,l])=>({k, l:`${l} (fardos)`, t:'number', step:'1'})),
+      {k:'obs',l:'Observação',t:'textarea'}],
+    validar:o=>totalFardos(o) > 0 ? '' : 'Informe a quantidade de fardos de pelo menos um resíduo.',
+    aoMudar:(f,o)=>{ const c = L('colaboradores').find(x=>x.id===o.colabId); if(c && f.dataset.turnoDe!==c.id){ f.elements.turno.value = turnoDe(c); f.dataset.turnoDe = c.id; } },
+    ajustarForm:f=>{ f.dataset.turnoDe = ''; },
+    extra:f=>`Total do lançamento: ${totalFardos(Object.fromEntries(new FormData(f).entries()))} fardo(s)`,
+    cols:[col('Data',r=>dataBR(r.data)),col('Turno',r=>r.turno||''),col('Operador',r=>r.colabId?nomeColabH(r.colabId):'',{html:1}),
+      ...RESIDUOS.map(([k,l])=>col(l,r=>qtdRes(r,k)||'',{n:1,tot:l2=>num(soma(l2,r=>qtdRes(r,k)),0)})),
+      col('Total',r=>`<b>${totalFardos(r)}</b>`,{n:1,html:1,tot:l2=>num(soma(l2,totalFardos),0)}),col('Observação',r=>r.obs)] },
 };
 ENT.ladoterra = { ...ENT.ladoar, nome:'área do Lado Terra', filtroLista:r=>cicloLA(r)===cicloAtualLA('ladoterra') };
 /* ===== Atividades diárias (o que antes ia por e-mail ao contratante): área do Lado AR/Terra, horário, status e fotos ===== */
@@ -698,7 +707,7 @@ const COLECOES_CONTRATO = ['colaboradores','equipamentos','custos','lli','ladoar
 /* ===================== MÓDULOS E ABAS ===================== */
 const MODULOS = [
   { id:'geral', nome:'Visão geral', abas:[ {nome:'Resumo do mês', painel:()=>painelGeral()} ] },
-  { id:'combustivel', nome:'Operação', abas:[ {nome:'Painel', op:'col', painel:()=>painelColetores(), depois:()=>prepPainelCol()}, {nome:'Coletores', op:'col', ent:'coletores'}, {nome:'Manutenções de coletores', op:'col', painel:()=>telaMancol(), depois:()=>prepararForm('mancol')}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>prepararForm('improdutividade')}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
+  { id:'combustivel', nome:'Operação', abas:[ {nome:'Painel', op:'col', painel:()=>painelColetores(), depois:()=>prepPainelCol()}, {nome:'Coletores', op:'col', ent:'coletores'}, {nome:'Manutenções de coletores', op:'col', painel:()=>telaMancol(), depois:()=>prepararForm('mancol')}, {nome:'Produção de fardos – Prensagem', op:'col', painel:()=>telaPrensagem(), depois:()=>prepararForm('fardos')}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>prepararForm('improdutividade')}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
   { id:'rh', nome:'RH', abas:[ {nome:'Painel', painel:()=>painelRH()}, {nome:'Ocorrências – calendário do mês', painel:()=>telaCalendarioRH(), depois:()=>prepCalendarioRH()}, {nome:'Quadro previsto e vagas', painel:()=>telaQuadroVagas(), depois:()=>{ prepararForm('quadro'); prepararForm('vagas'); }}, {nome:'Equipes', painel:()=>telaEquipes(), depois:()=>prepEquipes()} ] },
   { id:'equipamentos', nome:'Controle de Equipamentos', abas:[ {nome:'Painel', painel:()=>cardDispDiaria()+painelEquip(), depois:()=>prepDispDiaria()}, {nome:'Manutenções', painel:()=>graficoDispEquip() + telaEntidade('manutencoes'), depois:()=>prepararForm('manutencoes')}, {nome:'Documentos – CRLV e opacidade', painel:()=>telaDocsEquip(), depois:()=>prepDocsEquip()}, {nome:'Custos por equipamento', painel:()=>telaCustosEquip(), depois:()=>prepararForm('custos')}, {nome:'LLI', painel:()=>telaLLI(), depois:()=>prepLLI()} ] },
   { id:'containers', nome:'Manutenção de Containers', abas:[ {nome:'Painel', painel:()=>painelCont(), depois:()=>prepPainelCont()}, {nome:'Manutenções', painel:()=>telaMancont(), depois:()=>prepararForm('mancont')}, {nome:'Containers', painel:()=>telaListaCont()} ] },
@@ -2111,6 +2120,26 @@ async function gerarPdfCont(){
   }catch(e){ console.error(e); const w = window.open('', '_blank'); if(w){ w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${nome}</title><style>@page{size:A4;margin:10mm} .html2pdf__page-break{page-break-before:always} .av{page-break-inside:avoid}</style></head><body>${caixa.innerHTML}</body></html>`); w.document.close(); setTimeout(()=>w.print(), 700); } else alert('Não foi possível gerar o PDF: '+(e.message||e)); }
   finally{ carregando(false); caixa.remove(); }
 }
+/* ===================== PRODUÇÃO DE FARDOS – PRENSAGEM ===================== */
+function telaPrensagem(){
+  const fd = doMes(L('fardos'),'data'), tot = soma(fd, totalFardos), dias = new Set(fd.map(r=>r.data)).size;
+  const porTurno = t => soma(fd.filter(r=>(r.turno||'Diurno')===t), totalFardos);
+  const ops = L('colaboradores').filter(c=>ativoColab(c) && ehOpPrensa(c)).sort((a,b)=>turnoDe(a).localeCompare(turnoDe(b)) || a.nome.localeCompare(b.nome));
+  const idsOps = [...new Set([...ops.map(c=>c.id), ...fd.map(r=>r.colabId).filter(Boolean)])];
+  const linhas = idsOps.map(id=>{ const c = L('colaboradores').find(x=>x.id===id) || {}, l = fd.filter(r=>r.colabId===id), t = soma(l, totalFardos), d = new Set(l.map(r=>r.data)).size;
+    return { id, c, t, d, l }; }).sort((a,b)=>b.t-a.t);
+  const melhor = linhas.find(x=>x.t>0);
+  const piv = linhas.map(x=>`<tr><td>${x.c.nome?nomeEsc(x.c, x.c.nome):'—'}${x.c.equipe?`<div class="s">${esc(x.c.equipe)}</div>`:''}</td><td>${esc(turnoDe(x.c))}</td>${RESIDUOS.map(([k])=>{ const v = soma(x.l,r=>qtdRes(r,k)); return `<td class="num">${v?num(v,0):''}</td>`; }).join('')}<td class="num"><b>${num(x.t,0)}</b></td><td class="num">${x.d||''}</td><td class="num">${x.d?num(x.t/x.d,1):''}</td></tr>`).join('');
+  const totRes = RESIDUOS.map(([k,l])=>[l, soma(fd,r=>qtdRes(r,k))]), mx = Math.max(1, ...totRes.map(x=>x[1]));
+  const barras = totRes.map(([l,v])=>`<tr><td>${l}</td><td style="width:55%"><div style="height:12px;background:var(--pri);border-radius:3px;width:${v?Math.max(2,v/mx*100):0}%"></div></td><td class="num">${num(v,0)}</td><td class="num s">${tot?num(v/tot*100,0)+'%':''}</td></tr>`).join('');
+  const turnos = ['Diurno','Noturno'].map(t=>{ const l = fd.filter(r=>(r.turno||'Diurno')===t); return `<tr><td><b>${t}</b></td>${RESIDUOS.map(([k])=>{ const v = soma(l,r=>qtdRes(r,k)); return `<td class="num">${v?num(v,0):''}</td>`; }).join('')}<td class="num"><b>${num(soma(l,totalFardos),0)}</b></td></tr>`; }).join('');
+  return `<div class="card"><h2>Produção de fardos – Prensagem</h2><p class="info">Lance por dia, para cada operador de máquina fixa, quantos fardos fez de cada resíduo. O turno vem do cadastro do operador (pode ajustar). Os números abaixo são do mês selecionado no topo.</p>
+    <div class="kpis">${kpi('Fardos no mês', num(tot,0), dias+' dia(s) com produção')}${kpi('Turno diurno', num(porTurno('Diurno'),0))}${kpi('Turno noturno', num(porTurno('Noturno'),0))}${kpi('Média por dia', dias?num(tot/dias,1):'—')}${kpi('Maior produção', melhor?esc(melhor.c.nome?.split(' ')[0]||'—'):'—', melhor?num(melhor.t,0)+' fardos':'')}</div></div>
+    <div class="card"><h2>Fardos por tipo de resíduo</h2><div class="tabela-wrap"><table><tbody>${barras}</tbody></table></div></div>
+    <div class="card"><h2>Por turno</h2><div class="tabela-wrap"><table><thead><tr><th>Turno</th>${RESIDUOS.map(([,l])=>`<th class="num">${l}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>${turnos}</tbody></table></div></div>
+    <div class="card"><h2>Produtividade por operador de máquina fixa</h2><div class="tabela-wrap"><table><thead><tr><th>Operador</th><th>Turno</th>${RESIDUOS.map(([,l])=>`<th class="num">${l}</th>`).join('')}<th class="num">Total</th><th class="num">Dias</th><th class="num">Fardos/dia</th></tr></thead>
+      <tbody>${piv||'<tr><td class="vazio" colspan="11">Nenhum operador de máquina fixa cadastrado.</td></tr>'}</tbody></table></div></div>` + telaEntidade('fardos');
+}
 // Custos por equipamento: combustível (abastecimentos) + manutenções + outros custos lançados à parte
 function telaCustosEquip(){
   const ab = doMes(L('abastecimentos'),'data'), mt = doMes(L('manutencoes'),'data'), ou = doMes(L('custos'),'data');
@@ -2348,7 +2377,7 @@ function painelEquip(){
     <p class="info">A situação do equipamento muda sozinha ao lançar uma manutenção (Disponível, Em manutenção ou Parado). Também dá para mudar em Cadastros → Equipamentos.</p>`;
 }
 function resumoFardos(){
-  const fd = doMes(L('fardos'),'data'), q = soma(fd,r=>r.quantidade), p = soma(fd,r=>r.peso);
+  const fd = doMes(L('fardos'),'data'), q = soma(fd,totalFardos), p = soma(fd,r=>r.peso);
   return { fd, q, p, media: q&&p ? p/q : 0, dias: new Set(fd.map(r=>r.data)).size };
 }
 function painelFardos(){
