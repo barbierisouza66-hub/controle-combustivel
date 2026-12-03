@@ -267,7 +267,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '10.5';
+const VERSAO = '10.6';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -710,7 +710,7 @@ const MODULOS = [
   { id:'combustivel', nome:'Operação', abas:[ {nome:'Produção de fardos – Prensagem', op:'col', painel:()=>telaPrensagem(), depois:()=>prepPrensagem()}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>prepararForm('improdutividade')}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
   { id:'rh', nome:'RH', abas:[ {nome:'Painel', painel:()=>painelRH()}, {nome:'Ocorrências – calendário do mês', painel:()=>telaCalendarioRH(), depois:()=>prepCalendarioRH()}, {nome:'Quadro previsto e vagas', painel:()=>telaQuadroVagas(), depois:()=>{ prepararForm('quadro'); prepararForm('vagas'); }}, {nome:'Equipes', painel:()=>telaEquipes(), depois:()=>prepEquipes()} ] },
   { id:'equipamentos', nome:'Controle de Equipamentos', abas:[ {nome:'Painel', painel:()=>cardDispDiaria()+painelEquip(), depois:()=>prepDispDiaria()}, {nome:'Manutenções', painel:()=>graficoDispEquip() + telaEntidade('manutencoes'), depois:()=>prepararForm('manutencoes')}, {nome:'Documentos – CRLV e opacidade', painel:()=>telaDocsEquip(), depois:()=>prepDocsEquip()}, {nome:'Custos por equipamento', painel:()=>telaCustosEquip(), depois:()=>prepararForm('custos')}, {nome:'LLI', painel:()=>telaLLI(), depois:()=>prepLLI()} ] },
-  { id:'containers', nome:'Manutenção de Containers', abas:[ {nome:'Painel', painel:()=>painelCont(), depois:()=>prepPainelCont()}, {nome:'Manutenção de container', painel:()=>telaMancont(), depois:()=>prepararForm('mancont')}, {nome:'Container', painel:()=>telaListaCont()} ] },
+  { id:'containers', nome:'Manutenção de Containers', abas:[ {nome:'Painel', painel:()=>painelCont(), depois:()=>prepPainelCont()}, {nome:'Manutenção de container', painel:()=>telaMancont(), depois:()=>{ prepararForm('mancont'); prepMancont(); }}, {nome:'Container', painel:()=>telaListaCont()} ] },
   { id:'receita', nome:'Receita / Contrato', abas:[ {nome:'Painel', painel:()=>painelReceita(), depois:()=>prepReceita()}, {nome:'Faturamento e recebimentos', painel:()=>telaEntidade('receitas'), depois:()=>prepReceitas()}, {nome:'Documentos do contrato', painel:()=>telaDocsContrato(), depois:()=>prepDocsContrato()} ] },
   { id:'cadastros', nome:'Cadastros', abas:[ {nome:'Colaboradores', ent:'colaboradores'}, {nome:'Equipamentos', ent:'equipamentos'}, {nome:'Acessos de usuários', painel:()=>telaAcessos(), depois:()=>prepAcessos()} ] },
 ];
@@ -1933,7 +1933,7 @@ function prepPainelCol(){
 }
 function telaMancol(){
   const r = resumoCol();
-  return `<div class="card"><p class="info" style="margin:0">Abra uma manutenção para cada coletor com problema. Se marcar <b>fora de uso = Sim</b>, o coletor passa para "Em manutenção" e volta para "Em operação" quando a manutenção for concluída. Anexe fotos do antes e do depois: elas saem no PDF do Painel.</p>
+  return `<div class="card"><p class="info" style="margin:0">Abra uma manutenção para cada coletor com problema. Se marcar <b>fora de uso = Sim</b>, o coletor passa para "Em manutenção" e volta para "Em operação" quando a manutenção for concluída. Anexe fotos do antes e do depois: elas saem nos relatórios em PDF.</p>
     <div class="kpis" style="margin-top:10px">${kpi('Em aberto', r.abertas.length)}${kpi('Fora de uso agora', r.manut)}${kpi('Manutenções no mês', r.m.length)}${kpi('Custo no mês', brl(r.custo))}</div></div>` + telaEntidade('mancol');
 }
 function relColHTML(I, imgs){
@@ -2031,8 +2031,13 @@ function prepPainelCont(){
   $('#ctMeta')?.addEventListener('change', async e=>{ const v = Math.min(100, Math.max(0, +e.target.value||0)); try{ await salvarContrato({ metaDispCont:v }); toast(`Meta de disponibilidade dos containers: ${v}%.`); }catch(err){ alert('Não foi possível salvar a meta: '+(err.message||err)); } renderTudo(); });
 }
 function telaMancont(){
-  const I = indicadoresCont(), abertas = L('mancont').filter(x=>x.status!=='Concluída').length;
-  return `<div class="card"><p class="info" style="margin:0">Abra uma manutenção para cada container com problema. Com <b>fora de uso = Sim</b> o container passa para "Em manutenção" e volta a "Disponível" quando a manutenção é concluída. Anexe fotos do antes e do depois: elas saem no PDF do Painel.</p>
+  const I = indicadoresCont(), P = I.P, abertas = L('mancont').filter(x=>x.status!=='Concluída').length, R = realizadasCont();
+  return `<div class="card"><div class="filtros"><h2 style="margin:0">Relatório de manutenções realizadas</h2><span style="flex:1"></span>
+      <label style="flex-direction:row;align-items:center;gap:6px">De <input type="date" id="mrDe" value="${P.de||''}"></label><label style="flex-direction:row;align-items:center;gap:6px">Até <input type="date" id="mrAte" value="${P.ate||''}"></label>
+      <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="mrFotos" ${est.mrFotos===false?'':'checked'}> Incluir fotos</label>
+      <button class="pri" id="mrPDF">📄 PDF gerencial – manutenções realizadas</button></div>
+    <p class="info" style="margin:6px 0 0">${R.l.length} manutenção(ões) concluída(s) no período (pela data de conclusão) · ${R.pend.length} ainda em aberto. Relatório para acompanhamento da gerência ${esc(contrato.cliente||'do cliente')}.</p></div>
+    <div class="card"><p class="info" style="margin:0">Abra uma manutenção para cada container com problema. Com <b>fora de uso = Sim</b> o container passa para "Em manutenção" e volta a "Disponível" quando a manutenção é concluída. Anexe fotos do antes e do depois: elas saem nos relatórios em PDF.</p>
     <div class="kpis" style="margin-top:10px">${kpi('Containers', I.total)}${kpi('Em aberto', abertas)}${kpi('Fora de uso agora', I.parados.length)}${kpi('Custo no período', brl(I.custo))}</div></div>` + telaEntidade('mancont');
 }
 function telaListaCont(){
@@ -2041,6 +2046,73 @@ function telaListaCont(){
     return `<tr><td><b>${esc(c.codigo)}</b></td><td>${esc(c.modelo||'')}</td><td>${tag(s2==='Operando'?'Disponível':s2, s2==='Operando'?'':s2==='Parado'?'d':'w')}</td><td>${m?`${tagDias(diasReparo(m))} <span class="s">${esc(m.defeito||'')}</span>`:''}</td><td class="num">${n||''}</td><td class="num">${cu?brl(cu):''}</td></tr>`; }).join('');
   return `<div class="card"><h2>Containers (${cs.length})</h2><p class="info">Para incluir ou alterar containers use Cadastros → Equipamentos com o tipo <b>Container</b>.</p>
     <div class="tabela-wrap"><table><thead><tr><th>Patrimônio</th><th>Modelo</th><th>Situação</th><th>Manutenção aberta</th><th class="num">Manutenções</th><th class="num">Custo total</th></tr></thead><tbody>${linhas||'<tr><td class="vazio" colspan="6">Nenhum container cadastrado.</td></tr>'}</tbody></table></div></div>`;
+}
+function prepMancont(){
+  const P = periodoCont();
+  $('#mrDe')?.addEventListener('change', e=>{ P.de = e.target.value; renderTudo(); });
+  $('#mrAte')?.addEventListener('change', e=>{ P.ate = e.target.value; renderTudo(); });
+  $('#mrFotos')?.addEventListener('change', e=>{ est.mrFotos = e.target.checked; });
+  $('#mrPDF')?.addEventListener('click', ()=>gerarPdfRealizadas());
+}
+// Manutenções concluídas no período (pela data de conclusão) + pendências atuais
+function realizadasCont(){
+  const P = periodoCont();
+  const l = L('mancont').filter(r=>r.status==='Concluída' && r.conclusao && (!P.de || r.conclusao>=P.de) && (!P.ate || r.conclusao<=P.ate))
+    .sort((a,b)=>String(a.conclusao).localeCompare(String(b.conclusao)) || String(contDe(a.equipId)?.codigo).localeCompare(String(contDe(b.equipId)?.codigo),'pt-BR',{numeric:true}));
+  const pend = L('mancont').filter(r=>r.status!=='Concluída').sort((a,b)=>String(a.abertura).localeCompare(String(b.abertura)));
+  const abertasPer = L('mancont').filter(r=>(!P.de || r.abertura>=P.de) && (!P.ate || r.abertura<=P.ate));
+  return { P, l, pend, abertasPer, custo: soma(l, x=>x.custo), tmr: l.length ? soma(l, diasReparo)/l.length : null,
+    porDef: agrupa(l, x=>x.defeito||'—', ()=>1), porTipo: agrupa(l, x=>x.tipo||'Corretiva', ()=>1), conts: new Set(l.map(x=>x.equipId)).size,
+    noPrazo: l.filter(x=>diasReparo(x)<=3).length };
+}
+function relRealizadasHTML(R, imgs){
+  const P = R.P, verde='#1f6f4a', lar='#d97706', verm='#b42318', azul='#0b4f8f', mut='#5f6b65', cs = containers(), total = cs.length;
+  const periodo = P.de===P.ate ? dataBR(P.de) : `${dataBR(P.de)||'início'} a ${dataBR(P.ate)||'hoje'}`;
+  const cod = id => esc(contDe(id)?.codigo||''), fora = R.pend.filter(x=>x.parado==='Sim');
+  const disp = total ? (total - new Set(fora.map(x=>x.equipId)).size)/total*100 : null, meta = metaDispCont();
+  const box = (t,v,s2,c='#1d2420') => `<td style="width:25%;padding:0 4px"><div style="border:1px solid #dfe4e1;border-radius:6px;padding:8px 10px;height:66px"><div style="font-size:10px;color:${mut}">${t}</div><div style="font-size:20px;font-weight:700;color:${c};margin:2px 0">${v}</div><div style="font-size:9.5px;color:${mut}">${s2}</div></div></td>`;
+  const th = `style="background:${verde};color:#fff;text-align:left;padding:4px 6px;font-size:10px"`, h2 = t => `<div style="font-size:14px;font-weight:700;margin:16px 0 6px;color:${verde}">${t}</div>`;
+  const barrasH = pares => { const mx = Math.max(1, ...pares.map(p=>p[1])), tot = soma(pares, p=>p[1]);
+    return pares.slice(0,8).map(([k,v])=>`<tr><td style="font-size:10px;padding:3px 8px 3px 0;white-space:nowrap">${esc(k)}</td><td style="width:180px"><div style="height:12px;background:${azul};border-radius:2px;width:${Math.max(4,Math.round(v/mx*170))}px"></div></td><td style="font-size:9.5px;color:${mut};white-space:nowrap">${v}${tot?` (${brN(v/tot*100,0)}%)`:''}</td></tr>`).join(''); };
+  const resumo = R.l.length
+    ? `No período de ${periodo} foram <b>realizadas e concluídas ${R.l.length} manutenção(ões)</b> em <b>${R.conts} container(s)</b> do contrato, com tempo médio de reparo de <b>${brN(R.tmr,1)} dia(s)</b> e custo total de <b>${brl(R.custo)}</b>. O principal defeito tratado foi <b>${esc(String(R.porDef[0][0]).toLowerCase())}</b> (${R.porDef[0][1]} ocorrência(s)). ${R.pend.length?`Permanecem <b>${R.pend.length} manutenção(ões) em aberto</b>, sendo ${fora.length} com container fora de uso.`:'Não há manutenções pendentes.'}`
+    : `Não houve manutenções concluídas no período de ${periodo}. ${R.pend.length?`Há ${R.pend.length} manutenção(ões) em aberto.`:''}`;
+  const linhas = R.l.map((x,i)=>`<tr style="${i%2?'background:#f7f9f8':''}"><td style="font-weight:700">${cod(x.equipId)}</td><td>${esc(x.defeito||'')}<div style="color:${mut};font-size:8.5px">${esc(x.tipo||'Corretiva')}</div></td><td>${esc(x.servico||'—')}${x.pecas?`<div style="color:${mut};font-size:8.5px">Peças: ${esc(x.pecas)}</div>`:''}</td><td>${dataBR(x.abertura).slice(0,5)}</td><td>${dataBR(x.conclusao).slice(0,5)}</td><td style="text-align:right">${diasReparo(x)}</td><td>${esc(x.responsavel||'')}</td><td style="text-align:right">${x.custo?brl(x.custo):''}</td></tr>`).join('');
+  const pend = R.pend.map(x=>`<tr><td style="font-weight:700">${cod(x.equipId)}</td><td>${esc(x.defeito||'')}</td><td>${dataBR(x.abertura)}</td><td style="text-align:right;${diasReparo(x)>7?'color:'+verm+';font-weight:700':''}">${diasReparo(x)}</td><td>${x.parado==='Sim'?'<span style="color:'+verm+';font-weight:700">Sim</span>':'Não'}</td><td>${esc(x.status||'Aberta')}</td></tr>`).join('');
+  const fotos = R.l.filter(x=>(imgs[x.id]||[]).length).map(x=>`<div class="av" style="border-left:3px solid ${verde};padding:6px 0 6px 10px;margin:0 0 12px"><div style="font-size:11.5px;font-weight:700;margin-bottom:3px">Container ${cod(x.equipId)} – ${esc(x.defeito||'')}</div><div style="font-size:10px;color:${mut};margin-bottom:6px">Abertura ${dataBR(x.abertura)} · Conclusão ${dataBR(x.conclusao)} · ${diasReparo(x)} dia(s)${x.servico?' · '+esc(x.servico):''}</div>
+    <table class="semlinha" style="border-collapse:separate;border-spacing:0 4px">${[0,3].filter(i=>imgs[x.id][i]).map(i=>`<tr>${imgs[x.id].slice(i,i+3).map(d=>`<td style="padding:0 6px 0 0"><img src="${d}" style="width:232px;height:174px;display:block;border-radius:4px"></td>`).join('')}</tr>`).join('')}</table></div>`).join('');
+  return `<div id="relMr" style="width:760px;"><style>#relMr td,#relMr th{padding:3px 6px;text-transform:none;letter-spacing:0;font-weight:inherit;vertical-align:top;border-bottom:1px solid #e6e9e7}#relMr table.semlinha td{border:none;vertical-align:middle}#relMr .relTab td{font-size:9.5px}#relMr .relTab th{font-weight:700}</style><div style="width:760px;padding:10px 18px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff">
+    <div style="background:linear-gradient(90deg,${verde},#2c8a5f);color:#fff;border-radius:8px;padding:14px 16px">
+      <div style="font-size:11px;letter-spacing:.6px;opacity:.85">RELATÓRIO GERENCIAL</div>
+      <div style="font-size:23px;font-weight:700;margin-top:2px">Manutenções de Containers Realizadas</div>
+      <div style="font-size:11.5px;margin-top:4px;opacity:.95">Contrato ${esc(contrato.nome)}${contrato.cliente?' · Cliente '+esc(contrato.cliente):''} · Período: ${periodo} · Emitido em ${dataBR(hoje())}</div></div>
+    <table class="semlinha" style="width:100%;border-collapse:separate;margin:12px -4px 4px"><tr>
+      ${box('Manutenções realizadas', R.l.length, `${R.conts} container(s) atendido(s) · ${R.abertasPer.length} aberta(s) no período`, verde)}
+      ${box('Tempo médio de reparo', R.tmr===null?'—':brN(R.tmr,1)+' dia(s)', R.l.length?`${R.noPrazo} de ${R.l.length} resolvidas em até 3 dias`:'')}
+      ${box('Custo das manutenções', brl(R.custo), R.l.length?`média ${brl(R.custo/R.l.length)} por manutenção`:'', lar)}
+      ${box('Disponibilidade hoje', disp===null?'—':brN(disp,1)+'%', `${R.pend.length} em aberto · meta ${brN(meta)}%`, disp!==null && disp>=meta?verde:verm)}</tr></table>
+    ${h2('Resumo executivo')}<p style="font-size:11.5px;line-height:1.55;margin:0">${resumo}</p>
+    ${R.l.length?`<table class="semlinha" style="width:100%;margin-top:4px"><tr><td style="vertical-align:top;width:55%">${h2('Defeitos tratados')}<table class="semlinha">${barrasH(R.porDef)}</table></td><td style="vertical-align:top">${h2('Tipo de manutenção')}<table class="semlinha">${barrasH(R.porTipo)}</table></td></tr></table>`:''}
+    ${h2('Manutenções realizadas no período')}
+    <table class="relTab" style="width:100%;border-collapse:collapse"><thead><tr><th ${th}>Patrimônio</th><th ${th}>Defeito</th><th ${th}>Serviço executado</th><th ${th}>Abertura</th><th ${th}>Conclusão</th><th ${th}>Dias</th><th ${th}>Responsável</th><th ${th}>Custo</th></tr></thead><tbody>${linhas||'<tr><td colspan="8">Nenhuma manutenção concluída no período.</td></tr>'}${R.l.length?`<tr style="background:#eef3f0;font-weight:700"><td colspan="5">Total: ${R.l.length} manutenção(ões)</td><td style="text-align:right">${brN(R.tmr,1)}</td><td>média</td><td style="text-align:right">${brl(R.custo)}</td></tr>`:''}</tbody></table>
+    ${h2('Pendências – manutenções em aberto')}
+    ${pend?`<table class="relTab" style="width:100%;border-collapse:collapse"><thead><tr><th ${th}>Patrimônio</th><th ${th}>Defeito</th><th ${th}>Aberta em</th><th ${th}>Dias</th><th ${th}>Fora de uso</th><th ${th}>Status</th></tr></thead><tbody>${pend}</tbody></table>`:`<p style="font-size:10.5px;color:${verde};margin:0">Nenhuma manutenção em aberto.</p>`}
+    ${fotos?`<div class="html2pdf__page-break"></div><div style="border-top:3px solid ${verde};padding-top:10px;font-size:14px;font-weight:700;margin-bottom:8px">Registro fotográfico das manutenções realizadas</div>${fotos}`:''}
+    <table class="semlinha av" style="width:100%;margin-top:28px"><tr><td style="width:50%;text-align:center;padding:0 20px"><div style="border-top:1px solid #1d2420;padding-top:4px;font-size:10px">Responsável pelo contrato</div></td><td style="text-align:center;padding:0 20px"><div style="border-top:1px solid #1d2420;padding-top:4px;font-size:10px">Gestão ${esc(contrato.cliente||'do cliente')}</div></td></tr></table>
+    <p style="font-size:9px;color:${mut};margin-top:12px;border-top:1px solid #e6e9e7;padding-top:6px">Manutenções realizadas = manutenções com status "Concluída" e data de conclusão dentro do período. Tempo de reparo = dias entre abertura e conclusão. Disponibilidade = containers ativos sem manutenção aberta com "fora de uso" ÷ total de containers. Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
+}
+async function gerarPdfRealizadas(){
+  const R = realizadasCont(), P = R.P, comFotos = est.mrFotos!==false;
+  const nome = `Manutencoes_realizadas_containers_${P.de||'inicio'}_a_${P.ate||'hoje'}.pdf`;
+  carregando(true);
+  const imgs = {}; if(comFotos) await Promise.all(R.l.map(async r=>{ imgs[r.id] = (await Promise.all((r.fotos||[]).map(async x=>{ try{ const { data, error } = await sb.storage.from(BUCKET_DOCS).download(x.path); if(error) throw error; return await recortarFoto(data); }catch(e){ return null; } }))).filter(Boolean); }));
+  const caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-10000px;top:0'; caixa.innerHTML = relRealizadasHTML(R, imgs); document.body.appendChild(caixa);
+  try{
+    await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
+    await html2pdf().set({ margin:[8,8,10,8], filename:nome, image:{type:'jpeg',quality:0.92}, html2canvas:{scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}, pagebreak:{mode:['css','legacy'], avoid:['tr','.av']} }).from(caixa.firstElementChild).save();
+    toast('PDF gerado: '+nome);
+  }catch(e){ console.error(e); const w = window.open('', '_blank'); if(w){ w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${nome}</title><style>@page{size:A4;margin:10mm} .html2pdf__page-break{page-break-before:always} .av{page-break-inside:avoid}</style></head><body>${caixa.innerHTML}</body></html>`); w.document.close(); setTimeout(()=>w.print(), 700); } else alert('Não foi possível gerar o PDF: '+(e.message||e)); }
+  finally{ carregando(false); caixa.remove(); }
 }
 const metaDispCont = () => +contrato?.metaDispCont || 95;
 // Disponibilidade diária dos containers no período (reconstruída pelas manutenções com "fora de uso")
