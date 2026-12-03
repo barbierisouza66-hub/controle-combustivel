@@ -267,7 +267,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '8.8';
+const VERSAO = '8.9';
 document.getElementById('versao').textContent = VERSAO;
 // Confere de tempos em tempos se foi publicada uma versão nova e avisa para recarregar.
 async function checarVersao(){
@@ -333,12 +333,12 @@ const PERIODOS_IMP = ['Dia inteiro','Meio período','Parcial (informar horas)'];
 const motivoEquip = o => /equipamento/i.test(o.motivo||'');
 const horasImp = r => r.periodo==='Parcial (informar horas)' ? (+r.horas||0) : r.periodo==='Meio período' ? jornada()/2 : jornada();
 const DESTINOS_POSTO = ['Estoque (galões das roçadeiras)','Direto no veículo'];
-const OPT_COMB = ['Gasolina','Mistura 2T','Diesel S10','Diesel S500','Etanol','Elétrico','Não se aplica'];
+const OPT_COMB = ['Gasolina','Mistura 2T','Diesel S10','Diesel S500','Etanol','GLP','Elétrico','Não se aplica'];
 const STATUS_LA = ['Não executada','Em andamento','Executada'];
 const CLS_LA = { 'Executada':'', 'Em andamento':'w', 'Não executada':'d' };
 const COR_LA = { 'Executada':'#1f6f4a', 'Em andamento':'#d97706', 'Não executada':'#b42318' };
 const CAT_CUSTO = ['Peças','Mão de obra / serviço','Pneus','Lubrificantes / óleo','Locação / aluguel','IPVA / licenciamento / seguro','Outros'];
-const TIPOS_EQ = ['Trator','Roçadeira','Giro Zero','Roçadeira de Arraste – Simples','Roçadeira de Arraste – Dupla','Roçadeira de Arraste – Hidráulica','Motociclo','Caminhão'];
+const TIPOS_EQ = ['Trator','Roçadeira','Giro Zero','Roçadeira de Arraste – Simples','Roçadeira de Arraste – Dupla','Roçadeira de Arraste – Hidráulica','Motociclo','Caminhão','Reboque / Julieta','Empilhadeira','Lavadora de alta pressão','Prensa','Compactadora'];
 const tipoEquip = r => r?.tipo==='Roçadeira Costal' ? 'Roçadeira' : (r?.tipo || '');   // 'Roçadeira Costal' antigo = Roçadeira
 const SIT_MANUT = ['Em manutenção','Parado','Disponível'];   // situação informada no lançamento da manutenção (atualiza o cadastro do equipamento)
 const SIT_EQ = ['Operando','Em manutenção','Parado','Inativo / Condenada'];
@@ -432,7 +432,7 @@ const ENT = {
     cols:[col('Nome',r=>r.nome),col('Matrícula',r=>r.matricula),col('Função',r=>r.funcao),col('Admissão',r=>dataBR(r.admissao)),col('Telefone',r=>r.telefone),col('Turno',r=>r.turno||'Diurno'),col('Escala',r=>r.escala||'Segunda a sexta'),col('Horário',r=>textoHorario(r)),col('Jornada/dia',r=>e12x36(r)?hhmm(hPlantao(r)):temHorario(r)?`${hhmm(hSegQui(r))} · sex ${hhmm(hSex(r))}`:hhmm(jDia(r)),{n:1}),col('Semana',r=>`${hhmm(jSem(r))} (÷${num(jSem(r)*5,0)})`,{n:1}),col('Valor/hora',r=>salOculto(r)?'🔒':vHora(r)?brl(vHora(r)):'—',{n:1}),col('Situação',r=>sitTag(sitColab(r))+(sitColab(r)==='Afastado'&&r.dataAfast?`<div class="s">desde ${dataBR(r.dataAfast)}</div>`:''),{html:1})] },
 
   equipamentos: { nome:'equipamento', titulo:r=>`${r.codigo}${r.controle?' (int. '+r.controle+')':''} – ${tipoEquip(r)}${r.modelo?' ('+r.modelo+')':''}`, ordem:(a,b)=>String(a.codigo).localeCompare(b.codigo), campos:[
-      {k:'codigo',l:'Código / Patrimônio',req:1},{k:'controle',l:'Nº de controle interno'},{k:'tipo',l:'Tipo',t:'select',op:TIPOS_EQ},{k:'modelo',l:'Marca / Modelo'},{k:'placa',l:'Placa / Nº de série'},
+      {k:'codigo',l:'Código / Patrimônio',req:1},{k:'controle',l:'Nº de controle interno'},{k:'tipo',l:'Tipo',t:'select',op:()=>[...new Set([...TIPOS_EQ, ...L('equipamentos').map(tipoEquip).filter(Boolean)])]},{k:'modelo',l:'Marca / Modelo'},{k:'placa',l:'Placa / Nº de série'},
       {k:'combustivel',l:'Combustível padrão',t:'select',op:OPT_COMB},{k:'horimetro',l:'Horímetro / Km atual',t:'number',step:'0.1'},{k:'situacao',l:'Situação',t:'select',op:SIT_EQ}],
     paraForm:r=>({ situacao:sitEquip(r), tipo:tipoEquip(r) }),
     manter:['crlv','opac'],
@@ -752,7 +752,7 @@ function campoHTML(k, f){
     case 'textarea': return `<label class="largo">${rot}<textarea name="${f.k}" rows="2"></textarea></label>`;
     case 'selectf': { const g = {}; f.op().forEach(([v,t,gr])=>{ (g[gr||'']||=[]).push(`<option value="${esc(v)}">${esc(t)}</option>`); });
       return `<label>${rot}<select name="${f.k}"${req}><option value="">${esc(f.ph||'Selecione a ordem…')}</option>${Object.entries(g).map(([gr,ops])=>gr?`<optgroup label="${esc(gr)}">${ops.join('')}</optgroup>`:ops.join('')).join('')}</select></label>`; }
-    case 'select': return `<label>${rot}<select name="${f.k}"${req}>${f.vazio?`<option value="">${typeof f.vazio==='string'?esc(f.vazio):'Selecione…'}</option>`:''}${f.op.map(o=>`<option>${esc(o)}</option>`).join('')}</select></label>`;
+    case 'select': return `<label>${rot}<select name="${f.k}"${req}>${f.vazio?`<option value="">${typeof f.vazio==='string'?esc(f.vazio):'Selecione…'}</option>`:''}${(typeof f.op==='function'?f.op():f.op).map(o=>`<option>${esc(o)}</option>`).join('')}</select></label>`;
     case 'opcoes': return `<div class="lbl">${rot}<div class="opcoes" data-opcoes="${f.k}">${f.op.map(o=>{ const [v,t]=Array.isArray(o)?o:[o,o]; return `<label class="chk"><input type="checkbox" name="${f.k}" value="${esc(v)}"> ${esc(t)}</label>`; }).join('')}</div></div>`;
     case 'ref': {
       const ops = opcoesRef(f);
