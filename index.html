@@ -267,7 +267,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '11.1';
+const VERSAO = '11.2';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -662,7 +662,7 @@ ENT.mancol = { nome:'manutenção de coletor', data:'abertura', manter:['fotos']
     {k:'defeito',l:'Defeito / solicitação',t:'list',op:()=>[...new Set([...DEFEITOS_COL, ...L('mancol').map(m=>m.defeito)].filter(Boolean))],req:1},
     {k:'status',l:'Status',t:'select',op:STATUS_MC},{k:'conclusao',l:'Data de conclusão',t:'date',semDef:1,se:o=>o.status==='Concluída'},
     {k:'parado',l:'O coletor ficou fora de uso?',t:'select',op:['Sim','Não']},{k:'pecas',l:'Peças / materiais usados'},{k:'custo',l:'Custo (R$)',t:'moeda'},{k:'responsavel',l:'Responsável / executante'},
-    {k:'servico',l:'Serviço executado',t:'textarea'},{k:'fotos',l:'Fotos (antes e depois)',t:'fotos'}],
+    {k:'servico',l:'Serviço executado',t:'textarea'},{k:'obs',l:'Observação',t:'textarea'},{k:'fotos',l:'Fotos (antes e depois)',t:'fotos'}],
   validar:o=>o.status==='Concluída' && o.conclusao && o.conclusao < o.abertura ? 'A conclusão não pode ser antes da abertura.' : '',
   antesSalvar:o=>{ if(o.status==='Concluída' && !o.conclusao) o.conclusao = hoje(); return o; },
   ajustarForm:f=>fotosDoForm(f),
@@ -681,7 +681,7 @@ ENT.mancont = { nome:'manutenção de container', data:'abertura', manter:['foto
     {k:'defeito',l:'Defeito / solicitação',t:'select',vazio:'Selecione o problema…',op:DEFEITOS_CONT,req:1},
     {k:'status',l:'Status',t:'select',op:STATUS_MC},{k:'conclusao',l:'Data de conclusão',t:'date',semDef:1,se:o=>o.status==='Concluída'},
     {k:'parado',l:'O container ficou fora de uso?',t:'select',op:['Sim','Não']},{k:'pecas',l:'Peças / materiais usados'},{k:'custo',l:'Custo (R$)',t:'moeda'},{k:'responsavel',l:'Responsável / executante'},
-    {k:'servico',l:'Serviço executado',t:'textarea'},{k:'fotos',l:'Fotos (antes e depois)',t:'fotos'}],
+    {k:'servico',l:'Serviço executado',t:'textarea'},{k:'obs',l:'Observação',t:'textarea'},{k:'fotos',l:'Fotos (antes e depois)',t:'fotos'}],
   validar:o=>o.status==='Concluída' && o.conclusao && o.conclusao < o.abertura ? 'A conclusão não pode ser antes da abertura.' : '',
   antesSalvar:o=>{ if(o.status==='Concluída' && !o.conclusao) o.conclusao = hoje(); return o; },
   ajustarForm:f=>fotosDoForm(f),
@@ -705,6 +705,57 @@ ENT.retiradas = { nome:'retirada de coletores', data:'data', campos:[
   cols:[col('Data',r=>dataBR(r.data)),col('Turno',r=>r.turno||''),col('Operador',r=>r.colabId?nomeColabH(r.colabId):'',{html:1}),
     ...RESIDUOS.map(([k,l])=>col(l,r=>+r[k]||'',{n:1,tot:l2=>num(soma(l2,r=>+r[k]||0),0)})),
     col('Total',r=>`<b>${totalColetas(r)}</b>`,{n:1,html:1,tot:l2=>num(soma(l2,totalColetas),0)}),col('Observação',r=>r.obs)] };
+/* ===== Check list diário de containers (Supervisora / Administrativo) ===== */
+const ehRespCheck = c => /supervis|administr/.test(normF(c?.funcao));
+const probsDe = r => Array.isArray(r?.problemas) ? r.problemas : [];
+function linhasProbs(f){
+  const h = f.elements.problemas, box = f.querySelector('[data-probs="problemas"]'); if(!h || !box) return;
+  let l = []; try{ l = JSON.parse(h.value||'[]'); }catch(e){ l = []; }
+  const cs = containers(), opC = id => cs.map(c=>`<option value="${esc(c.id)}" ${c.id===id?'selected':''}>${esc(c.codigo)}</option>`).join('');
+  box.innerHTML = l.length ? l.map((p,i)=>`<div class="filtros" style="margin:4px 0;gap:6px" data-i="${i}">
+      <select data-pk="equipId" style="min-width:120px"><option value="">Patrimônio…</option>${opC(p.equipId)}</select>
+      <select data-pk="defeito">${DEFEITOS_CONT.map(d=>`<option ${d===p.defeito?'selected':''}>${esc(d)}</option>`).join('')}</select>
+      <select data-pk="fora"><option value="Sim" ${p.fora!=='Não'?'selected':''}>Fora de uso</option><option value="Não" ${p.fora==='Não'?'selected':''}>Pode continuar em uso</option></select>
+      <input data-pk="obs" placeholder="Observação (opcional)" value="${esc(p.obs||'')}" style="flex:1;min-width:140px">
+      <button type="button" data-delprob="${i}" title="Remover">✕</button></div>`).join('') : '<p class="info" style="margin:0">Nenhum container com problema. 👍</p>';
+  const salvar = () => { h.value = JSON.stringify(l); f.dispatchEvent(new Event('input')); };
+  box.querySelectorAll('[data-i]').forEach(row=>{ const i = +row.dataset.i; row.querySelectorAll('[data-pk]').forEach(el=>el.addEventListener(el.tagName==='INPUT'?'input':'change', e=>{ e.stopPropagation(); l[i][el.dataset.pk] = el.value; salvar(); })); });
+  box.querySelectorAll('[data-delprob]').forEach(b=>b.addEventListener('click', ()=>{ l.splice(+b.dataset.delprob,1); salvar(); linhasProbs(f); }));
+  const add = f.querySelector('[data-addprob="problemas"]');
+  if(add && !add.dataset.ok){ add.dataset.ok = 1; add.addEventListener('click', ()=>{ let a = []; try{ a = JSON.parse(h.value||'[]'); }catch(e){} a.push({ equipId:'', defeito:DEFEITOS_CONT[0], fora:'Sim', obs:'' }); h.value = JSON.stringify(a); linhasProbs(f); f.dispatchEvent(new Event('input')); }); }
+}
+ENT.checklist = { nome:'check list de containers', data:'data', campos:[
+    {k:'data',l:'Data',t:'date',req:1},
+    {k:'colabId',l:'Responsável pelo check list',t:'ref',ent:'colaboradores',filtro:c=>ativoColab(c) && (ehRespCheck(c) || !L('colaboradores').some(x=>ativoColab(x) && ehRespCheck(x))),req:1},
+    {k:'verificados',l:'Containers verificados',t:'number',step:'1',req:1},
+    {k:'abrirManut',l:'Abrir manutenção dos containers com problema?',t:'select',op:['Sim','Não']},
+    {k:'problemas',l:'Containers com problema identificado',t:'probs',def:'[]'},
+    {k:'obs',l:'Observação geral',t:'textarea'}],
+  paraForm:r=>({ problemas: JSON.stringify(probsDe(r)) }),
+  antesSalvar:o=>{ let l = []; try{ l = JSON.parse(o.problemas||'[]'); }catch(e){} o.problemas = l.filter(p=>p.equipId); return o; },
+  validar:o=>{ let l = []; try{ l = JSON.parse(o.problemas||'[]'); }catch(e){} const v = +o.verificados||0;
+    if(v<=0) return 'Informe quantos containers foram verificados.';
+    if(l.some(p=>!p.equipId)) return 'Escolha o número de patrimônio em todas as linhas de problema (ou remova a linha vazia).';
+    const ids = l.map(p=>p.equipId); if(new Set(ids).size!==ids.length) return 'Há container repetido na lista de problemas.';
+    if(l.length > v) return 'A quantidade de containers com problema é maior que a de verificados.';
+    return ''; },
+  ajustarForm:f=>linhasProbs(f),
+  extra:f=>{ const o = Object.fromEntries(new FormData(f).entries()); let l = []; try{ l = JSON.parse(o.problemas||'[]'); }catch(e){} const v = +o.verificados||0, tot = containers().length;
+    return `${v} de ${tot} containers verificados${tot?` (${num(v/tot*100,0)}%)`:''} · ${l.length} com problema${v?` · ${num((v-l.length)/v*100,0)}% em ordem`:''}`; },
+  posSalvar:async o=>{
+    if(o.abrirManut==='Não' || !probsDe(o).length) return '';
+    let n = 0;
+    for(const p of probsDe(o)){
+      if(L('mancont').some(m=>m.equipId===p.equipId && m.status!=='Concluída')) continue;
+      await gravar('mancont', { abertura:o.data, equipId:p.equipId, tipo:'Corretiva', defeito:p.defeito, status:'Aberta', parado:p.fora==='Não'?'Não':'Sim', servico:'', responsavel:'', pecas:'', custo:'', obs:`Aberta pelo check list de ${dataBR(o.data)}${p.obs?' – '+p.obs:''}`, criadoPor:o.criadoPor||'' });
+      await situacaoContainer(p.equipId); n++;
+    }
+    return n ? `Salvo! ${n} manutenção(ões) de container aberta(s) automaticamente.` : '';
+  },
+  cols:[col('Data',r=>dataBR(r.data)),col('Responsável',r=>r.colabId?nomeColabH(r.colabId):'',{html:1}),
+    col('Verificados',r=>r.verificados||'',{n:1,tot:l=>num(soma(l,r=>r.verificados),0)}),col('Com problema',r=>probsDe(r).length||'',{n:1,tot:l=>num(soma(l,r=>probsDe(r).length),0)}),
+    col('% em ordem',r=>{ if(!+r.verificados) return ''; const p = (+r.verificados-probsDe(r).length)/+r.verificados*100; return tag(num(p,0)+'%', p>=95?'':p>=85?'w':'d'); },{n:1,html:1}),
+    col('Patrimônios com problema',r=>probsDe(r).map(p=>`<b>${esc(contDe(p.equipId)?.codigo||'?')}</b> <span class="s">${esc(p.defeito||'')}${p.fora==='Não'?'':' · fora de uso'}</span>`).join('<br>'),{html:1}),col('Observação',r=>r.obs)] };
 ENT.frequencia = { nome:'frequência', data:'data', campos:[], cols:[] };
 // Ocorrências antigas tinham só "tipo": aqui viram situação/motivo/atestado.
 function situacaoOc(r){
@@ -717,12 +768,12 @@ function situacaoOc(r){
 const he50Oc = r => (+r.he50||0) + (r.tipo==='Hora extra 50%' ? (+r.horas||0) : 0);
 const he100Oc = r => (+r.he100||0) + (r.tipo==='Hora extra 100%' ? (+r.horas||0) : 0);
 const heOc = r => he50Oc(r) + he100Oc(r);
-const COLECOES_CONTRATO = ['colaboradores','equipamentos','custos','lli','ladoar','ladoterra','quadro','vagas','ocorrencias','abastecimentos','abastposto','receitas','improdutividade','nylon','ordens','manutencoes','fardos','frequencia','atividades','coletores','mancol','mancont','retiradas'];
+const COLECOES_CONTRATO = ['colaboradores','equipamentos','custos','lli','ladoar','ladoterra','quadro','vagas','ocorrencias','abastecimentos','abastposto','receitas','improdutividade','nylon','ordens','manutencoes','fardos','frequencia','atividades','coletores','mancol','mancont','retiradas','checklist'];
 
 /* ===================== MÓDULOS E ABAS ===================== */
 const MODULOS = [
   { id:'geral', nome:'Visão geral', abas:[ {nome:'Resumo do mês', painel:()=>painelGeral()} ] },
-  { id:'combustivel', nome:'Operação', abas:[ {nome:'Produção de fardos', op:'col', painel:()=>telaPrensagem('painel'), depois:()=>prepProdFardos()}, {nome:'Prensagem – lançamento', op:'col', painel:()=>telaPrensagem('lanc'), depois:()=>prepPrensagem()}, {nome:'Retirada de coletores', op:'col', painel:()=>telaRetiradas('painel'), depois:()=>prepPeriodoOp('rt', ()=>gerarRelOp('retiradas'))}, {nome:'Coletores – lançamento', op:'col', painel:()=>telaRetiradas('lanc'), depois:()=>prepRetiradas()}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>prepararForm('improdutividade')}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
+  { id:'combustivel', nome:'Operação', abas:[ {nome:'Produção de fardos', op:'col', painel:()=>telaPrensagem('painel'), depois:()=>prepProdFardos()}, {nome:'Prensagem – lançamento', op:'col', painel:()=>telaPrensagem('lanc'), depois:()=>prepPrensagem()}, {nome:'Retirada de coletores', op:'col', painel:()=>telaRetiradas('painel'), depois:()=>prepPeriodoOp('rt', ()=>gerarRelOp('retiradas'))}, {nome:'Coletores – lançamento', op:'col', painel:()=>telaRetiradas('lanc'), depois:()=>prepRetiradas()}, {nome:'Check list de containers', op:'col', painel:()=>telaChecklist(), depois:()=>prepararForm('checklist')}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>prepararForm('improdutividade')}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
   { id:'rh', nome:'RH', abas:[ {nome:'Painel', painel:()=>painelRH()}, {nome:'Ocorrências – calendário do mês', painel:()=>telaCalendarioRH(), depois:()=>prepCalendarioRH()}, {nome:'Quadro previsto e vagas', painel:()=>telaQuadroVagas(), depois:()=>{ prepararForm('quadro'); prepararForm('vagas'); }}, {nome:'Equipes', painel:()=>telaEquipes(), depois:()=>prepEquipes()} ] },
   { id:'equipamentos', nome:'Controle de Equipamentos', abas:[ {nome:'Painel', painel:()=>cardDispDiaria()+painelEquip(), depois:()=>prepDispDiaria()}, {nome:'Manutenções', painel:()=>graficoDispEquip() + telaEntidade('manutencoes'), depois:()=>prepararForm('manutencoes')}, {nome:'Documentos – CRLV e opacidade', painel:()=>telaDocsEquip(), depois:()=>prepDocsEquip()}, {nome:'Custos por equipamento', painel:()=>telaCustosEquip(), depois:()=>prepararForm('custos')}, {nome:'LLI', painel:()=>telaLLI(), depois:()=>prepLLI()} ] },
   { id:'containers', nome:'Manutenção de Containers', abas:[ {nome:'Painel', painel:()=>painelCont(), depois:()=>prepPainelCont()}, {nome:'Manutenção de container', painel:()=>telaMancont(), depois:()=>{ prepararForm('mancont'); prepMancont(); }}, {nome:'Container', painel:()=>telaListaCont()} ] },
@@ -814,6 +865,7 @@ function campoHTML(k, f){
     }
     case 'fotos': return `<div class="lbl largo">${rot}<input type="file" accept="image/*" multiple data-fotosarq="${f.k}"><span class="s">Pode escolher várias fotos de uma vez (no celular abre a câmera ou a galeria). As fotos são reduzidas automaticamente antes de enviar.</span><div class="fotosPrev" data-fotosprev="${f.k}"></div></div>`;
     case 'textarea': return `<label class="largo">${rot}<textarea name="${f.k}" rows="2"></textarea></label>`;
+    case 'probs': return `<div class="lbl largo">${rot}<input type="hidden" name="${f.k}"><div data-probs="${f.k}"></div><div style="margin-top:6px"><button type="button" data-addprob="${f.k}">+ Adicionar container com problema</button> <span class="s">Um por linha, pelo número de patrimônio.</span></div></div>`;
     case 'selectf': { const g = {}; f.op().forEach(([v,t,gr])=>{ (g[gr||'']||=[]).push(`<option value="${esc(v)}">${esc(t)}</option>`); });
       return `<label>${rot}<select name="${f.k}"${req}><option value="">${esc(f.ph||'Selecione a ordem…')}</option>${Object.entries(g).map(([gr,ops])=>gr?`<optgroup label="${esc(gr)}">${ops.join('')}</optgroup>`:ops.join('')).join('')}</select></label>`; }
     case 'select': return `<label>${rot}<select name="${f.k}"${req}>${f.vazio?`<option value="">${typeof f.vazio==='string'?esc(f.vazio):'Selecione…'}</option>`:''}${(typeof f.op==='function'?f.op():f.op).map(o=>`<option>${esc(o)}</option>`).join('')}</select></label>`;
@@ -840,7 +892,7 @@ function atualizarVisiveis(k){
   E.campos.forEach(c=>{ if(!c.se) return; const w = f.querySelector(`[data-campo="${c.k}"]`); if(w) w.hidden = !c.se(o); });
 }
 function formHTML(k){
-  const E = ENT[k], largos = f => ['multi','textarea','fotos'].includes(f.t);
+  const E = ENT[k], largos = f => ['multi','textarea','fotos','probs'].includes(f.t);
   return `<form id="form_${k}" data-ent="${k}"><input type="hidden" name="id">
     <div class="grid">${E.campos.filter(f=>!largos(f)).map(f=>campoComMarca(k,f)).join('')}</div>
     ${E.campos.filter(largos).map(f=>campoComMarca(k,f)).join('')}
@@ -2206,6 +2258,23 @@ async function gerarPdfCont(){
     toast('PDF gerado: '+nome);
   }catch(e){ console.error(e); const w = window.open('', '_blank'); if(w){ w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${nome}</title><style>@page{size:A4;margin:10mm} .html2pdf__page-break{page-break-before:always} .av{page-break-inside:avoid}</style></head><body>${caixa.innerHTML}</body></html>`); w.document.close(); setTimeout(()=>w.print(), 700); } else alert('Não foi possível gerar o PDF: '+(e.message||e)); }
   finally{ carregando(false); caixa.remove(); }
+}
+/* ===================== CHECK LIST DIÁRIO DE CONTAINERS ===================== */
+function telaChecklist(){
+  const l = doMes(L('checklist'),'data'), tot = containers().length, hj = hoje(), feitoHoje = L('checklist').filter(r=>r.data===hj);
+  const m = est.mes || hj.slice(0,7), ult = m===hj.slice(0,7) ? hj : (()=>{ const [a,mm] = m.split('-').map(Number); return `${m}-${String(new Date(a,mm,0).getDate()).padStart(2,'0')}`; })();
+  const diasMes = []; for(let d = m+'-01'; d <= ult && d.startsWith(m); d = addDias(d,1)) diasMes.push(d);
+  const comCheck = new Set(l.map(r=>r.data)), faltam = diasMes.filter(d=>!comCheck.has(d));
+  const verif = soma(l, r=>r.verificados), probs = soma(l, r=>probsDe(r).length);
+  const porDef = agrupa(l.flatMap(probsDe), p=>p.defeito||'—', ()=>1);
+  const rep = Object.values(l.flatMap(probsDe).reduce((g,p)=>{ (g[p.equipId] ||= { id:p.equipId, n:0 }).n++; return g; }, {})).filter(x=>x.n>=2).sort((a,b)=>b.n-a.n);
+  const status = feitoHoje.length ? `<span class="tag">Check list de hoje feito</span> <span class="s">por ${feitoHoje.map(r=>esc(L('colaboradores').find(c=>c.id===r.colabId)?.nome?.split(' ')[0]||'')).join(', ')}</span>` : `<span class="tag d">Check list de hoje pendente</span>`;
+  return `<div class="card"><div class="filtros"><h2 style="margin:0">Check list diário de containers</h2><span style="flex:1"></span>${status}</div>
+    <p class="info">Feito todo dia pela Supervisora ou pela Administração: informe quantos containers foram verificados e adicione uma linha para cada container com problema, pelo número de patrimônio. Com <b>"Abrir manutenção = Sim"</b>, cada container com problema ganha uma manutenção aberta em <b>Manutenção de Containers</b> (se já não tiver uma em aberto).</p>
+    <div class="kpis">${kpi('Check lists no mês', l.length, `${comCheck.size} de ${diasMes.length} dia(s)`)}${kpi('Dias sem check list', faltam.length, faltam.length?faltam.slice(-4).map(d=>dataBR(d).slice(0,5)).join(', ')+(faltam.length>4?'…':''):'nenhum')}
+      ${kpi('Containers verificados', num(verif,0), l.length?`média ${num(verif/l.length,0)} por check list · frota ${tot}`:`frota de ${tot}`)}${kpi('Problemas encontrados', num(probs,0), verif?`${num(probs/verif*100,1)}% dos verificados`:'')}
+      ${kpi('Mais encontrado', porDef[0]?esc(porDef[0][0]):'—', porDef[0]?porDef[0][1]+' vez(es)':'')}</div>
+    ${rep.length?`<p class="info" style="margin:10px 0 0">⚠️ Containers apontados em mais de um check list no mês: ${rep.map(x=>`<b>${esc(contDe(x.id)?.codigo||'?')}</b> (${x.n}x)`).join(', ')}.</p>`:''}</div>` + telaEntidade('checklist');
 }
 /* ===================== PRODUÇÃO DE FARDOS – PRENSAGEM ===================== */
 function periodoOp(ch){
