@@ -166,6 +166,12 @@
   .tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;background:var(--pri2);color:var(--pri)}
   .tag.w{background:var(--warn2);color:var(--warn)}
   .tag.f{background:#eef0ef;color:var(--muted)}
+  b.passo{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--pri);color:#fff;font-size:11px;margin-right:2px}
+  nav.mods{flex-wrap:wrap}
+  nav.mods button{padding:11px 10px}
+  .guia h3{margin:18px 0 6px}.guia ol,.guia ul{margin:4px 0 8px;padding-left:22px}.guia li{margin:4px 0;line-height:1.45}.guia .ir{font-size:12px;padding:2px 8px;margin-left:6px}
+  .guia .passoG{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0;background:#fff}
+  .guia .passoG .num{flex:none;width:30px;height:30px;border-radius:50%;background:var(--pri);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
   .tag.d{background:var(--danger2);color:var(--danger)}
   .tag.n{background:#eef0ef;color:var(--muted)}
   .fotosPrev{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.fotosPrev .ft{position:relative;width:96px;height:72px;border-radius:6px;overflow:hidden;border:1px solid var(--line);background:#eef0ef}.fotosPrev .ft img{width:100%;height:100%;object-fit:cover;display:block}.fotosPrev .ft button{position:absolute;top:2px;right:2px;padding:0 6px;font-size:12px;line-height:18px;background:#fff;border-radius:50%}.fotosPrev .ft.nova{outline:2px solid var(--pri)}.fotosPrev .ft.rem{opacity:.3}
@@ -268,7 +274,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '12.3';
+const VERSAO = '12.4';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -848,7 +854,7 @@ const MODULOS = [
 // Operação por contrato: Áreas verdes (ABV) e/ou Manutenção de coletores (Nestlé)
 const temaAero = () => !!contrato && (contrato.tema ? contrato.tema==='Aeroporto' : /\bABV\b|viracopos|áreas verdes/i.test(contrato.nome||''));
 function opsDoContrato(){ const t = contrato?.operacao || (/nestl/i.test(contrato?.nome||'') ? 'Manutenção de coletores' : 'Áreas verdes (roçada)'); return t==='Ambos' ? ['av','col'] : t==='Manutenção de coletores' ? ['col'] : ['av']; }
-const abasDe = mod => mod.abas.filter(a=>!a.op || opsDoContrato().includes(a.op));
+const abasDe = mod => { const l = mod.abas.filter(a=>!a.op || opsDoContrato().includes(a.op)), o = contrato && ehGuiado() && ORDEM_ABAS_COL[mod.id]; if(!o) return l; const ix = a => { const i = o.indexOf(a.nome); return i<0 ? 99 : i; }; return [...l].sort((a,b)=>ix(a)-ix(b)); };
 /* ===== Acessos de usuários com permissão limitada (ex.: operador que só lança dados da Operação) ===== */
 const usuarioAtual = () => ($('#usuarioEmail')?.textContent || '').trim().toLowerCase();
 const acessoDe = c => (c?.acessos||[]).find(a=>String(a.email||'').trim().toLowerCase()===usuarioAtual());
@@ -858,7 +864,21 @@ const regraSal = () => (contrato?.ocultarSalario||[]).find(r=>String(r.email||''
 const salOculto = c => !!c && !!regraSal()?.colabs?.includes(c.id);
 const semReceita = () => { const a = acessoDe(contrato); return !!a && !(a.modulos||[]).includes('receita'); };
 const MODULOS_ACESSO = [['combustivel','Operação'],['rh','RH'],['equipamentos','Controle de Equipamentos'],['receita','Receita / Contrato'],['cadastros','Cadastros'],['geral','Visão geral']];
-const modulosDoContrato = () => { const ac = acessoDe(contrato); if(ac) return MODULOS.filter(x=>(ac.modulos||[]).includes(x.id)); const m = contrato?.modulos?.length ? contrato.modulos : MODULOS_OPCIONAIS.map(x=>x[0]); return MODULOS.filter(x=>x.id==='geral'||x.id==='cadastros'||x.id==='receita'||m.includes(x.id)); };
+// Ordem de preenchimento (contratos de gerenciamento de resíduos – ex.: Nestlé): Guia → Cadastros → RH → Operação → Containers → Equipamentos → Receita → Visão geral
+const ICONE_MOD = { guia:'📘', geral:'📊', combustivel:'🏭', rh:'👥', equipamentos:'🚛', containers:'🛢️', receita:'💰', cadastros:'🗂️' };
+const ORDEM_MODS_COL = ['guia','cadastros','rh','combustivel','containers','equipamentos','receita','geral'];
+const ORDEM_ABAS_COL = {
+  cadastros:['Colaboradores','Equipamentos','Acessos de usuários'],
+  rh:['Quadro previsto e vagas','Equipes','Ocorrências – calendário do mês','Desligamentos','Histórico de vagas','Painel'],
+  combustivel:['Check list de containers','Prensagem – lançamento','Coletores – lançamento','Produção de fardos','Retirada de coletores'],
+  containers:['Manutenção de container','Container','Painel'],
+  equipamentos:['Manutenções','LLI','Documentos – CRLV e opacidade','Custos por equipamento','Painel'],
+  receita:['Faturamento e recebimentos','Documentos do contrato','Painel'] };
+const ehGuiado = () => opsDoContrato().includes('col');
+const ehConsulta = n => /^Painel$|^Resumo|^Produção de fardos$|^Retirada de coletores$|^Histórico|^Custos|^Container$/.test(n);
+const MOD_GUIA = { id:'guia', nome:'Guia de uso', abas:[ {nome:'Passo a passo e rotina', painel:()=>telaGuia(), depois:()=>prepGuia()} ] };
+const modulosDoContrato0 = () => { const ac = acessoDe(contrato); if(ac) return MODULOS.filter(x=>(ac.modulos||[]).includes(x.id)); const m = contrato?.modulos?.length ? contrato.modulos : MODULOS_OPCIONAIS.map(x=>x[0]); return MODULOS.filter(x=>x.id==='geral'||x.id==='cadastros'||x.id==='receita'||m.includes(x.id)); };
+const modulosDoContrato = () => { const l = modulosDoContrato0(); if(!contrato || !ehGuiado()) return l; const g = acessoDe(contrato) ? [] : [MOD_GUIA]; return [...g, ...l].sort((a,b)=>ORDEM_MODS_COL.indexOf(a.id)-ORDEM_MODS_COL.indexOf(b.id)); };
 
 /* ===================== BANCO DE DADOS ===================== */
 async function buscarTudo(filtro){
@@ -1600,6 +1620,89 @@ async function gerarPdfDeslig(){
     await html2pdf().set({ margin:[6,6,8,6], filename:nome, image:{type:'jpeg',quality:0.92}, html2canvas:{scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'landscape'}, pagebreak:{mode:['css','legacy'], avoid:['tr']} }).from(caixa.firstElementChild).save(); toast('PDF gerado: '+nome);
   }catch(e){ console.error(e); const w = window.open('', '_blank'); if(w){ w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${nome}</title><style>@page{size:A4 landscape;margin:6mm}</style></head><body>${caixa.innerHTML}</body></html>`); w.document.close(); setTimeout(()=>w.print(), 600); } else alert('Não foi possível gerar o PDF: '+(e.message||e)); }
   finally{ carregando(false); caixa.remove(); }
+}
+/* ===================== GUIA DE USO – passo a passo e rotina (contratos de gerenciamento de resíduos) ===================== */
+const irBtn = (mod, aba, txt='Ir para →') => `<button class="ir" data-irmod="${mod}" data-iraba="${esc(aba||'')}">${txt}</button>`;
+function estadoGuia(){
+  const cs = L('colaboradores').filter(ativoColab), eq = L('equipamentos'), cont = eq.filter(ehContainer), hj = hoje();
+  return { colabs: cs.length, semAdm: cs.filter(c=>!c.admissao).length, semFuncao: cs.filter(c=>!c.funcao).length, eq: eq.filter(e=>!ehContainer(e)).length, cont: cont.length, contSemSetor: cont.filter(c=>!c.setor).length, contSemCor: cont.filter(c=>!c.cor).length,
+    quadro: L('quadro').length, equipesBase: !!contrato.equipesBase, checkHoje: L('checklist').some(r=>r.data===hj), fardosHoje: L('fardos').some(r=>r.data===hj), coletasHoje: L('retiradas').some(r=>r.data===hj), ocHoje: L('ocorrencias').some(r=>r.data===hj) };
+}
+const okTag = (ok, sim='feito', nao='pendente') => ok ? `<span class="tag">✔ ${sim}</span>` : `<span class="tag w">${nao}</span>`;
+function guiaHTML(imprimir){
+  const E = estadoGuia(), ir = imprimir ? (()=>'') : irBtn;
+  const passo = (n, titulo, corpo) => `<div class="passoG"><div class="num">${n}</div><div style="flex:1"><b style="font-size:15px">${titulo}</b>${corpo}</div></div>`;
+  return `<div class="guia">
+  <p class="info" style="margin-top:0">Este guia explica <b>o que preencher, em que ordem e quando</b>. Os menus do SGC já estão numerados na ordem de preenchimento (<b class="passo">1</b> a <b class="passo">6</b>). Nas abas, <b>✏️</b> = tela de lançamento/cadastro e <b>📊</b> = consulta e relatórios.</p>
+
+  <h3>Parte 1 – Implantação (fazer uma vez e manter atualizado)</h3>
+  ${passo(1, '🗂️ Cadastros – a base de tudo', `<ol>
+    <li><b>Colaboradores</b> ${ir('cadastros','Colaboradores')}: nome, matrícula, <b>função</b> (igual ao quadro previsto), <b>turno</b>, <b>escala</b> (12x36 ou seg–sex + horários), <b>equipe</b> e <b>data de admissão</b>. ${imprimir?'':`Hoje: ${E.colabs} ativos · ${E.semAdm?`<span class="tag w">${E.semAdm} sem admissão</span>`:'<span class="tag">todos com admissão</span>'}`}</li>
+    <li><b>Equipamentos</b> ${ir('cadastros','Equipamentos')}: frota, tipo, modelo, placa/série. Para <b>Container</b>: patrimônio, <b>cor</b> e <b>setor</b>. ${imprimir?'':`Hoje: ${E.eq} equipamento(s) e ${E.cont} container(s)${E.contSemSetor?` · <span class="tag w">${E.contSemSetor} sem setor</span>`:''}${E.contSemCor?` <span class="tag w">${E.contSemCor} sem cor</span>`:''}`}</li>
+    <li><b>Acessos de usuários</b> ${ir('cadastros','Acessos de usuários')}: libere para cada pessoa só os módulos que ela usa.</li></ol>`)}
+  ${passo(2, '👥 RH – quadro, vagas e equipes', `<ol>
+    <li><b>Quadro previsto e vagas</b> ${ir('rh','Quadro previsto e vagas')}: quantidade prevista por função e turno; cadastre cada <b>vaga aberta</b> (nº, função, turno, data de abertura). ${imprimir?'':(E.quadro?'<span class="tag">quadro cadastrado</span>':'<span class="tag w">quadro não cadastrado</span>')}</li>
+    <li><b>Equipes</b> ${ir('rh','Equipes')}: informe a data de um plantão de cada equipe 12x36 – é o que monta a escala do dia, as fichas "só quem está de plantão" e o calendário. ${imprimir?'':(E.equipesBase?'<span class="tag">datas informadas</span>':'<span class="tag w">datas não informadas</span>')}</li></ol>`)}
+
+  <h3>Parte 2 – Rotina diária (cada turno)</h3>
+  ${passo('☀', 'Início do turno – imprimir as fichas de papel', `<ul>
+    <li><b>Fichas de prensagem</b> (1 por operador de máquina fixa) ${ir('combustivel','Prensagem – lançamento')}</li>
+    <li><b>Fichas de coletores</b> (1 por operador de empilhadeira) ${ir('combustivel','Coletores – lançamento')}</li>
+    <li><b>Ficha de manutenção de containers</b> para os Ajudantes gerais – já traz as manutenções em aberto ${ir('containers','Manutenção de container')}</li></ul>`)}
+  ${passo(3, '🏭 Durante o dia – Operação', `<ol>
+    <li><b>Check list de containers</b> (Supervisora / ADM) ${ir('combustivel','Check list de containers')}: quantos foram verificados e uma linha por container com problema (patrimônio, setor, problema). Com "Abrir manutenção = Sim" a manutenção já é aberta sozinha. ${imprimir?'':okTag(E.checkHoje,'feito hoje','pendente hoje')}</li></ol>`)}
+  ${passo('🌙', 'Fim do turno – lançar o que está no papel', `<ol>
+    <li><b>Prensagem – lançamento</b> ${ir('combustivel','Prensagem – lançamento')}: somar a ficha de cada prensista e lançar os fardos por tipo de resíduo (meta: ${metaFardos()} fardos/colaborador/dia). ${imprimir?'':okTag(E.fardosHoje,'lançado hoje','sem lançamento hoje')}</li>
+    <li><b>Coletores – lançamento</b> ${ir('combustivel','Coletores – lançamento')}: coletores retirados por operador de empilhadeira e tipo de resíduo. ${imprimir?'':okTag(E.coletasHoje,'lançado hoje','sem lançamento hoje')}</li>
+    <li><b>Manutenção de container</b> ${ir('containers','Manutenção de container')}: pela ficha dos ajudantes, conclua as manutenções feitas (serviço, peças, custo, responsável) e abra as novas.</li>
+    <li><b>Ocorrências do RH</b> ${ir('rh','Ocorrências – calendário do mês')}: faltas (com atestado, se houver), atrasos, horas extras, afastamentos. ${imprimir?'':okTag(E.ocHoje,'lançado hoje','nada lançado hoje')}</li>
+    <li><b>Equipamentos</b> ${ir('equipamentos','Manutenções')}: se algum equipamento quebrou ou voltou a operar, registre a manutenção e a situação (disponível / em manutenção / parado).</li>
+    <li><b>LLI dos caminhões</b> ${ir('equipamentos','LLI')}: marque o caminhão no dia em que a LLI foi feita (regra: 1 por caminhão a cada semana).</li></ol>`)}
+
+  <h3>Parte 3 – Rotina semanal (toda segunda-feira)</h3>
+  ${passo(4, 'Conferências da semana', `<ul>
+    <li><b>LLI</b> ${ir('equipamentos','LLI')}: semana anterior sem LLI fica "Não realizada" – escreva o motivo.</li>
+    <li><b>Check list</b> ${ir('combustivel','Check list de containers')}: veja os "dias sem check list" e containers apontados mais de uma vez.</li>
+    <li><b>Containers</b> ${ir('containers','Painel')}: manutenções abertas há muitos dias e disponibilidade.</li>
+    <li><b>Vagas</b> ${ir('rh','Quadro previsto e vagas')}: atualize a situação das vagas e confira o quadro "Contratações que ainda não baixaram vaga".</li></ul>`)}
+
+  <h3>Parte 4 – Fechamento do mês</h3>
+  ${passo(5, 'Relatórios e conferência (escolha o mês no topo)', `<ul>
+    <li><b>Produção de fardos</b> – realizado x planejado e PDF ${ir('combustivel','Produção de fardos')}</li>
+    <li><b>Retirada de coletores</b> – PDF ${ir('combustivel','Retirada de coletores')}</li>
+    <li><b>Check list de containers</b> – PDF de inspeção ${ir('combustivel','Check list de containers')}</li>
+    <li><b>Manutenções de containers realizadas</b> – PDF gerencial para a Nestlé ${ir('containers','Manutenção de container')}</li>
+    <li><b>LLI semanal</b> – demonstrativo em PDF ${ir('equipamentos','LLI')}</li>
+    <li><b>RH</b> – painel de absenteísmo e horas extras ${ir('rh','Painel')}, histórico de vagas ${ir('rh','Histórico de vagas')} e desligamentos ${ir('rh','Desligamentos')}</li>
+    <li><b>Documentos</b> – CRLV e opacidade dos veículos ${ir('equipamentos','Documentos – CRLV e opacidade')}</li>
+    <li><b>Receita / Contrato</b> – faturamento e recebimentos ${ir('receita','Faturamento e recebimentos')}</li>
+    <li><b>Visão geral</b> – resumo do mês para a gerência ${ir('geral','Resumo do mês')}</li></ul>`)}
+
+  <h3>Parte 5 – Quando acontecer…</h3>
+  ${passo(6, 'Situações do dia a dia', `<ul>
+    <li><b>Contratação:</b> cadastre o colaborador com função, turno e <b>data de admissão</b> ${ir('cadastros','Colaboradores')} – o SGC pergunta qual vaga ele preenche e baixa com a data de admissão.</li>
+    <li><b>Desligamento:</b> RH → Desligamentos ${ir('rh','Desligamentos')}: tipo, motivo e entrevista de saída; o SGC oferece abrir a vaga de reposição.</li>
+    <li><b>Container com problema:</b> pelo check list ou direto em Manutenção de container – sempre com patrimônio e setor.</li>
+    <li><b>Container novo:</b> Cadastros → Equipamentos, tipo Container, com cor e setor.</li>
+    <li><b>Mudança de escala/equipe:</b> edite o colaborador; para horário temporário use a "observação temporária da escala".</li></ul>`)}
+  </div>`;
+}
+function telaGuia(){
+  return `<div class="card"><div class="filtros"><h2 style="margin:0">📘 Guia de uso – ${esc(contrato.nome)}</h2><span style="flex:1"></span><button class="pri" id="guiaPDF">📄 Imprimir guia (PDF)</button></div>${guiaHTML(false)}</div>`;
+}
+function prepGuia(){
+  document.querySelectorAll('[data-irmod]').forEach(b=>b.addEventListener('click', ()=>{ const m = modulosDoContrato().find(x=>x.id===b.dataset.irmod); if(!m) return alert('Você não tem acesso a este módulo.');
+    est.mod = m.id; const i = abasDe(m).findIndex(a=>a.nome===b.dataset.iraba); est.aba = i<0 ? 0 : i; renderTudo(); window.scrollTo(0,0); }));
+  $('#guiaPDF')?.addEventListener('click', async ()=>{
+    const nome = `Guia_SGC_${(contrato.nome||'').replace(/\W+/g,'_')}.pdf`, caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0';
+    caixa.innerHTML = `<div style="width:760px;padding:14px 20px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff;font-size:12.5px"><style>.guia .passoG{display:flex;gap:12px;border:1px solid #dfe4e1;border-radius:8px;padding:10px 12px;margin:8px 0;page-break-inside:avoid}.guia .passoG .num{flex:none;width:26px;height:26px;border-radius:50%;background:#1f6f4a;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}.guia h3{color:#1f6f4a;margin:14px 0 4px}.guia li{margin:3px 0;line-height:1.4}.guia ol,.guia ul{margin:4px 0;padding-left:20px}.passo{display:inline-block;width:16px;height:16px;border-radius:50%;background:#1f6f4a;color:#fff;font-size:10px;text-align:center;line-height:16px}.info{color:#5f6b65}</style>
+      <div style="background:linear-gradient(90deg,#1f6f4a,#2c8a5f);color:#fff;border-radius:8px;padding:12px 16px;margin-bottom:8px"><div style="font-size:11px;opacity:.85">SGC – SISTEMA DE GERENCIAMENTO DE CONTRATOS</div><div style="font-size:21px;font-weight:700">Guia de uso e rotina – ${esc(contrato.nome)}</div><div style="font-size:11px;opacity:.9">Emitido em ${dataBR(hoje())}</div></div>${guiaHTML(true)}</div>`;
+    document.body.appendChild(caixa); carregando(true);
+    try{ await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
+      await html2pdf().set({ margin:[8,8,10,8], filename:nome, image:{type:'jpeg',quality:0.92}, html2canvas:{scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}, pagebreak:{mode:['css','legacy'], avoid:['.passoG']} }).from(caixa.firstElementChild).save(); toast('PDF gerado: '+nome);
+    }catch(e){ console.error(e); const w = window.open('', '_blank'); if(w){ w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${nome}</title></head><body>${caixa.innerHTML}</body></html>`); w.document.close(); setTimeout(()=>w.print(), 600); } }
+    finally{ carregando(false); caixa.remove(); }
+  });
 }
 function painelRH(){
   const r = resumoRH();
@@ -3858,8 +3961,9 @@ function telaDoContrato(){
   $('#mesRef').addEventListener('change', e=>{ if(freqAlterada && !confirm('Há alterações não salvas na frequência. Trocar de mês sem salvar?')){ e.target.value=est.mes; return; } freqAlterada=false; est.mes = e.target.value || hoje().slice(0,7); renderTudo(); });
   $('#todosMeses').addEventListener('change', e=>{ if(freqAlterada && !confirm('Há alterações não salvas na frequência. Continuar sem salvar?')){ e.target.checked=!e.target.checked; return; } freqAlterada=false; est.mes = e.target.checked ? '' : hoje().slice(0,7); renderTudo(); });
   const nav = $('#navMods'); nav.hidden = false;
-  nav.innerHTML = mods.map(m=>`<button data-mod="${m.id}" class="${m.id===est.mod?'ativo':''}">${esc(m.nome)}</button>`).join('');
-  const abas = abasMod.length>1 ? `<nav class="abas">${abasMod.map((a,i)=>`<button data-aba="${i}" class="${a===aba?'ativo':''}">${esc(a.nome)}</button>`).join('')}</nav>` : '';
+  const guiado = ehGuiado(); let passo = 0;
+  nav.innerHTML = mods.map(m=>{ const n = guiado && !['guia','geral'].includes(m.id) ? ++passo : 0; return `<button data-mod="${m.id}" class="${m.id===est.mod?'ativo':''}" title="${n?'Passo '+n+' – ':''}${esc(m.nome)}">${ICONE_MOD[m.id]?ICONE_MOD[m.id]+' ':''}${n?`<b class="passo">${n}</b> `:''}${esc(m.nome)}</button>`; }).join('');
+  const abas = abasMod.length>1 ? `<nav class="abas">${abasMod.map((a,i)=>`<button data-aba="${i}" class="${a===aba?'ativo':''}" title="${guiado?(ehConsulta(a.nome)?'Consulta / relatórios':'Lançamento / cadastro'):''}">${guiado?(ehConsulta(a.nome)?'📊 ':'✏️ '):''}${esc(a.nome)}</button>`).join('')}</nav>` : '';
   $('#conteudo').innerHTML = abas + (aba.ent ? telaEntidade(aba.ent) : aba.painel());
   if(aba.ent) prepararForm(aba.ent);
   if(aba.depois) aba.depois();
