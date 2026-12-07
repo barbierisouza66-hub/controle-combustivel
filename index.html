@@ -325,7 +325,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '13.4';
+const VERSAO = '13.5';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -951,7 +951,7 @@ const COLECOES_CONTRATO = ['colaboradores','equipamentos','custos','lli','ladoar
 /* ===================== MÓDULOS E ABAS ===================== */
 const MODULOS = [
   { id:'geral', nome:'Visão geral', abas:[ {nome:'Resumo do mês', painel:()=>painelGeral(), depois:()=>prepDiretoria()} ] },
-  { id:'combustivel', nome:'Operação', abas:[ {nome:'Produção de fardos', op:'col', painel:()=>telaPrensagem('painel'), depois:()=>prepProdFardos()}, {nome:'Prensagem – lançamento', op:'col', painel:()=>telaPrensagem('lanc'), depois:()=>prepPrensagem()}, {nome:'Retirada de coletores', op:'col', painel:()=>telaRetiradas('painel'), depois:()=>prepPeriodoOp('rt', ()=>gerarRelOp('retiradas'))}, {nome:'Coletores – lançamento', op:'col', painel:()=>telaRetiradas('lanc'), depois:()=>prepRetiradas()}, {nome:'Abertura e fechamento de turno', op:'col', painel:()=>telaTurnos(), depois:()=>{ prepararForm('turnos'); prepFichaTurno(); }}, {nome:'Limpeza e organização', op:'col', painel:()=>painelTurnos(), depois:()=>prepPainelTurnos()}, {nome:'Check list de containers', op:'col', painel:()=>telaChecklist(), depois:()=>{ prepararForm('checklist'); prepPeriodoOp('ck', ()=>gerarPdfChecklist()); }}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>prepararForm('improdutividade')}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
+  { id:'combustivel', nome:'Operação', abas:[ {nome:'Produção de fardos', op:'col', painel:()=>telaPrensagem('painel'), depois:()=>prepProdFardos()}, {nome:'Prensagem – lançamento', op:'col', painel:()=>telaPrensagem('lanc'), depois:()=>prepPrensagem()}, {nome:'Retirada de coletores', op:'col', painel:()=>telaRetiradas('painel'), depois:()=>prepPeriodoOp('rt', ()=>gerarRelOp('retiradas'))}, {nome:'Coletores – lançamento', op:'col', painel:()=>telaRetiradas('lanc'), depois:()=>prepRetiradas()}, {nome:'Abertura e fechamento de turno', op:'col', painel:()=>telaTurnos(), depois:()=>prepTurnos()}, {nome:'Check list de containers', op:'col', painel:()=>telaChecklist(), depois:()=>{ prepararForm('checklist'); prepPeriodoOp('ck', ()=>gerarPdfChecklist()); }}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>prepararForm('improdutividade')}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
   { id:'rh', nome:'RH', abas:[ {nome:'Painel', painel:()=>painelRH()}, {nome:'Ocorrências – calendário do mês', painel:()=>telaCalendarioRH(), depois:()=>prepCalendarioRH()}, {nome:'Quadro previsto e vagas', painel:()=>telaQuadroVagas(), depois:()=>{ prepararForm('quadro'); prepararForm('vagas'); prepSugVagas(); }}, {nome:'Histórico de vagas', painel:()=>telaHistVagas(), depois:()=>prepPeriodoOp('hv', ()=>gerarPdfHistVagas())}, {nome:'Desligamentos', painel:()=>telaDeslig(), depois:()=>prepDeslig()}, {nome:'Equipes', painel:()=>telaEquipes(), depois:()=>prepEquipes()} ] },
   { id:'equipamentos', nome:'Controle de Equipamentos', abas:[ {nome:'Painel', painel:()=>cardDispDiaria()+painelEquip(), depois:()=>prepDispDiaria()}, {nome:'Manutenções', painel:()=>graficoDispEquip() + telaEntidade('manutencoes'), depois:()=>prepararForm('manutencoes')}, {nome:'Documentos – CRLV e opacidade', painel:()=>telaDocsEquip(), depois:()=>prepDocsEquip()}, {nome:'Custos por equipamento', painel:()=>telaCustosEquip(), depois:()=>prepararForm('custos')}, {nome:'LLI', painel:()=>telaLLI(), depois:()=>prepLLI()} ] },
   { id:'containers', nome:'Manutenção de Containers', abas:[ {nome:'Painel', painel:()=>painelCont(), depois:()=>prepPainelCont()}, {nome:'Manutenção de container', painel:()=>telaMancont(), depois:()=>{ prepararForm('mancont'); prepMancont(); }}, {nome:'Container', painel:()=>telaListaCont()} ] },
@@ -979,7 +979,7 @@ const ORDEM_MODS_COL = ['guia','cadastros','rh','combustivel','containers','equi
 const ORDEM_ABAS_COL = {
   cadastros:['Colaboradores','Equipamentos','Acessos de usuários'],
   rh:['Quadro previsto e vagas','Equipes','Ocorrências – calendário do mês','Desligamentos','Histórico de vagas','Painel'],
-  combustivel:['Abertura e fechamento de turno','Check list de containers','Prensagem – lançamento','Coletores – lançamento','Produção de fardos','Retirada de coletores','Limpeza e organização'],
+  combustivel:['Abertura e fechamento de turno','Check list de containers','Prensagem – lançamento','Coletores – lançamento','Produção de fardos','Retirada de coletores'],
   containers:['Manutenção de container','Container','Painel'],
   equipamentos:['Manutenções','LLI','Documentos – CRLV e opacidade','Custos por equipamento','Painel'],
   receita:['Faturamento e recebimentos','Documentos do contrato','Painel'],
@@ -1834,13 +1834,14 @@ ENT.turnos = { nome:'check list de turno', data:'data', ordem:(a,b)=>String(b.da
   },
   falhaSalvar:pre=>{ if(pre?.novas?.length) sb.storage.from(BUCKET_DOCS).remove(pre.novas); },
   posSalvar:async (o, pre)=>{ if(pre?.remover?.length) sb.storage.from(BUCKET_DOCS).remove(pre.remover); const n = notaTurno(o);
+    if(confirm(`Check list salvo – nota ${n===null?'—':num(n,0)+'% ('+txtNota(n)+')'}.\n\nGerar agora o PDF deste check list (com as fotos) para enviar à contratante?`)) setTimeout(()=>gerarPdfTurnoReg([o]), 300);
     return n===null ? '' : `Salvo! Nota de limpeza e organização: ${num(n,0)}% (${txtNota(n)})${ncDe(o).length?` · ${ncDe(o).length} não conformidade(s)`:''}.`; },
   extra:f=>{ let l = []; try{ l = JSON.parse(f.elements.itens?.value||'[]'); }catch(e){} const resp = l.filter(x=>x.r).length, n = notaTurno({ itens:l });
     return `${resp} de ${l.length} itens respondidos${n===null?'':` · nota parcial ${num(n,0)}% (${txtNota(n)})`} · ${l.filter(x=>x.r==='NC').length} não conforme(s)`; },
   cols:[col('Data',r=>dataBR(r.data)),col('Turno',r=>r.turno),col('Momento',r=>r.tipo==='Fechamento do turno'?'🌙 Fechamento':'☀️ Abertura'),col('Responsável',r=>r.colabId?nomeColabH(r.colabId):'',{html:1}),
     col('Nota',r=>tagNota(notaTurno(r)),{html:1,n:1}),
     col('Não conformidades',r=>ncDe(r).map(x=>`<div>✖ ${esc(textoItem(x.id))}${x.obs?` <span class="s">– ${esc(x.obs)}</span>`:''} ${(x.fotos||[]).map(y=>`<a href="#" data-veratest="${esc(y.path)}" title="Ver foto">📷</a>`).join('')}</div>`).join('') || '<span class="s">nenhuma 👍</span>',{html:1}),
-    col('Observações',r=>r.obs), colAnexos()] };
+    col('Observações',r=>r.obs), colAnexos(), col('PDF',r=>`<button type="button" class="peq" data-tnpdf="${esc(r.id)}" title="Gerar o PDF deste check list para enviar à contratante">📄 PDF</button>`,{html:1})] };
 function dadosTurnos(){
   const P = periodoOp('lt'), l = doPeriodo(L('turnos'), P), fim = [P.ate||hoje(), hoje()].sort()[0], dias = [];
   const ini0 = L('turnos').map(r=>r.data).filter(Boolean).sort()[0], ini = ini0 ? [P.de||ini0, ini0].sort()[1] : '';   // conta a partir do 1º check list lançado (implantação)
@@ -1860,8 +1861,9 @@ function telaTurnos(){
   const D = dadosTurnos(), hj = hoje(), feito = (t,tp) => L('turnos').find(r=>r.data===hj && r.turno===t && r.tipo===tp);
   const st = (t,tp) => { const r = feito(t,tp); return r ? `${tagNota(notaTurno(r))}` : '<span class="tag d">pendente</span>'; };
   const hoje4 = `<div class="card"><h2>Hoje – ${dataBR(hj)}</h2><div class="tabela-wrap"><table><thead><tr><th>Turno</th><th>☀️ Abertura</th><th>🌙 Fechamento</th></tr></thead><tbody>${['Diurno','Noturno'].map(t=>`<tr><td><b>${t}</b></td><td>${st(t,'Abertura do turno')}</td><td>${st(t,'Fechamento do turno')}</td></tr>`).join('')}</tbody></table></div>
+    <div class="filtros" style="margin-top:8px"><label style="flex-direction:row;align-items:center;gap:6px">PDF do dia para a contratante <input type="date" id="tnDiaPDF" value="${hj}"></label><button class="pri" id="tnDiaBtn">📄 Gerar PDF do dia</button><span class="s">junta todos os check lists do dia (abertura e fechamento dos dois turnos) com as fotos</span></div>
     <p class="info" style="margin:6px 0 0">Faça o check list <b>no começo</b> (como a área foi recebida) e <b>no fim de cada turno</b> (como a área está sendo entregue). Nota = itens conformes ÷ itens verificados (N/A não conta). <b style="color:#15803d">${metaLimpeza()}% ou mais = Bom</b> · <b style="color:#d97706">75 a ${metaLimpeza()-1}% = Atenção</b> · <b style="color:#dc2626">abaixo de 75% = Crítico</b>.</p></div>`;
-  return kpisTurnos(D) + hoje4 + cardFichaTurno() + `<div class="card"><h2>Novo: check list de abertura / fechamento de turno</h2>${formHTML('turnos')}</div>
+  return kpisTurnos(D) + hoje4 + `<div class="card"><h2>Novo: check list de abertura / fechamento de turno</h2>${formHTML('turnos')}</div>
     <div class="card"><div class="filtros"><span class="info" style="margin:0">${est.mes?'Mostrando '+mesBR(est.mes):'Mostrando todos os meses'}</span><span style="flex:1"></span><button data-csv="turnos">Exportar CSV</button></div><div class="tabela-wrap">${tabelaEnt('turnos')}</div></div>`;
 }
 function painelTurnos(){
@@ -1926,6 +1928,55 @@ function prepFichaTurno(){
   $('#ftTurno')?.addEventListener('change', e=>{ FT.turno = e.target.value; });
   $('#ftMom')?.addEventListener('change', e=>{ FT.mom = e.target.value; });
   $('#ftPDF')?.addEventListener('click', ()=>gerarFichaTurno());
+}
+// PDF de um ou mais check lists de turno, com itens, nota e fotos – para encaminhar à contratante
+function relTurnoRegHTML(regs, imgs){
+  const cor = '#63513D', mut = '#5f6b65', stc = { C:['Conforme','#15803d'], NC:['Não conforme','#dc2626'], NA:['N/A','#71717a'] };
+  const fotos = (k, w=168, h=126) => (imgs[k]||[]).map(src=>`<img src="${src}" style="width:${w}px;height:${h}px;object-fit:cover;border-radius:4px;border:1px solid #dfe4e1">`).join('');
+  const sec = (r, i) => { const n = notaTurno(r), it = itensDe(r), c = it.filter(x=>x.r==='C').length, nc = it.filter(x=>x.r==='NC').length, na = it.filter(x=>x.r==='NA').length, resp = L('colaboradores').find(x=>x.id===r.colabId);
+    const dow = ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'][new Date(r.data+'T12:00:00').getDay()];
+    let g = ''; const linhas = itensDoTipo(r.tipo).map(([gr,id,tx])=>{ const x = it.find(y=>y.id===id) || {}, [t,co] = stc[x.r] || ['—',mut], cab = gr!==g ? `<tr><td colspan="2" style="background:#f1ede8;font-weight:700;color:${cor};padding:4px 6px">${esc(gr)}</td></tr>` : ''; g = gr;
+      return cab + `<tr><td style="padding:4px 6px">${esc(tx)}${x.r==='NC'&&x.obs?`<div style="color:#b42318;margin-top:1px">↳ ${esc(x.obs)}</div>`:''}</td><td style="text-align:center;width:112px"><span style="display:inline-block;white-space:nowrap;background:${co};color:#fff;border-radius:8px;padding:1px 8px;font-weight:700">${t}</span></td></tr>`; }).join('');
+    const ncs = it.filter(x=>x.r==='NC');
+    return `<div class="${i?'html2pdf__page-break-antes':''}" style="width:760px;padding:12px 18px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff;${i?'page-break-before:always':''}">
+      <div style="background:${cor};color:#fff;border-radius:8px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center">
+        <div><div style="font-size:11px;letter-spacing:.6px;opacity:.85">CHECK LIST DE ${r.tipo==='Fechamento do turno'?'FECHAMENTO':'ABERTURA'} DO TURNO</div><div style="font-size:21px;font-weight:700;margin-top:2px">Limpeza e organização da área</div>
+          <div style="font-size:11.5px;margin-top:4px;opacity:.95">Contrato ${esc(contrato.nome)}${contrato.cliente?' · Cliente '+esc(contrato.cliente):''}</div></div>
+        <div style="text-align:right"><div style="font-size:20px;font-weight:800">${r.turno==='Noturno'?'🌙':'☀️'} ${esc(r.turno||'')}</div><div style="font-size:12px">${dataBR(r.data)} (${dow})</div></div></div>
+      <table class="sl" style="width:100%;border-collapse:separate;margin:10px -4px 4px"><tr>
+        <td style="width:28%;padding:0 4px"><div style="border:2px solid ${corNota(n)};border-radius:8px;padding:8px 10px;text-align:center"><div style="font-size:10px;color:${mut}">NOTA</div><div style="font-size:30px;font-weight:800;color:${corNota(n)}">${n===null?'—':num(n,0)+'%'}</div><div style="font-size:12px;font-weight:700;color:${corNota(n)}">${txtNota(n)}</div><div style="font-size:9px;color:${mut}">meta ${metaLimpeza()}%</div></div></td>
+        <td style="padding:0 4px;vertical-align:top"><div style="border:1px solid #dfe4e1;border-radius:8px;padding:8px 10px;font-size:11px;line-height:1.7">
+          <div>Responsável pela verificação: <b>${esc(resp?.nome||'—')}</b>${resp?.funcao?` · ${esc(resp.funcao)}`:''}</div>
+          <div>Itens verificados: <b>${it.length}</b> · <span style="color:#15803d;font-weight:700">${c} conforme(s)</span> · <span style="color:#dc2626;font-weight:700">${nc} não conforme(s)</span> · ${na} N/A</div>
+          <div style="color:${mut};font-size:10px">Nota = itens conformes ÷ (conformes + não conformes). Bom ≥ ${metaLimpeza()}% · Atenção 75–${metaLimpeza()-1}% · Crítico &lt; 75%.</div></div></td></tr></table>
+      <div style="font-size:13px;font-weight:700;margin:10px 0 4px;color:${cor}">Itens verificados</div>
+      <table style="width:100%;border-collapse:collapse;font-size:10px">${linhas}</table>
+      ${ncs.length?`<div style="font-size:13px;font-weight:700;margin:12px 0 4px;color:#dc2626">Não conformidades – evidências</div>${ncs.map(x=>`<div class="av" style="border:1px solid #f3c7c7;background:#fef6f6;border-radius:6px;padding:6px 8px;margin:0 0 6px"><div style="font-size:10.5px"><b>✖ ${esc(textoItem(x.id))}</b>${x.obs?` – ${esc(x.obs)}`:''}</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${fotos(r.id+'|'+x.id)}</div></div>`).join('')}`:`<div style="margin:10px 0;color:#15803d;font-weight:700;font-size:11px">Nenhuma não conformidade encontrada. 👍</div>`}
+      ${(imgs[r.id+'|geral']||[]).length?`<div class="av"><div style="font-size:13px;font-weight:700;margin:12px 0 4px;color:${cor}">Fotos gerais da área</div><div style="display:flex;gap:6px;flex-wrap:wrap">${fotos(r.id+'|geral')}</div></div>`:''}
+      ${r.obs?`<div class="av" style="margin-top:10px;font-size:10.5px"><b>Observações / pendências para o próximo turno:</b><div style="border:1px solid #dfe4e1;border-radius:6px;padding:6px 8px;margin-top:3px">${esc(r.obs).replace(/\n/g,'<br>')}</div></div>`:''}
+      <div class="av" style="display:flex;gap:50px;margin-top:28px;font-size:10px;color:${mut}"><div style="flex:1;border-top:1px solid #999;padding-top:3px">${esc(resp?.nome||'Responsável pela verificação')}</div><div style="flex:1;border-top:1px solid #999;padding-top:3px">Supervisão</div><div style="flex:1;border-top:1px solid #999;padding-top:3px">Recebido pela contratante</div></div>
+      <div style="font-size:9px;color:${mut};margin-top:8px;text-align:right">Emitido pelo SGC em ${dataBR(hoje())}</div></div>`; };
+  return `<div id="relTn"><style>#relTn td,#relTn th{padding:3px 6px;border-bottom:1px solid #e6e9e7;font-size:10px;vertical-align:middle;white-space:normal;text-transform:none;letter-spacing:0}#relTn table.sl td{border:none}</style>${regs.map(sec).join('')}</div>`;
+}
+async function gerarPdfTurnoReg(regs){
+  regs = [...regs].sort((a,b)=>String(a.data).localeCompare(b.data) || (a.turno==='Noturno')-(b.turno==='Noturno') || (a.tipo==='Fechamento do turno')-(b.tipo==='Fechamento do turno'));
+  if(!regs.length) return alert('Nenhum check list para gerar o PDF.');
+  const r0 = regs[0], nome = regs.length===1 ? `Checklist_turno_${r0.data}_${r0.turno}_${r0.tipo==='Fechamento do turno'?'fechamento':'abertura'}.pdf` : `Checklists_turno_${r0.data}.pdf`;
+  carregando(true); const imgs = {};
+  const baixar = async l => (await Promise.all(l.map(async y=>{ try{ const { data, error } = await sb.storage.from(BUCKET_DOCS).download(y.path); if(error) throw error; return await recortarFoto(data); }catch(e){ return null; } }))).filter(Boolean);
+  try{ await Promise.all(regs.flatMap(r=>[ ...ncDe(r).map(async x=>{ imgs[r.id+'|'+x.id] = await baixar((x.fotos||[]).slice(0,4)); }), (async()=>{ imgs[r.id+'|geral'] = await baixar((r.anexos||[]).filter(a=>ehImg(a.nome||a.path, a.tipo)).slice(0,4)); })() ])); }catch(e){}
+  const caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0'; caixa.innerHTML = relTurnoRegHTML(regs, imgs); document.body.appendChild(caixa);
+  try{
+    await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
+    await html2pdf().set({ margin:[6,6,8,6], filename:nome, image:{type:'jpeg',quality:0.92}, html2canvas:{scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}, pagebreak:{mode:['css','legacy'], before:'.html2pdf__page-break-antes', avoid:['tr','.av']} }).from(caixa.firstElementChild).save();
+    toast('PDF gerado: '+nome);
+  }catch(e){ console.error(e); const w = window.open('', '_blank'); if(w){ w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${nome}</title><style>@page{size:A4;margin:6mm}</style></head><body>${caixa.innerHTML}</body></html>`); w.document.close(); setTimeout(()=>w.print(), 400); } }
+  finally{ carregando(false); caixa.remove(); }
+}
+function prepTurnos(){
+  prepararForm('turnos');
+  document.querySelectorAll('[data-tnpdf]').forEach(b=>b.addEventListener('click', ()=>{ const r = L('turnos').find(x=>x.id===b.dataset.tnpdf); if(r) gerarPdfTurnoReg([r]); }));
+  $('#tnDiaBtn')?.addEventListener('click', ()=>{ const d = $('#tnDiaPDF')?.value || hoje(), l = L('turnos').filter(r=>r.data===d); if(!l.length) return alert(`Nenhum check list de turno lançado em ${dataBR(d)}.`); gerarPdfTurnoReg(l); });
 }
 function prepPainelTurnos(){ prepPeriodoOp('lt', ()=>gerarPdfTurnos()); $('#ltFotos')?.addEventListener('change', e=>{ est.ltFotos = e.target.checked; }); }
 function relTurnosHTML(imgs){
@@ -2064,7 +2115,7 @@ function guiaHTML(imprimir){
 
   <h3>Parte 2 – Rotina diária (cada turno)</h3>
   ${passo('☀', 'Início do turno – imprimir as fichas de papel', `<ul>
-    <li><b>Ficha do check list de turno</b> (abertura e fechamento) e lançamento com fotos ${ir('combustivel','Abertura e fechamento de turno')}</li>
+    <li><b>Check list de abertura do turno</b> – limpeza e organização da área recebida, com fotos e PDF para a Nestlé ${ir('combustivel','Abertura e fechamento de turno')}</li>
     <li><b>Fichas de prensagem</b> (1 por operador de máquina fixa) ${ir('combustivel','Prensagem – lançamento')}</li>
     <li><b>Fichas de coletores</b> (1 por operador de empilhadeira) ${ir('combustivel','Coletores – lançamento')}</li>
     <li><b>Ficha de manutenção de containers</b> para os Ajudantes gerais – já traz as manutenções em aberto ${ir('containers','Manutenção de container')}</li></ul>`)}
@@ -2092,7 +2143,6 @@ function guiaHTML(imprimir){
     <li><b>Produção de fardos</b> – realizado x planejado e PDF ${ir('combustivel','Produção de fardos')}</li>
     <li><b>Retirada de coletores</b> – PDF ${ir('combustivel','Retirada de coletores')}</li>
     <li><b>Check list de containers</b> – PDF de inspeção ${ir('combustivel','Check list de containers')}</li>
-    <li><b>Limpeza e organização</b> – nota de abertura/fechamento de turno e PDF com fotos ${ir('combustivel','Limpeza e organização')}</li>
     <li><b>Manutenções de containers realizadas</b> – PDF gerencial para a Nestlé ${ir('containers','Manutenção de container')}</li>
     <li><b>LLI semanal</b> – demonstrativo em PDF ${ir('equipamentos','LLI')}</li>
     <li><b>RH</b> – painel de absenteísmo e horas extras ${ir('rh','Painel')}, histórico de vagas ${ir('rh','Histórico de vagas')} e desligamentos ${ir('rh','Desligamentos')}</li>
