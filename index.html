@@ -325,7 +325,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '13.8';
+const VERSAO = '13.9';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1759,7 +1759,7 @@ const ITENS_TURNO = [
   ['🔄 Passagem de turno','recebida','Área recebida do turno anterior em ordem (sem pendência não comunicada)','A'],
   ['🔄 Passagem de turno','fichas','Fichas de prensagem e de coletores preenchidas e entregues','F'],
   ['🔄 Passagem de turno','pendF','Pendências do turno registradas e comunicadas ao próximo turno','F'],
-  ['🔄 Passagem de turno','tanqueLodo','Troca do tanque de lodo realizada no final do turno (📷 foto obrigatória)','F','foto'] ];
+  ['🔄 Passagem de turno','tanqueLodo','Troca do tanque de lodo da PTAR realizada no final do turno (📷 foto obrigatória)','F','foto'] ];
 const exigeFoto = id => ITENS_TURNO.find(i=>i[1]===id)?.[4]==='foto';
 const TIPOS_TURNO = ['Abertura do turno','Fechamento do turno'];
 const itensDoTipo = tipo => ITENS_TURNO.filter(i=>!i[3] || (tipo==='Fechamento do turno' ? i[3]==='F' : i[3]==='A'));
@@ -1838,7 +1838,7 @@ ENT.turnos = { nome:'check list de turno', data:'data', ordem:(a,b)=>String(b.da
   cols:[col('Data',r=>dataBR(r.data)),col('Turno',r=>r.turno),col('Momento',r=>r.tipo==='Fechamento do turno'?'🌙 Fechamento':'☀️ Abertura'),col('Responsável',r=>r.colabId?nomeColabH(r.colabId):'',{html:1}),
     col('Nota',r=>tagNota(notaTurno(r)),{html:1,n:1}),
     col('Não conformidades',r=>ncDe(r).map(x=>`<div>✖ ${esc(textoItem(x.id))}${x.obs?` <span class="s">– ${esc(x.obs)}</span>`:''} ${(x.fotos||[]).map(y=>`<a href="#" data-veratest="${esc(y.path)}" title="Ver foto">📷</a>`).join('')}</div>`).join('') || '<span class="s">nenhuma 👍</span>',{html:1}),
-    col('Tanque de lodo',r=>{ const x = itensDe(r).find(y=>y.id==='tanqueLodo'); return x ? `${x.r==='C'?'✔ trocado':x.r==='NC'?'✖ não trocado':'N/A'} ${(x.fotos||[]).map(y=>`<a href="#" data-veratest="${esc(y.path)}" title="Ver foto">📷</a>`).join('')}` : ''; },{html:1}),
+    col('Tanque de lodo (PTAR)',r=>{ const x = itensDe(r).find(y=>y.id==='tanqueLodo'); return x ? `${x.r==='C'?'✔ trocado':x.r==='NC'?'✖ não trocado':'N/A'} ${(x.fotos||[]).map(y=>`<a href="#" data-veratest="${esc(y.path)}" title="Ver foto">📷</a>`).join('')}` : ''; },{html:1}),
     col('Observações',r=>r.obs), colAnexos(), col('PDF',r=>`<button type="button" class="peq" data-tnpdf="${esc(r.id)}" title="Gerar o PDF deste check list para enviar à contratante">📄 PDF</button>`,{html:1})] };
 function dadosTurnos(){
   const P = periodoOp('lt'), l = doPeriodo(L('turnos'), P), fim = [P.ate||hoje(), hoje()].sort()[0], dias = [];
