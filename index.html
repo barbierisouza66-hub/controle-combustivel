@@ -325,7 +325,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '13.5';
+const VERSAO = '13.6';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1748,9 +1748,6 @@ const ITENS_TURNO = [
   ['🧹 Limpeza','prensaSeca','Prensa seca e área ao redor limpas, sem resíduos acumulados',''],
   ['🧹 Limpeza','prensaLiq','Prensa líquida limpa, sem vazamento (leite / químicos) e ralos desobstruídos',''],
   ['🧹 Limpeza','compact','Compactadora e área ao redor limpas',''],
-  ['🧹 Limpeza','docas','Docas e pátio de manobra limpos',''],
-  ['🧹 Limpeza','coletores','Coletores / containers vazios limpos e sem chorume',''],
-  ['🧹 Limpeza','apoio','Copa, vestiário e área de apoio limpos',''],
   ['📦 Organização','fardos','Fardos empilhados na área demarcada e identificados por tipo de resíduo',''],
   ['📦 Organização','segreg','Resíduos segregados nas baias corretas, sem mistura',''],
   ['📦 Organização','corredores','Corredores e faixas de pedestres / empilhadeiras desobstruídos',''],
@@ -1758,7 +1755,6 @@ const ITENS_TURNO = [
   ['📦 Organização','empilh','Empilhadeiras estacionadas no local e carregadas / abastecidas',''],
   ['📦 Organização','lixeiras','Lixeiras e caçambas internas sem transbordar',''],
   ['🦺 Segurança e meio ambiente','extint','Extintores, hidrantes e saídas de emergência desobstruídos',''],
-  ['🦺 Segurança e meio ambiente','kitAmb','Kit de emergência ambiental (derramamento) completo e no lugar',''],
   ['🦺 Segurança e meio ambiente','epi','Equipe com EPIs completos e em bom estado',''],
   ['🔄 Passagem de turno','recebida','Área recebida do turno anterior em ordem (sem pendência não comunicada)','A'],
   ['🔄 Passagem de turno','fichas','Fichas de prensagem e de coletores preenchidas e entregues','F'],
@@ -1782,15 +1778,11 @@ function linhasAval(f){
   f._af ||= {}; f._afRem ||= new Set();
   const nF = x => (x.fotos||[]).filter(y=>!f._afRem.has(y.path)).length + (f._af[x.id]||[]).length;
   let g = '';
-  box.innerHTML = `<p class="info" style="margin:0 0 4px">Para cada item marque <b style="color:#15803d">Conforme</b>, <b style="color:#dc2626">Não conforme</b> ou <b>N/A</b> (não se aplica). Item <b>não conforme precisa de foto</b> e de uma observação do que está errado.</p>` + l.map(x=>{ const it = its.find(i=>i[1]===x.id), cab = it[0]!==g ? `<div class="av5g">${esc(it[0])}</div>` : ''; g = it[0];
+  box.innerHTML = `<p class="info" style="margin:0 0 4px">Para cada item marque <b style="color:#15803d">Conforme</b>, <b style="color:#dc2626">Não conforme</b> ou <b>N/A</b> (não se aplica). No item <b>não conforme</b> escreva o que está errado. As fotos são da área como um todo (campo no fim do formulário).</p>` + l.map(x=>{ const it = its.find(i=>i[1]===x.id), cab = it[0]!==g ? `<div class="av5g">${esc(it[0])}</div>` : ''; g = it[0];
     return cab + `<div class="av5 ${x.r||''}" data-it="${esc(x.id)}"><span class="tx">${esc(it[2])}</span>
       <span class="seg">${[['C','✔ Conforme'],['NC','✖ Não conforme'],['NA','N/A']].map(([v,t])=>`<button type="button" data-v="${v}" class="${x.r===v?'on':''}">${t}</button>`).join('')}</span>
-      <label class="btnarq ${nF(x)?'ok':x.r==='NC'?'falta':''}" title="Fotos do item">📷 ${nF(x)?`Fotos (${nF(x)})`:x.r==='NC'?'Foto obrigatória':'Foto'}<input type="file" accept="image/*" multiple data-afoto="${esc(x.id)}" hidden></label>
-      ${x.r==='NC'?`<input data-aobs placeholder="O que está errado? (ex.: óleo no piso perto da prensa 2)" value="${esc(x.obs||'')}" style="flex-basis:100%">`:''}
-      ${nF(x)||(x.fotos||[]).length?`<div class="fotosPrev" style="flex-basis:100%;margin:0">${(x.fotos||[]).map(y=>`<div class="ft ${f._afRem.has(y.path)?'rem':''}"><img data-afpath="${esc(y.path)}" alt=""><button type="button" data-afrem="${esc(y.path)}" title="${f._afRem.has(y.path)?'Manter a foto':'Remover a foto'}">${f._afRem.has(y.path)?'↺':'✕'}</button></div>`).join('')}${(f._af[x.id]||[]).map((n,j)=>`<div class="ft"><img src="${n.url}" alt=""><button type="button" data-aftirar="${esc(x.id)}|${j}" title="Tirar">✕</button></div>`).join('')}</div>`:''}</div>`; }).join('');
+      ${x.r==='NC'?`<input data-aobs placeholder="O que está errado? (ex.: óleo no piso perto da prensa 2)" value="${esc(x.obs||'')}" style="flex-basis:100%">`:''}</div>`; }).join('');
   const salvar = () => { h.value = JSON.stringify(l); f.dispatchEvent(new Event('input')); };
-  const paths = l.flatMap(x=>(x.fotos||[]).map(y=>y.path));
-  if(paths.length) sb.storage.from(BUCKET_DOCS).createSignedUrls(paths, 600).then(({data})=>(data||[]).forEach(d=>{ const im = box.querySelector(`img[data-afpath="${CSS.escape(d.path)}"]`); if(im && d.signedUrl) im.src = d.signedUrl; }));
   box.querySelectorAll('[data-it]').forEach(row=>{ const x = l.find(y=>y.id===row.dataset.it);
     row.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click', e=>{ e.preventDefault(); x.r = x.r===b.dataset.v ? '' : b.dataset.v; salvar(); linhasAval(f); }));
     row.querySelector('[data-aobs]')?.addEventListener('input', e=>{ e.stopPropagation(); x.obs = e.target.value; h.value = JSON.stringify(l); });
@@ -1803,16 +1795,15 @@ ENT.turnos = { nome:'check list de turno', data:'data', ordem:(a,b)=>String(b.da
     {k:'tipo',l:'Momento',t:'select',op:TIPOS_TURNO},
     {k:'colabId',l:'Responsável pela verificação',t:'ref',ent:'colaboradores',filtro:ativoColab,req:1},
     {k:'itens',l:'Itens verificados',t:'aval',def:'[]'},
-    {k:'anexos',l:'📷 Fotos gerais da área (obrigatório pelo menos 1 – mostre a área como está)',t:'anexos'},
+    {k:'anexos',l:'📷 Fotos da área como um todo (obrigatório pelo menos 1)',t:'anexos'},
     {k:'obs',l:'Observações / pendências para o próximo turno',t:'textarea'}],
   paraForm:r=>({ itens: JSON.stringify(itensDe(r)) }),
   antesSalvar:o=>{ let l = []; try{ l = JSON.parse(o.itens||'[]'); }catch(e){} o.itens = l.map(x=>({ id:x.id, r:x.r, obs:x.r==='NC'?(x.obs||''):'', fotos:x.fotos||[] })); o.nota = notaTurno(o); return o; },
   validar:o=>{ let l = []; try{ l = JSON.parse(o.itens||'[]'); }catch(e){} const f = $('#form_turnos');
     const falta = l.filter(x=>!x.r); if(falta.length) return `Faltam ${falta.length} item(ns) sem resposta. Marque Conforme, Não conforme ou N/A em todos – ex.: "${textoItem(falta[0].id)}".`;
-    const semFoto = l.filter(x=>x.r==='NC' && !((x.fotos||[]).filter(y=>!f?._afRem?.has(y.path)).length + (f?._af?.[x.id]||[]).length)); if(semFoto.length) return `Item não conforme sem foto: "${textoItem(semFoto[0].id)}". Tire pelo menos 1 foto de cada não conformidade.`;
     const semObs = l.filter(x=>x.r==='NC' && !String(x.obs||'').trim()); if(semObs.length) return `Escreva o que está errado no item não conforme: "${textoItem(semObs[0].id)}".`;
     const ant = o.id ? (L('turnos').find(r=>r.id===o.id)?.anexos||[]) : [], fg = ant.filter(y=>!f?._axRem?.has(y.path)).length + (f?._axNovas||[]).length;
-    if(!fg) return 'Anexe pelo menos 1 foto geral da área (evidência do check list).';
+    if(!fg) return 'Anexe pelo menos 1 foto da área (evidência do check list).';
     if(L('turnos').some(r=>r.id!==o.id && r.data===o.data && r.turno===o.turno && r.tipo===o.tipo)) return `Já existe ${String(o.tipo).toLowerCase()} do turno ${o.turno} em ${dataBR(o.data)}. Edite o lançamento existente.`;
     return ''; },
   ajustarForm:f=>{ Object.values(f._af||{}).flat().forEach(n=>URL.revokeObjectURL(n.url)); f._af = {}; f._afRem = new Set(); anexosDoForm(f); linhasAval(f);
@@ -1951,8 +1942,8 @@ function relTurnoRegHTML(regs, imgs){
           <div style="color:${mut};font-size:10px">Nota = itens conformes ÷ (conformes + não conformes). Bom ≥ ${metaLimpeza()}% · Atenção 75–${metaLimpeza()-1}% · Crítico &lt; 75%.</div></div></td></tr></table>
       <div style="font-size:13px;font-weight:700;margin:10px 0 4px;color:${cor}">Itens verificados</div>
       <table style="width:100%;border-collapse:collapse;font-size:10px">${linhas}</table>
-      ${ncs.length?`<div style="font-size:13px;font-weight:700;margin:12px 0 4px;color:#dc2626">Não conformidades – evidências</div>${ncs.map(x=>`<div class="av" style="border:1px solid #f3c7c7;background:#fef6f6;border-radius:6px;padding:6px 8px;margin:0 0 6px"><div style="font-size:10.5px"><b>✖ ${esc(textoItem(x.id))}</b>${x.obs?` – ${esc(x.obs)}`:''}</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">${fotos(r.id+'|'+x.id)}</div></div>`).join('')}`:`<div style="margin:10px 0;color:#15803d;font-weight:700;font-size:11px">Nenhuma não conformidade encontrada. 👍</div>`}
-      ${(imgs[r.id+'|geral']||[]).length?`<div class="av"><div style="font-size:13px;font-weight:700;margin:12px 0 4px;color:${cor}">Fotos gerais da área</div><div style="display:flex;gap:6px;flex-wrap:wrap">${fotos(r.id+'|geral')}</div></div>`:''}
+      ${ncs.length?`<div style="font-size:13px;font-weight:700;margin:12px 0 4px;color:#dc2626">Não conformidades encontradas</div>${ncs.map(x=>`<div class="av" style="border:1px solid #f3c7c7;background:#fef6f6;border-radius:6px;padding:6px 8px;margin:0 0 6px"><div style="font-size:10.5px"><b>✖ ${esc(textoItem(x.id))}</b>${x.obs?` – ${esc(x.obs)}`:''}</div></div>`).join('')}`:`<div style="margin:10px 0;color:#15803d;font-weight:700;font-size:11px">Nenhuma não conformidade encontrada. 👍</div>`}
+      ${(imgs[r.id+'|geral']||[]).length?`<div class="av"><div style="font-size:13px;font-weight:700;margin:12px 0 4px;color:${cor}">Fotos da área</div><div style="display:flex;gap:6px;flex-wrap:wrap">${fotos(r.id+'|geral')}</div></div>`:''}
       ${r.obs?`<div class="av" style="margin-top:10px;font-size:10.5px"><b>Observações / pendências para o próximo turno:</b><div style="border:1px solid #dfe4e1;border-radius:6px;padding:6px 8px;margin-top:3px">${esc(r.obs).replace(/\n/g,'<br>')}</div></div>`:''}
       <div class="av" style="display:flex;gap:50px;margin-top:28px;font-size:10px;color:${mut}"><div style="flex:1;border-top:1px solid #999;padding-top:3px">${esc(resp?.nome||'Responsável pela verificação')}</div><div style="flex:1;border-top:1px solid #999;padding-top:3px">Supervisão</div><div style="flex:1;border-top:1px solid #999;padding-top:3px">Recebido pela contratante</div></div>
       <div style="font-size:9px;color:${mut};margin-top:8px;text-align:right">Emitido pelo SGC em ${dataBR(hoje())}</div></div>`; };
@@ -1964,7 +1955,7 @@ async function gerarPdfTurnoReg(regs){
   const r0 = regs[0], nome = regs.length===1 ? `Checklist_turno_${r0.data}_${r0.turno}_${r0.tipo==='Fechamento do turno'?'fechamento':'abertura'}.pdf` : `Checklists_turno_${r0.data}.pdf`;
   carregando(true); const imgs = {};
   const baixar = async l => (await Promise.all(l.map(async y=>{ try{ const { data, error } = await sb.storage.from(BUCKET_DOCS).download(y.path); if(error) throw error; return await recortarFoto(data); }catch(e){ return null; } }))).filter(Boolean);
-  try{ await Promise.all(regs.flatMap(r=>[ ...ncDe(r).map(async x=>{ imgs[r.id+'|'+x.id] = await baixar((x.fotos||[]).slice(0,4)); }), (async()=>{ imgs[r.id+'|geral'] = await baixar((r.anexos||[]).filter(a=>ehImg(a.nome||a.path, a.tipo)).slice(0,4)); })() ])); }catch(e){}
+  try{ await Promise.all(regs.map(async r=>{ imgs[r.id+'|geral'] = await baixar((r.anexos||[]).filter(a=>ehImg(a.nome||a.path, a.tipo)).slice(0,6)); })); }catch(e){}
   const caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0'; caixa.innerHTML = relTurnoRegHTML(regs, imgs); document.body.appendChild(caixa);
   try{
     await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
@@ -2122,7 +2113,7 @@ function guiaHTML(imprimir){
   ${passo(3, '🏭 Durante o dia – Operação', `<ol>
     <li><b>Check list de containers</b> (Supervisora / ADM) ${ir('combustivel','Check list de containers')}: quantos foram verificados e uma linha por container com problema (patrimônio, setor, problema). Com "Abrir manutenção = Sim" a manutenção já é aberta sozinha. ${imprimir?'':okTag(E.checkHoje,'feito hoje','pendente hoje')}</li></ol>`)}
   ${passo('🌙', 'Fim do turno – lançar o que está no papel', `<ol>
-    <li><b>Check list de fechamento do turno</b> ${ir('combustivel','Abertura e fechamento de turno')}: como a área está sendo entregue – item não conforme precisa de foto.</li>
+    <li><b>Check list de fechamento do turno</b> ${ir('combustivel','Abertura e fechamento de turno')}: como a área está sendo entregue, com fotos da área.</li>
     <li><b>Prensagem – lançamento</b> ${ir('combustivel','Prensagem – lançamento')}: somar a ficha de cada prensista e lançar os fardos por tipo de resíduo (meta: ${metaFardos()} fardos/colaborador/dia). ${imprimir?'':okTag(E.fardosHoje,'lançado hoje','sem lançamento hoje')}</li>
     <li><b>Coletores – lançamento</b> ${ir('combustivel','Coletores – lançamento')}: coletores retirados por operador de empilhadeira e tipo de resíduo. ${imprimir?'':okTag(E.coletasHoje,'lançado hoje','sem lançamento hoje')}</li>
     <li><b>Manutenção de container</b> ${ir('containers','Manutenção de container')}: pela ficha dos ajudantes, conclua as manutenções feitas (serviço, peças, custo, responsável) e abra as novas.</li>
