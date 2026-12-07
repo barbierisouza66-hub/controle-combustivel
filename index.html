@@ -325,7 +325,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '13.9';
+const VERSAO = '14.0';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -994,12 +994,15 @@ const modulosDoContrato = () => { const l = modulosDoContrato0(); if(!contrato |
 async function buscarTudo(filtro){
   const passo=1000; let de=0; const linhas=[];
   while(true){
-    const { data, error } = await filtro(sb.from(TABELA).select('id,colecao,dados')).order('criado_em').range(de, de+passo-1);
+    const { data, error } = await filtro(sb.from(TABELA).select('id,colecao,dados,atualizado_em')).order('criado_em').range(de, de+passo-1);
     if(error) throw error;
     linhas.push(...data); if(data.length<passo) break; de+=passo;
   }
+  linhas.forEach(r=>{ VERS_REG[r.id] = r.atualizado_em || ''; });
   return linhas.map(r=>Object.assign({}, r.dados, { id:r.id, _col:r.colecao }));
 }
+// Versão (atualizado_em) de cada registro quando foi carregado nesta tela – evita que uma tela desatualizada apague a alteração feita em outro computador
+const VERS_REG = {};
 async function carregarContratos(){
   carregando(true);
   try{ contratos = (await buscarTudo(q=>q.eq('colecao','contratos'))).map(({_col,...r})=>r); }
@@ -1019,9 +1022,23 @@ async function gravar(k, obj){
   const novo = !obj.id; if(novo) obj.id = uid();
   const { id, ...dados } = obj;
   carregando(true);
-  const { error } = await sb.from(TABELA).upsert({ id, colecao:k, contrato_id: k==='contratos' ? null : contrato.id, dados, atualizado_em:new Date().toISOString() });
+  if(!novo && VERS_REG[id]){
+    const { data: atual } = await sb.from(TABELA).select('atualizado_em').eq('id', id).maybeSingle();
+    if(atual?.atualizado_em && new Date(atual.atualizado_em) > new Date(VERS_REG[id])){
+      carregando(false);
+      const hh = new Date(atual.atualizado_em).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+      if(!confirm(`Atenção: este registro foi alterado por outra pessoa (ou em outro computador) às ${hh}, depois que você abriu esta tela.\n\nOK = salvar mesmo assim (a outra alteração será substituída pela sua)\nCancelar = recarregar os dados atualizados e não salvar agora`)){
+        setTimeout(()=>$('#btnAtualizar')?.click(), 50);
+        throw new Error('Não salvo: os dados foram recarregados com a versão mais recente. Confira e faça sua alteração de novo.');
+      }
+      carregando(true);
+    }
+  }
+  const agora = new Date().toISOString();
+  const { error } = await sb.from(TABELA).upsert({ id, colecao:k, contrato_id: k==='contratos' ? null : contrato.id, dados, atualizado_em:agora });
   carregando(false);
   if(error){ if(novo) obj.id=''; throw error; }
+  VERS_REG[id] = agora;
   const lista = k==='contratos' ? contratos : (db[k] = db[k] || []);
   const i = lista.findIndex(x=>x.id===id); if(i>-1) lista[i]=obj; else lista.push(obj);
   if(k==='contratos' && contrato?.id===id) contrato = obj;
