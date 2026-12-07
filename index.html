@@ -214,6 +214,8 @@
   .guia .passoG .num{flex:none;width:30px;height:30px;border-radius:50%;background:var(--pri);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
   .tag.d{background:var(--danger2);color:var(--danger)}
   .tag.n{background:#eef0ef;color:var(--muted)}
+  .anexosPrev{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.anexosPrev .ax{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:5px 8px;background:#fff;font-size:12.5px;max-width:280px}
+  .anexosPrev .ax span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.anexosPrev .ax.rem{opacity:.45;text-decoration:line-through}.anexosPrev .ax.nova{border-style:dashed;border-color:var(--pri)}.anexosPrev .ax img{width:34px;height:34px;object-fit:cover;border-radius:4px}.anexosPrev .ax button{border:none;background:none;padding:0 2px;cursor:pointer;color:var(--danger)}
   .fotosPrev{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.fotosPrev .ft{position:relative;width:96px;height:72px;border-radius:6px;overflow:hidden;border:1px solid var(--line);background:#eef0ef}.fotosPrev .ft img{width:100%;height:100%;object-fit:cover;display:block}.fotosPrev .ft button{position:absolute;top:2px;right:2px;padding:0 6px;font-size:12px;line-height:18px;background:#fff;border-radius:50%}.fotosPrev .ft.nova{outline:2px solid var(--pri)}.fotosPrev .ft.rem{opacity:.3}
   .checks{display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px;border:1px solid var(--line);border-radius:6px;max-height:150px;overflow:auto}
   .checks label{flex-direction:row;align-items:center;gap:6px;color:var(--ink);font-size:14px}
@@ -314,7 +316,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '12.7';
+const VERSAO = '12.8';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -592,13 +594,17 @@ const ENT = {
       {k:'horas',l:'Horas de ausência (atraso, saída)',t:'number',step:'0.01',se:o=>o.situacao==='Ausência'},
       {k:'he50',l:'Horas extras 50%',t:'number',step:'0.01',se:o=>o.situacao==='Presença'},
       {k:'he100',l:'Horas extras 100%',t:'number',step:'0.01',se:o=>o.situacao==='Presença'},
-      {k:'obs',l:'Observação',t:'textarea'}],
+      {k:'obs',l:'Observação',t:'textarea'},{k:'anexos',l:'Evidências (fotos, PDF ou outros arquivos)',t:'anexos'}],
+    manter:['atestadoArq'],
+    ajustarForm:f=>anexosDoForm(f),
+    preSalvar:(o, f)=>enviarAnexos(o, f, 'ocorrencias', o.data), falhaSalvar:pre=>{ if(pre?.novas?.length) sb.storage.from(BUCKET_DOCS).remove(pre.novas); },
+    posSalvar:async (o, pre)=>{ if(pre?.remover?.length) sb.storage.from(BUCKET_DOCS).remove(pre.remover); return (o.anexos||[]).length ? `Salvo! ${(o.anexos||[]).length} evidência(s) anexada(s).` : ''; },
     validar:o=>!o.situacao?'Marque Presença ou Ausência.':o.situacao==='Ausência'&&!o.motivo?'Escolha o motivo da ausência.':o.situacao==='Ausência'&&!o.atestado?'Marque se tem atestado (Sim ou Não).':o.situacao==='Ausência'&&!(+o.dias||+o.horas)?'Informe os dias ou as horas de ausência.':'',
     antesSalvar:o=>{ o.cid = (o.cid||'').trim().toUpperCase(); o.tipo = o.situacao==='Presença' ? 'Presença' : (o.atestado==='Sim' ? 'Atestado' : o.motivo); return o; },
     paraForm:r=>situacaoOc(r),
     aoMudar:(f,o)=>{ if(o.situacao==='Ausência' && !f.elements.dias.value && !f.elements.horas.value) f.elements.dias.value='1'; },
     cols:[col('Data',r=>dataBR(r.data)),col('Colaborador',r=>nomeColabH(r.colabId),{html:1}),col('Situação',r=>{ const x=situacaoOc(r); return tag(x.situacao, x.situacao==='Presença'?'':'d'); },{html:1}),
-      col('Motivo',r=>situacaoOc(r).motivo||''),col('Atestado',r=>situacaoOc(r).atestado||''),col('CID',r=>r.cid||''),col('Arquivo',r=>r.atestadoArq?.path?`<a href="#" data-veratest="${esc(r.atestadoArq.path)}">📎 ver</a>`:(situacaoOc(r).atestado==='Sim'?'<span class="tag w">falta anexar</span>':''),{html:1}),
+      col('Motivo',r=>situacaoOc(r).motivo||''),col('Atestado',r=>situacaoOc(r).atestado||''),col('CID',r=>r.cid||''),col('Arquivo',r=>r.atestadoArq?.path?`<a href="#" data-veratest="${esc(r.atestadoArq.path)}">📎 ver</a>`:(situacaoOc(r).atestado==='Sim'?'<span class="tag w">falta anexar</span>':''),{html:1}),colAnexos(),
       col('Dias',r=>r.dias?num(r.dias,1):'',{n:1,tot:l=>num(soma(l,r=>r.dias),1)}),col('Horas aus.',r=>situacaoOc(r).situacao==='Ausência'&&r.horas?num(r.horas):'',{n:1}),
       col('H. extra',r=>{ const h=heOc(r); return h?num(h):''; },{n:1,tot:l=>num(soma(l,heOc))}),col('Observação',r=>r.obs)] },
 
@@ -989,6 +995,7 @@ function campoHTML(k, f){
       const ops = opcoesRef(f);
       return `<label class="largo">${rot}<div class="checks" data-multi="${f.k}">${ops.map(([v,t])=>`<label><input type="checkbox" value="${esc(v)}"> ${esc(t)}</label>`).join('') || '<span class="info" style="margin:0">Nenhum cadastro ativo.</span>'}</div></label>`;
     }
+    case 'anexos': return `<div class="lbl largo">${rot}<input type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,.odt,.ods" data-anexosarq="${f.k}"><span class="s">Fotos, PDF, Word, Excel… (até 10 MB cada; pode escolher vários de uma vez – no celular abre a câmera). Fotos são reduzidas antes de enviar.</span><div class="anexosPrev" data-anexosprev="${f.k}"></div></div>`;
     case 'fotos': return `<div class="lbl largo">${rot}<input type="file" accept="image/*" multiple data-fotosarq="${f.k}"><span class="s">Pode escolher várias fotos de uma vez (no celular abre a câmera ou a galeria). As fotos são reduzidas automaticamente antes de enviar.</span><div class="fotosPrev" data-fotosprev="${f.k}"></div></div>`;
     case 'textarea': return `<label class="largo">${rot}<textarea name="${f.k}" rows="2"></textarea></label>`;
     case 'probs': return `<div class="lbl largo">${rot}<input type="hidden" name="${f.k}"><div data-probs="${f.k}"></div><div style="margin-top:6px"><button type="button" data-addprob="${f.k}">+ Adicionar container com problema</button> <span class="s">Um por linha, pelo número de patrimônio.</span></div></div>`;
@@ -1018,7 +1025,7 @@ function atualizarVisiveis(k){
   E.campos.forEach(c=>{ if(!c.se) return; const w = f.querySelector(`[data-campo="${c.k}"]`); if(w) w.hidden = !c.se(o); });
 }
 function formHTML(k){
-  const E = ENT[k], largos = f => ['multi','textarea','fotos','probs'].includes(f.t);
+  const E = ENT[k], largos = f => ['multi','textarea','fotos','probs','anexos'].includes(f.t);
   return `<form id="form_${k}" data-ent="${k}"><input type="hidden" name="id">
     <div class="grid">${E.campos.filter(f=>!largos(f)).map(f=>campoComMarca(k,f)).join('')}</div>
     ${E.campos.filter(largos).map(f=>campoComMarca(k,f)).join('')}
@@ -2296,6 +2303,45 @@ async function enviarFotosAtv(o, f, pasta='atividades', dataRef=o.data){
   novas.forEach(n=>URL.revokeObjectURL(n.url));
   return { novas:enviados, remover:rem };
 }
+// ===== Anexos genéricos (evidências: fotos, PDF, documentos) =====
+const icoArq = n => /\.pdf$/i.test(n) ? '📄' : /\.(docx?|odt)$/i.test(n) ? '📝' : /\.(xlsx?|ods|csv)$/i.test(n) ? '📊' : /\.(jpe?g|png|gif|webp|heic|bmp)$/i.test(n) ? '🖼️' : '📎';
+const ehImg = (n, t) => /^image\//.test(t||'') || /\.(jpe?g|png|gif|webp|bmp)$/i.test(n||'');
+function anexosDoForm(f, k='anexos'){
+  const box = f.querySelector(`[data-anexosprev="${k}"]`), inp = f.querySelector(`[data-anexosarq="${k}"]`); if(!box || !inp) return;
+  const id = f.elements.id.value, r = id ? L(f.dataset.ent).find(x=>x.id===id) : null;
+  f._axNovas = []; f._axRem = new Set();
+  const desenhar = () => {
+    box.innerHTML = (r?.[k]||[]).map(x=>`<div class="ax ${f._axRem.has(x.path)?'rem':''}" title="${esc(x.nome||'')}">${icoArq(x.nome||x.path)} <a href="#" data-veratest="${esc(x.path)}"><span>${esc(x.nome||'arquivo')}</span></a><button type="button" data-remax="${esc(x.path)}" title="${f._axRem.has(x.path)?'Manter':'Remover'}">${f._axRem.has(x.path)?'↺':'✕'}</button></div>`).join('')
+      + f._axNovas.map((n,i)=>`<div class="ax nova" title="${esc(n.file.name)} (novo)">${n.url?`<img src="${n.url}" alt="">`:icoArq(n.file.name)} <span>${esc(n.file.name)}</span><button type="button" data-tirarax="${i}" title="Tirar da lista">✕</button></div>`).join('');
+  };
+  inp.onchange = () => { [...inp.files].forEach(file=>{ if(file.size > 10*1024*1024){ alert(`"${file.name}" tem mais de 10 MB e não foi incluído.`); return; } f._axNovas.push({ file, url: ehImg(file.name, file.type) ? URL.createObjectURL(file) : '' }); }); inp.value = ''; desenhar(); };
+  box.onclick = e => { const b = e.target.closest('button'); if(!b) return;
+    if(b.dataset.remax){ const p = b.dataset.remax; f._axRem.has(p) ? f._axRem.delete(p) : f._axRem.add(p); }
+    if(b.dataset.tirarax!==undefined){ const [n] = f._axNovas.splice(+b.dataset.tirarax, 1); if(n?.url) URL.revokeObjectURL(n.url); }
+    desenhar(); };
+  desenhar();
+}
+async function enviarAnexos(o, f, pasta, dataRef, k='anexos'){
+  const rem = [...(f._axRem||[])], novas = f._axNovas||[], enviados = [];
+  const ant = o.id ? (L(f.dataset.ent).find(x=>x.id===o.id)?.[k] || []) : [];
+  o[k] = ant.filter(x=>!rem.includes(x.path));
+  if(!novas.length) return { novas:[], remover:rem };
+  carregando(true);
+  try{
+    for(let i=0; i<novas.length; i++){
+      const orig = novas[i].file, img = ehImg(orig.name, orig.type), arq = img ? await comprimirFoto(orig) : orig;
+      const ext = (img && arq!==orig) ? 'jpg' : ((orig.name.split('.').pop()||'bin').toLowerCase().replace(/[^a-z0-9]/g,'')||'bin');
+      const path = `${contrato.id}/${pasta}/${dataRef||hoje()}_${Date.now()}_${i}.${ext}`;
+      const { error } = await sb.storage.from(BUCKET_DOCS).upload(path, arq, { upsert:false, contentType: arq.type || orig.type || 'application/octet-stream' });
+      if(error) throw error;
+      enviados.push(path); o[k].push({ path, nome:orig.name, tam:arq.size, tipo:arq.type||orig.type||'' });
+    }
+  }catch(e){ if(enviados.length) sb.storage.from(BUCKET_DOCS).remove(enviados); throw e; }
+  finally{ carregando(false); }
+  novas.forEach(n=>n.url && URL.revokeObjectURL(n.url));
+  return { novas:enviados, remover:rem };
+}
+function colAnexos(k='anexos'){ return col('Evidências', r=>(r[k]||[]).map(x=>`<a href="#" data-veratest="${esc(x.path)}" title="${esc(x.nome||'')}">${icoArq(x.nome||x.path)}</a>`).join(' ') + ((r[k]||[]).length>1?` <span class="s">${r[k].length}</span>`:''), {html:1}); }
 // Finalizado → área "Executada"; Em execução → "Em andamento" (nunca rebaixa uma área já executada)
 async function sincronizarLA(o){
   if(o.syncLA!=='Sim') return '';
