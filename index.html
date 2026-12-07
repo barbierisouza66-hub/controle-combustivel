@@ -165,6 +165,7 @@
   .barra i{display:block;height:100%;background:var(--pri)}
   .tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;background:var(--pri2);color:var(--pri)}
   .tag.w{background:var(--warn2);color:var(--warn)}
+  .tag.f{background:#eef0ef;color:var(--muted)}
   .tag.d{background:var(--danger2);color:var(--danger)}
   .tag.n{background:#eef0ef;color:var(--muted)}
   .fotosPrev{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.fotosPrev .ft{position:relative;width:96px;height:72px;border-radius:6px;overflow:hidden;border:1px solid var(--line);background:#eef0ef}.fotosPrev .ft img{width:100%;height:100%;object-fit:cover;display:block}.fotosPrev .ft button{position:absolute;top:2px;right:2px;padding:0 6px;font-size:12px;line-height:18px;background:#fff;border-radius:50%}.fotosPrev .ft.nova{outline:2px solid var(--pri)}.fotosPrev .ft.rem{opacity:.3}
@@ -267,7 +268,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '11.6';
+const VERSAO = '11.7';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1624,27 +1625,74 @@ const ultimaLLI = (f, ate=hoje()) => L('lli').filter(r=>r.frota===f && r.realiza
 const cfgModoLLI = () => `<details class="card"><summary>Modo da LLI</summary><p class="info">Escolha como a LLI é controlada neste contrato.</p>
     <select id="lliModo"><option value="livre" ${modoLLI()==='livre'?'selected':''}>Sem dia fixo – marcar o dia em que cada caminhão cadastrado fez a LLI</option><option value="escala" ${modoLLI()==='escala'?'selected':''}>Escalas A/B fixas por dia da semana</option></select>
     <button class="pri" id="lliSalvarModo" style="margin-left:8px">Salvar modo</button></details>`;
-function telaLLILivre(){
+// LLI semanal: cada caminhão precisa de pelo menos 1 LLI por semana (segunda a domingo)
+const idSemLLI = (s0, f) => `lliSem_${s0}_${f}`.replace(/[^\w-]/g,'_');
+function semLLI(s0, f){
+  const fimS = addDias(s0,6), hj = hoje(), feitas = L('lli').filter(r=>r.frota===f && r.realizada && r.data>=s0 && r.data<=fimS).map(r=>r.data).sort();
+  const motivo = L('lli').find(r=>r.id===idSemLLI(s0,f))?.motivo || '';
+  const st = feitas.length ? 'ok' : fimS < hj ? 'nao' : s0 <= hj ? 'and' : 'fut';
+  return { st, feitas, motivo };
+}
+const TAG_SEM = { ok:['Realizada',''], nao:['Não realizada','d'], and:['Em andamento','w'], fut:['A realizar','f'] };
+function dadosLLILivre(){
   const mes = mesDaGrade(), [y,m] = mes.split('-').map(Number), ini = `${mes}-01`, fim = addDias(`${m===12?y+1:y}-${String(m===12?1:m+1).padStart(2,'0')}-01`, -1), hj = hoje();
-  const cams = caminhoesLLI(), fr = cams.map(e=>e.codigo);
+  const cams = caminhoesLLI(), semanas = []; for(let s0 = semanaDe(ini)[0]; s0 <= fim; s0 = addDias(s0,7)) semanas.push(s0);
+  const conta = s0 => { const qui = addDias(s0,3); return qui>=ini && qui<=fim; };   // a semana conta no mês em que cai a quinta-feira
+  const mat = cams.map(e=>({ e, f:e.codigo, sem: semanas.map(s0=>({ s0, conta:conta(s0), ...semLLI(s0, e.codigo) })) }));
+  const fechadas = mat.flatMap(x=>x.sem.filter(w=>w.conta && (w.st==='ok' || w.st==='nao')));
+  const ok = fechadas.filter(w=>w.st==='ok').length, nao = fechadas.filter(w=>w.st==='nao').length;
+  return { mes, ini, fim, hj, cams, semanas, mat, ok, nao, ader: fechadas.length ? ok/fechadas.length*100 : null, and: mat.flatMap(x=>x.sem.filter(w=>w.conta && w.st==='and')).length };
+}
+function telaLLILivre(){
+  const D = dadosLLILivre(), { mes, ini, fim, hj, cams, semanas, mat } = D, fr = cams.map(e=>e.codigo);
   const doMesL = L('lli').filter(r=>r.realizada && r.data>=ini && r.data<=fim && fr.includes(r.frota));
   const porCam = cams.map(e=>{ const f = e.codigo, ult = ultimaLLI(f), n = doMesL.filter(r=>r.frota===f).length; return { e, f, ult, n, dias: ult ? Math.round((new Date(hj+'T12:00:00') - new Date(ult+'T12:00:00'))/864e5) : null }; });
-  const semLLI = porCam.filter(x=>!x.n).length, maisAntiga = porCam.filter(x=>x.dias!==null).sort((a,b)=>b.dias-a.dias)[0];
-  const kpis = `<div class="kpis">${kpi('Caminhões cadastrados', cams.length, 'ativos, tipo Caminhão')}${kpi('LLI realizadas no mês', doMesL.length, new Set(doMesL.map(r=>r.data)).size+' dia(s) com LLI')}
-    ${kpi('Caminhões sem LLI no mês', semLLI, semLLI?porCam.filter(x=>!x.n).map(x=>x.f).join(', '):'todos com LLI')}${kpi('Maior tempo sem LLI', maisAntiga?maisAntiga.dias+' dia(s)':'—', maisAntiga?maisAntiga.f:'')}</div>`;
-  const semanas = []; for(let s0 = semanaDe(ini)[0]; s0 <= fim; s0 = addDias(s0,7)) semanas.push(s0);
+  const kpis = `<div class="kpis">${kpi('Aderência semanal', D.ader===null?'—':num(D.ader,0)+'%', `${D.ok} semana(s) realizadas de ${D.ok+D.nao} encerradas`)}${kpi('Semanas não realizadas', D.nao, D.nao?'informe o motivo abaixo':'nenhuma no mês')}
+    ${kpi('Em andamento', D.and, 'semana atual ainda sem LLI')}${kpi('LLI realizadas no mês', doMesL.length, `${cams.length} caminhão(ões) cadastrado(s)`)}</div>`;
+  const chips = s0 => cams.map(e=>{ const w = semLLI(s0, e.codigo), [t,c] = TAG_SEM[w.st]; return `<span class="tag ${c}" style="font-size:11px">${esc(e.codigo)}: ${t}</span>`; }).join('');
   const cel = d => { if(d < ini || d > fim) return '<div class="ld fora"></div>';
     return `<div class="ld ${d===hj?'hoje':''}"><div class="n">${+d.slice(8)}</div>${cams.map(e=>{ const f = e.codigo, r = recLLI(d,f)||{}, ok = !!r.realizada;
       return `<div class="lf ${ok?'s-ok':''}" data-d="${d}" data-f="${esc(f)}" title="${esc(f)}${e.modelo?' – '+esc(e.modelo):''}"><label class="chk" style="font-size:12px"><input type="checkbox" data-lli="ok" ${ok?'checked':''} ${d>hj?'disabled':''}> <b>${esc(f)}</b></label></div>`; }).join('') || '<div class="s">—</div>'}</div>`; };
-  const grade = semanas.map(s0=>`<div class="lsem"><b>Semana ${semanaISO(s0)}</b><div class="s">${dataBR(s0)} a ${dataBR(addDias(s0,6))}</div></div>` + Array.from({length:7},(_,i)=>cel(addDias(s0,i))).join('')).join('');
-  const linhas = porCam.map(x=>`<tr><td><b>${esc(x.f)}</b></td><td>${esc(x.e.modelo||'')}</td><td>${esc(placaEq(x.e)||'')}</td><td class="num">${x.n||''}</td><td>${doMesL.filter(r=>r.frota===x.f).map(r=>dataBR(r.data).slice(0,5)).sort().join(', ')}</td><td>${x.ult?dataBR(x.ult):'<span class="s">nunca registrada</span>'}</td><td class="num">${x.dias===null?'':tag(x.dias+' dia(s)', x.dias<=30?'':x.dias<=45?'w':'d')}</td></tr>`).join('');
-  return kpis + `<div class="card"><div class="filtros"><h2 style="margin:0">LLI – ${mesBR(mes)}</h2><span style="flex:1"></span><span class="info" style="margin:0">troque o mês no seletor do topo · marque o caminhão no dia em que a LLI foi feita</span></div>
+  const grade = semanas.map(s0=>`<div class="lsem"><b>Semana ${semanaISO(s0)}</b><div class="s">${dataBR(s0)} a ${dataBR(addDias(s0,6))}</div>${chips(s0)}</div>` + Array.from({length:7},(_,i)=>cel(addDias(s0,i))).join('')).join('');
+  const tabSem = `<div class="tabela-wrap"><table><thead><tr><th>Caminhão</th>${semanas.map(s0=>`<th>Sem. ${semanaISO(s0)}<div class="s" style="text-transform:none;font-weight:400">${dataBR(s0).slice(0,5)} a ${dataBR(addDias(s0,6)).slice(0,5)}</div></th>`).join('')}<th class="num">Aderência</th></tr></thead><tbody>${mat.map(x=>{
+      const fe = x.sem.filter(w=>w.conta && (w.st==='ok'||w.st==='nao')), a = fe.length ? fe.filter(w=>w.st==='ok').length/fe.length*100 : null;
+      return `<tr><td><b>${esc(x.f)}</b><div class="s">${esc(x.e.modelo||'')}</div></td>${x.sem.map(w=>{ const [t,c] = TAG_SEM[w.st];
+        return `<td style="min-width:160px;vertical-align:top;${w.conta?'':'opacity:.55'}"><div>${tag(t,c)}</div>${w.st==='ok'?`<div class="s">${w.feitas.map(d=>dataBR(d).slice(0,5)).join(', ')}</div>`:''}${w.st==='nao'?`<input type="text" data-llisem="${w.s0}|${esc(x.f)}" value="${esc(w.motivo)}" placeholder="Motivo da não realização" style="margin-top:4px;width:100%;min-width:0;box-sizing:border-box;display:block;font-size:12px;${w.motivo?'':'border-color:var(--danger,#b42318)'}">`:''}</td>`; }).join('')}<td class="num">${a===null?'—':tagPct(a)}</td></tr>`; }).join('')}</tbody></table></div>`;
+  const linhas = porCam.map(x=>`<tr><td><b>${esc(x.f)}</b></td><td>${esc(x.e.modelo||'')}</td><td>${esc(placaEq(x.e)||'')}</td><td class="num">${x.n||''}</td><td>${doMesL.filter(r=>r.frota===x.f).map(r=>dataBR(r.data).slice(0,5)).sort().join(', ')}</td><td>${x.ult?dataBR(x.ult):'<span class="s">nunca registrada</span>'}</td><td class="num">${x.dias===null?'':tag(x.dias+' dia(s)', x.dias<=7?'':x.dias<=14?'w':'d')}</td></tr>`).join('');
+  return kpis + `<div class="card"><div class="filtros"><h2 style="margin:0">LLI – ${mesBR(mes)}</h2><span style="flex:1"></span><span class="info" style="margin:0">regra: 1 LLI por caminhão a cada semana (seg a dom) · marque o caminhão no dia em que foi feita</span></div>
     ${cams.length?`<div class="lli"><div class="lcab"></div>${['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map(x=>`<div class="lcab">${x}</div>`).join('')}${grade}</div>
-    <p class="info">Sem dia fixo: cada dia mostra os caminhões cadastrados; marque quem fez a LLI. <span class="tag">Realizada</span> · cada marcação é salva na hora (para desfazer, desmarque).</p>`
+    <p class="info">Ao lado de cada semana aparece a situação de cada caminhão: <span class="tag">Realizada</span> <span class="tag w">Em andamento</span> <span class="tag d">Não realizada</span> (semana encerrada sem LLI) · cada marcação é salva na hora (para desfazer, desmarque).</p>`
     :`<p class="info">Nenhum caminhão ativo cadastrado. Cadastre em Cadastros → Equipamentos com o tipo <b>Caminhão</b>.</p>`}</div>
-    ${cams.length?`<div class="card"><h2>Por caminhão</h2><div class="tabela-wrap"><table><thead><tr><th>Frota</th><th>Modelo</th><th>Placa</th><th class="num">LLI no mês</th><th>Dias no mês</th><th>Última LLI</th><th class="num">Dias desde a última</th></tr></thead><tbody>${linhas}</tbody></table></div>
-      <p class="info" style="margin:8px 0 0">Dias desde a última: <span class="tag">até 30</span> <span class="tag w">31 a 45</span> <span class="tag d">mais de 45</span></p></div>`:''}
+    ${cams.length?`<div class="card"><div class="filtros"><h2 style="margin:0">Cumprimento semanal da LLI</h2><span style="flex:1"></span><button class="pri" id="lliPDF">📄 Relatório em PDF</button></div>
+      <p class="info">Semana sem nenhuma LLI marcada vira <b>Não realizada</b> quando termina (domingo): escreva o motivo no campo (salva ao sair do campo). Semanas que começam ou terminam em outro mês aparecem mais claras e contam no mês da quinta-feira.</p>${tabSem}</div>
+    <div class="card"><h2>Por caminhão</h2><div class="tabela-wrap"><table><thead><tr><th>Frota</th><th>Modelo</th><th>Placa</th><th class="num">LLI no mês</th><th>Dias no mês</th><th>Última LLI</th><th class="num">Dias desde a última</th></tr></thead><tbody>${linhas}</tbody></table></div>
+      <p class="info" style="margin:8px 0 0">Dias desde a última: <span class="tag">até 7</span> <span class="tag w">8 a 14</span> <span class="tag d">mais de 14</span></p></div>`:''}
     ${cfgModoLLI()}`;
+}
+function relLLIHTML(){
+  const D = dadosLLILivre(), verde='#1f6f4a', lar='#d97706', verm='#b42318', mut='#5f6b65', cor = { ok:verde, nao:verm, and:lar, fut:mut };
+  const sems = D.semanas.filter(s0=>{ const q = addDias(s0,3); return q>=D.ini && q<=D.fim; });
+  const box = (t,v,s2,c='#1d2420') => `<td style="width:25%;padding:0 4px"><div style="border:1px solid #dfe4e1;border-radius:6px;padding:8px 10px;height:58px"><div style="font-size:10px;color:${mut}">${t}</div><div style="font-size:20px;font-weight:700;color:${c};margin:2px 0">${v}</div><div style="font-size:9.5px;color:${mut}">${s2}</div></div></td>`;
+  const th = t => `<th style="background:${verde};color:#fff;text-align:left;padding:5px 6px;font-size:10px">${t}</th>`;
+  const linhas = D.mat.map((x,i)=>{ const ws = x.sem.filter(w=>sems.includes(w.s0)), fe = ws.filter(w=>w.st==='ok'||w.st==='nao'), a = fe.length ? fe.filter(w=>w.st==='ok').length/fe.length*100 : null;
+    return `<tr style="${i%2?'background:#f7f9f8':''}"><td style="font-weight:700">${esc(x.f)}<div style="font-weight:400;color:${mut};font-size:9px">${esc(x.e.modelo||'')}</div></td>${ws.map(w=>`<td><span style="color:${cor[w.st]};font-weight:700">${w.st==='ok'?'✔ ':w.st==='nao'?'✖ ':''}${TAG_SEM[w.st][0]}</span>${w.st==='ok'?`<div style="color:${mut};font-size:9px">${w.feitas.map(d=>dataBR(d).slice(0,5)).join(', ')}</div>`:''}${w.st==='nao'?`<div style="font-size:9px">${w.motivo?esc(w.motivo):'<i style="color:'+verm+'">motivo não informado</i>'}</div>`:''}</td>`).join('')}<td style="text-align:right;font-weight:700;color:${a===null?mut:a>=100?verde:a>=75?lar:verm}">${a===null?'—':brN(a,0)+'%'}</td></tr>`; }).join('');
+  const naoR = D.mat.flatMap(x=>x.sem.filter(w=>sems.includes(w.s0) && w.st==='nao').map(w=>`<tr><td>Semana ${semanaISO(w.s0)} (${dataBR(w.s0).slice(0,5)} a ${dataBR(addDias(w.s0,6)).slice(0,5)})</td><td style="font-weight:700">${esc(x.f)}</td><td>${w.motivo?esc(w.motivo):'<i style="color:'+verm+'">não informado</i>'}</td></tr>`)).join('');
+  return `<div id="relLLI" style="width:1060px"><style>#relLLI td,#relLLI th{padding:5px 6px;border-bottom:1px solid #e6e9e7;font-size:10px;vertical-align:top;text-transform:none;letter-spacing:0}#relLLI table.sl td{border:none}</style><div style="width:1060px;padding:10px 18px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff">
+    <div style="background:linear-gradient(90deg,${verde},#2c8a5f);color:#fff;border-radius:8px;padding:12px 16px"><div style="font-size:11px;letter-spacing:.6px;opacity:.85">DEMONSTRATIVO SEMANAL</div>
+      <div style="font-size:22px;font-weight:700;margin-top:2px">LLI dos Caminhões – ${mesBR(D.mes)}</div><div style="font-size:11.5px;margin-top:4px;opacity:.95">Contrato ${esc(contrato.nome)}${contrato.cliente?' · Cliente '+esc(contrato.cliente):''} · Regra: 1 LLI por caminhão por semana · Emitido em ${dataBR(hoje())}</div></div>
+    <table class="sl" style="width:100%;border-collapse:separate;margin:10px -4px 4px"><tr>${box('Aderência semanal', D.ader===null?'—':brN(D.ader,0)+'%', `${D.ok} de ${D.ok+D.nao} semanas encerradas`, D.ader===null?'#1d2420':D.ader>=100?verde:D.ader>=75?lar:verm)}${box('Semanas realizadas', D.ok, '', verde)}${box('Semanas não realizadas', D.nao, '', D.nao?verm:verde)}${box('Caminhões', D.cams.length, D.cams.map(e=>e.codigo).join(', '))}</tr></table>
+    <div style="font-size:13.5px;font-weight:700;margin:12px 0 6px;color:${verde}">Cumprimento por semana</div>
+    <table style="width:100%;border-collapse:collapse"><thead><tr>${th('Caminhão')}${sems.map(s0=>th(`Semana ${semanaISO(s0)}<div style="font-weight:400;font-size:9px">${dataBR(s0).slice(0,5)} a ${dataBR(addDias(s0,6)).slice(0,5)}</div>`)).join('')}${th('Aderência')}</tr></thead><tbody>${linhas}</tbody></table>
+    ${naoR?`<div style="font-size:13.5px;font-weight:700;margin:14px 0 6px;color:${verm}">Semanas não realizadas – motivos</div><table style="width:100%;border-collapse:collapse"><thead><tr>${th('Semana')}${th('Caminhão')}${th('Motivo')}</tr></thead><tbody>${naoR}</tbody></table>`:''}
+    <p style="font-size:8.5px;color:${mut};margin-top:12px;border-top:1px solid #e6e9e7;padding-top:5px">Semana de segunda a domingo; conta no mês em que cai a quinta-feira. Aderência = semanas com LLI ÷ semanas encerradas. "Em andamento" = semana atual ainda sem LLI. Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
+}
+async function gerarPdfLLI(){
+  const nome = `LLI_semanal_${mesDaGrade()}.pdf`, caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0'; caixa.innerHTML = relLLIHTML(); document.body.appendChild(caixa);
+  carregando(true);
+  try{ await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
+    await html2pdf().set({ margin:[6,6,8,6], filename:nome, image:{type:'jpeg',quality:0.92}, html2canvas:{scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'landscape'}, pagebreak:{mode:['css','legacy'], avoid:['tr']} }).from(caixa.firstElementChild).save(); toast('PDF gerado: '+nome);
+  }catch(e){ console.error(e); const w = window.open('', '_blank'); if(w){ w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${nome}</title><style>@page{size:A4 landscape;margin:6mm}</style></head><body>${caixa.innerHTML}</body></html>`); w.document.close(); setTimeout(()=>w.print(), 600); } else alert('Não foi possível gerar o PDF: '+(e.message||e)); }
+  finally{ carregando(false); caixa.remove(); }
 }
 function telaLLI(){
   if(modoLLI()==='livre') return telaLLILivre();
@@ -1679,6 +1727,9 @@ async function salvarLLI(d, f, mud){
   try{ await gravar('lli', o); return true; }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); return false; }
 }
 function prepLLI(){
+  $('#lliPDF')?.addEventListener('click', ()=>gerarPdfLLI());
+  document.querySelectorAll('[data-llisem]').forEach(i=>i.addEventListener('change', async ()=>{ const [s0, f] = i.dataset.llisem.split('|'), id = idSemLLI(s0, f), ant = L('lli').find(r=>r.id===id) || { id, tipo:'semana', semana:s0, frota:f, criadoPor:$('#usuarioEmail').textContent };
+    try{ await gravar('lli', { ...ant, motivo:i.value.trim() }); toast(`Motivo salvo – ${f}, semana ${semanaISO(s0)}.`); renderTudo(); }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); } }));
   $('#lliSalvarModo')?.addEventListener('click', async ()=>{ try{ await gravar('contratos', { ...contrato, lliModo:$('#lliModo').value }); contrato.lliModo = $('#lliModo').value; toast('Modo da LLI salvo.'); renderTudo(); }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); } });
   const g = document.querySelector('.lli'); if(!g) return;
   g.addEventListener('change', async ev=>{
