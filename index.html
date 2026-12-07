@@ -268,7 +268,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '12.1';
+const VERSAO = '12.2';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -404,6 +404,23 @@ function ajustarVaga(o){
   o.autoFechada = p.length >= q ? 1 : undefined; if(!o.autoFechada) delete o.autoFechada;
   return o;
 }
+// Vínculo vaga × colaborador contratado: a posição é baixada com a data de ADMISSÃO do colaborador
+const preenchColVaga = v => Array.isArray(v.preenchCol) ? v.preenchCol.filter(x=>x && x.colabId) : [];
+const vagaDoColab = id => L('vagas').find(v=>preenchColVaga(v).some(x=>x.colabId===id));
+const mesmaFuncao = (a, b) => normF(a||'').trim() === normF(b||'').trim();
+const vagasParaColab = c => !c?.admissao ? [] : L('vagas').filter(v=>vagaAberta(v) && faltamVaga(v)>0 && mesmaFuncao(v.nome, c.funcao) && turnoDe(v)===turnoDe(c) && (!v.abertura || v.abertura <= c.admissao)).sort((a,b)=>String(a.abertura).localeCompare(String(b.abertura)));
+function vagaComColab(v, c){
+  const o = { ...v, preench:[...preenchVaga(v), c.admissao], preenchCol:[...preenchColVaga(v), { colabId:c.id, data:c.admissao, nome:c.nome }], status: v.status==='Aberta' ? 'Em seleção' : v.status };
+  return ajustarVaga(o);
+}
+// Sugestões: colaboradores admitidos depois da abertura de uma vaga aberta da mesma função e turno, ainda sem vínculo
+function sugestoesVagas(){
+  const usados = new Set(), out = [];
+  L('colaboradores').filter(c=>ativoColab(c) && c.admissao && !vagaDoColab(c.id)).sort((a,b)=>String(a.admissao).localeCompare(String(b.admissao))).forEach(c=>{
+    const v = vagasParaColab(c).find(v=>(faltamVaga(v) - out.filter(x=>x.v.id===v.id).length) > 0);
+    if(v && !usados.has(c.id)){ usados.add(c.id); out.push({ c, v }); } });
+  return out;
+}
 const diasVaga = v => !v.abertura ? 0 : Math.max(0, Math.round((new Date((vagaAberta(v)?hoje():(v.fechamento||hoje()))+'T12:00:00') - new Date(v.abertura+'T12:00:00'))/864e5));
 // Funções: só as do próprio contrato (quadro previsto + colaboradores); contrato vazio usa a lista padrão
 const ordPt = (a,b) => a.localeCompare(b,'pt-BR');
@@ -446,6 +463,15 @@ const ENT = {
     paraForm:r=>({ ativo:sitColab(r) }),
     aoMudar:(f,o)=>jornadaPadraoForm(f, o), ajustarForm:f=>{ f.dataset.autoJornada = ''; const i = $('#avisoJornada'); if(i) i.textContent = ''; },
     validar:o=>o.ativo==='Afastado' && !o.dataAfast ? 'Informe a data do afastamento.' : '',
+    posSalvar:async o=>{
+      if(!ativoColab(o) || vagaDoColab(o.id)) return '';
+      const vs = vagasParaColab(o);
+      if(!vs.length){ if(!o.admissao && L('vagas').some(v=>vagaAberta(v) && mesmaFuncao(v.nome, o.funcao) && turnoDe(v)===turnoDe(o))) return 'Salvo! Há vaga aberta desta função e turno: informe a data de admissão para baixar a vaga automaticamente.'; return ''; }
+      const v = vs[0];
+      if(!confirm(`${o.nome} preenche a vaga Nº ${v.numero} – ${v.nome} (${turnoDe(v)}), aberta em ${dataBR(v.abertura)}?\n\nA posição será baixada com a data de admissão: ${dataBR(o.admissao)} (${diasAte(v.abertura, o.admissao)} dias em aberto).\n\nOK = baixar a vaga · Cancelar = não vincular`)) return '';
+      const n = vagaComColab(v, o); await gravar('vagas', n);
+      return n.status==='Preenchida' ? `Salvo! Vaga ${v.numero} concluída com a admissão de ${o.nome.split(' ')[0]} em ${dataBR(o.admissao)}.` : `Salvo! Vaga ${v.numero}: ${preenchVaga(n).length} de ${qtdVaga(n)} posições preenchidas.`;
+    },
     extra:f=>{ const c = Object.fromEntries(new FormData(f).entries());
       // Preenche sozinho a jornada diária, de sexta e semanal a partir da escala (seg–qui × 4 + sexta)
       const el = f.elements;
@@ -481,14 +507,15 @@ const ENT = {
       {k:'motivo',l:'Motivo (substituição, aumento de quadro…)'},{k:'obs',l:'Observação / candidato'}],
     paraForm:r=>({ preenchTxt: preenchVaga(r).map(dataBR).join(', ') }),
     antesSalvar:o=>{ const lista = String(o.preenchTxt||'').split(/[,;\s]+/).filter(Boolean).map(isoDeBR).filter(Boolean); delete o.preenchTxt; o.preench = lista;
-      const ant = L('vagas').find(v=>v.id===o.id); if(ant?.autoFechada) o.autoFechada = 1; return ajustarVaga(o); },
+      const ant = L('vagas').find(v=>v.id===o.id); if(ant?.autoFechada) o.autoFechada = 1;
+      if(ant) o.preenchCol = preenchColVaga(ant).filter(x=>o.preench.includes(x.data)); return ajustarVaga(o); },
     validar:o=>{ const n = String(o.preenchTxt||'').split(/[,;\s]+/).filter(Boolean), ok = n.map(isoDeBR);
       if(ok.some(x=>!x)) return 'Datas de preenchimento inválidas. Use dd/mm/aaaa separadas por vírgula.';
       if(n.length > Math.max(1,+o.qtd||1)) return `Há ${n.length} datas de preenchimento, mas a vaga tem só ${Math.max(1,+o.qtd||1)} posição(ões).`;
       if(o.abertura && ok.some(x=>x < o.abertura)) return 'Uma data de preenchimento está antes da abertura da vaga.';
       if(n.length >= Math.max(1,+o.qtd||1)) return '';   // fecha sozinha
       return ['Preenchida','Cancelada'].includes(o.status) && !o.fechamento ? 'Informe a data de fechamento da vaga.' : (o.fechamento && o.abertura && o.fechamento < o.abertura ? 'A data de fechamento não pode ser antes da abertura.' : ''); },
-    cols:[col('Nº',r=>r.numero),col('Vaga',r=>r.nome),col('Turno',r=>turnoDe(r)),col('Posições',r=>num(qtdVaga(r),0),{n:1}),col('Preenchidas',r=>`<b>${preenchVaga(r).length} de ${qtdVaga(r)}</b>${preenchVaga(r).length?`<div class="s">${preenchVaga(r).map(dataBR).join(', ')}</div>`:''}`,{html:1}),
+    cols:[col('Nº',r=>r.numero),col('Vaga',r=>r.nome),col('Turno',r=>turnoDe(r)),col('Posições',r=>num(qtdVaga(r),0),{n:1}),col('Preenchidas',r=>`<b>${preenchVaga(r).length} de ${qtdVaga(r)}</b>${preenchVaga(r).length?`<div class="s">${preenchVaga(r).map(d=>{ const x = preenchColVaga(r).find(y=>y.data===d); return dataBR(d)+(x?' – '+esc(L('colaboradores').find(c=>c.id===x.colabId)?.nome||x.nome||''):''); }).join('<br>')}</div>`:''}`,{html:1}),
       col('Faltam',r=>num(faltamVaga(r),0),{n:1}),
       col('Preencher posição',r=>vagaAberta(r)?`<span class="preencher"><input type="date" data-pdata="${r.id}" value="${hoje()}"><button class="peq pri" data-preencher="${r.id}">+1 preenchida</button></span>`:'',{html:1}),col('Abertura',r=>dataBR(r.abertura)),
       col('Situação',r=>tag(r.status||'Aberta', vagaAberta(r)?(diasVaga(r)>60?'d':'w'):(r.status==='Preenchida'?'':'n')),{html:1}),col('Fechamento',r=>dataBR(r.fechamento)),
@@ -798,7 +825,7 @@ const COLECOES_CONTRATO = ['colaboradores','equipamentos','custos','lli','ladoar
 const MODULOS = [
   { id:'geral', nome:'Visão geral', abas:[ {nome:'Resumo do mês', painel:()=>painelGeral()} ] },
   { id:'combustivel', nome:'Operação', abas:[ {nome:'Produção de fardos', op:'col', painel:()=>telaPrensagem('painel'), depois:()=>prepProdFardos()}, {nome:'Prensagem – lançamento', op:'col', painel:()=>telaPrensagem('lanc'), depois:()=>prepPrensagem()}, {nome:'Retirada de coletores', op:'col', painel:()=>telaRetiradas('painel'), depois:()=>prepPeriodoOp('rt', ()=>gerarRelOp('retiradas'))}, {nome:'Coletores – lançamento', op:'col', painel:()=>telaRetiradas('lanc'), depois:()=>prepRetiradas()}, {nome:'Check list de containers', op:'col', painel:()=>telaChecklist(), depois:()=>{ prepararForm('checklist'); prepPeriodoOp('ck', ()=>gerarPdfChecklist()); }}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>prepararForm('improdutividade')}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
-  { id:'rh', nome:'RH', abas:[ {nome:'Painel', painel:()=>painelRH()}, {nome:'Ocorrências – calendário do mês', painel:()=>telaCalendarioRH(), depois:()=>prepCalendarioRH()}, {nome:'Quadro previsto e vagas', painel:()=>telaQuadroVagas(), depois:()=>{ prepararForm('quadro'); prepararForm('vagas'); }}, {nome:'Equipes', painel:()=>telaEquipes(), depois:()=>prepEquipes()} ] },
+  { id:'rh', nome:'RH', abas:[ {nome:'Painel', painel:()=>painelRH()}, {nome:'Ocorrências – calendário do mês', painel:()=>telaCalendarioRH(), depois:()=>prepCalendarioRH()}, {nome:'Quadro previsto e vagas', painel:()=>telaQuadroVagas(), depois:()=>{ prepararForm('quadro'); prepararForm('vagas'); prepSugVagas(); }}, {nome:'Histórico de vagas', painel:()=>telaHistVagas(), depois:()=>prepPeriodoOp('hv', ()=>gerarPdfHistVagas())}, {nome:'Equipes', painel:()=>telaEquipes(), depois:()=>prepEquipes()} ] },
   { id:'equipamentos', nome:'Controle de Equipamentos', abas:[ {nome:'Painel', painel:()=>cardDispDiaria()+painelEquip(), depois:()=>prepDispDiaria()}, {nome:'Manutenções', painel:()=>graficoDispEquip() + telaEntidade('manutencoes'), depois:()=>prepararForm('manutencoes')}, {nome:'Documentos – CRLV e opacidade', painel:()=>telaDocsEquip(), depois:()=>prepDocsEquip()}, {nome:'Custos por equipamento', painel:()=>telaCustosEquip(), depois:()=>prepararForm('custos')}, {nome:'LLI', painel:()=>telaLLI(), depois:()=>prepLLI()} ] },
   { id:'containers', nome:'Manutenção de Containers', abas:[ {nome:'Painel', painel:()=>painelCont(), depois:()=>prepPainelCont()}, {nome:'Manutenção de container', painel:()=>telaMancont(), depois:()=>{ prepararForm('mancont'); prepMancont(); }}, {nome:'Container', painel:()=>telaListaCont()} ] },
   { id:'receita', nome:'Receita / Contrato', abas:[ {nome:'Painel', painel:()=>painelReceita(), depois:()=>prepReceita()}, {nome:'Faturamento e recebimentos', painel:()=>telaEntidade('receitas'), depois:()=>prepReceitas()}, {nome:'Documentos do contrato', painel:()=>telaDocsContrato(), depois:()=>prepDocsContrato()} ] },
@@ -1404,7 +1431,71 @@ function telaQuadroVagas(){
   const grafico = graficoVagas(true);
   const ent = (k, t) => `<div class="card"><h2>${t}</h2>${formHTML(k)}</div>
     <div class="card"><div class="filtros"><span class="info" style="margin:0">${k==='vagas'?'Todas as vagas (abertas primeiro)':'Quadro por função e turno'}</span><span style="flex:1"></span><button data-csv="${k}">Exportar CSV</button></div><div class="tabela-wrap">${tabelaEnt(k)}</div></div>`;
-  return kpis + grafico + ent('quadro','Quadro previsto: cadastrar função') + ent('vagas','Vagas em aberto: cadastrar vaga');
+  const sug = sugestoesVagas();
+  const cardSug = sug.length ? `<div class="card" style="border-left:4px solid #d97706"><h2>⚠️ Contratações que ainda não baixaram vaga</h2>
+    <p class="info">Estes colaboradores foram admitidos depois da abertura de uma vaga da mesma função e turno, mas a vaga continua aberta. Marque os que preenchem a vaga e clique em <b>Baixar vagas</b>: a posição é baixada com a <b>data de admissão</b>.</p>
+    <div class="tabela-wrap"><table><thead><tr><th></th><th>Colaborador</th><th>Função / turno</th><th>Admissão</th><th>Vaga</th><th>Aberta em</th><th class="num">Dias em aberto</th></tr></thead><tbody>${sug.map((x,i)=>`<tr><td><input type="checkbox" data-sugvaga="${i}" checked></td><td><b>${esc(x.c.nome)}</b></td><td>${esc(x.c.funcao||'')} · ${esc(turnoDe(x.c))}</td><td>${dataBR(x.c.admissao)}</td><td>Nº ${esc(x.v.numero)} – ${esc(x.v.nome)}</td><td>${dataBR(x.v.abertura)}</td><td class="num">${diasAte(x.v.abertura, x.c.admissao)}</td></tr>`).join('')}</tbody></table></div>
+    <button class="pri" id="baixarVagas" style="margin-top:10px">Baixar vagas selecionadas</button></div>` : '';
+  return kpis + cardSug + grafico + ent('quadro','Quadro previsto: cadastrar função') + ent('vagas','Vagas em aberto: cadastrar vaga');
+}
+function prepSugVagas(){
+  $('#baixarVagas')?.addEventListener('click', async ()=>{
+    const sug = sugestoesVagas(), sel = [...document.querySelectorAll('[data-sugvaga]:checked')].map(i=>sug[+i.dataset.sugvaga]).filter(Boolean);
+    if(!sel.length){ alert('Marque pelo menos um colaborador.'); return; }
+    let n = 0;
+    for(const x of sel){ const v = L('vagas').find(y=>y.id===x.v.id); if(!v || !vagaAberta(v) || faltamVaga(v)<=0) continue;
+      try{ await gravar('vagas', vagaComColab(v, x.c)); n++; }catch(err){ alert('Não foi possível salvar: '+(err.message||err)); break; } }
+    toast(`${n} posição(ões) baixada(s) com a data de admissão.`); renderTudo();
+  });
+}
+/* ===== Histórico de vagas (abertas no período, preenchidas, canceladas) ===== */
+function dadosHistVagas(){
+  const P = periodoOp('hv'), de = P.de || '0000-01-01', ate = P.ate || '9999-12-31';
+  const fimV = v => vagaAberta(v) ? hoje() : (v.fechamento || hoje());
+  const l = L('vagas').filter(v=>v.abertura && v.abertura <= ate && fimV(v) >= de).sort((a,b)=>String(a.abertura).localeCompare(String(b.abertura)));
+  const contr = l.flatMap(v=>preenchVaga(v).filter(d=>d>=de && d<=ate).map(d=>({ v, d, dias: diasAte(v.abertura, d), c: preenchColVaga(v).find(x=>x.data===d) })));
+  const fechadas = l.filter(v=>!vagaAberta(v) && v.fechamento && v.fechamento>=de && v.fechamento<=ate);
+  const tm = contr.length ? soma(contr, x=>x.dias)/contr.length : null;
+  return { P, l, contr, fechadas, tm, abertas: l.filter(vagaAberta), canc: fechadas.filter(v=>v.status==='Cancelada'), abertasNoPer: l.filter(v=>v.abertura>=de), maior: [...l].sort((a,b)=>diasVaga(b)-diasVaga(a))[0] };
+}
+const nomeContr = x => x.c ? esc(L('colaboradores').find(c=>c.id===x.c.colabId)?.nome || x.c.nome || '') : '<span class="s">sem colaborador vinculado</span>';
+function telaHistVagas(){
+  const D = dadosHistVagas(), P = D.P, cor = d => d>90?'d':d>60?'w':d>30?'w':'';
+  const kpis = `<div class="kpis">${kpi('Vagas no período', D.l.length, `${D.abertasNoPer.length} aberta(s) no período`)}${kpi('Contratações', D.contr.length, 'posições preenchidas no período')}
+    ${kpi('Tempo médio p/ preencher', D.tm===null?'—':num(D.tm,0)+' dias', 'abertura da vaga → admissão')}${kpi('Ainda em aberto', D.abertas.length, D.abertas.length?`mais antiga: ${Math.max(...D.abertas.map(diasVaga))} dias`:'')}${kpi('Canceladas', D.canc.length)}</div>`;
+  const linhas = D.l.map(v=>{ const ps = preenchVaga(v);
+    return `<tr><td><b>${esc(v.numero)}</b></td><td>${esc(v.nome)}<div class="s">${esc(turnoDe(v))}${v.motivo?' · '+esc(v.motivo):''}</div></td><td>${dataBR(v.abertura)}</td>
+      <td>${tag(v.status||'Aberta', vagaAberta(v)?'w':v.status==='Cancelada'?'n':'')}${v.fechamento?`<div class="s">${dataBR(v.fechamento)}</div>`:''}</td>
+      <td class="num">${tag(diasVaga(v)+' dias', vagaAberta(v)?cor(diasVaga(v)):'')}</td><td class="num">${ps.length} de ${qtdVaga(v)}</td>
+      <td>${ps.map(d=>{ const x = { c: preenchColVaga(v).find(y=>y.data===d) }; return `${nomeContr(x)} <span class="s">admissão ${dataBR(d)} · ${diasAte(v.abertura,d)} dias</span>`; }).join('<br>') || '<span class="s">—</span>'}</td></tr>`; }).join('');
+  return kpis + `<div class="card"><div class="filtros"><h2 style="margin:0">Histórico de vagas</h2><span style="flex:1"></span>${filtroPeriodoHTML('hv', P)}</div>
+    <p class="info">Todas as vagas que ficaram abertas em algum momento do período (de ${dataBR(P.de)||'início'} até ${dataBR(P.ate)||'hoje'}), com quem foi contratado e quantos dias cada posição levou para ser preenchida (abertura da vaga até a data de admissão).</p>
+    <div class="tabela-wrap"><table><thead><tr><th>Nº</th><th>Vaga</th><th>Abertura</th><th>Situação</th><th class="num">Dias em aberto</th><th class="num">Posições</th><th>Contratados (admissão)</th></tr></thead><tbody>${linhas||'<tr><td class="vazio" colspan="7">Nenhuma vaga no período.</td></tr>'}</tbody></table></div></div>`;
+}
+function relHistVagasHTML(){
+  const D = dadosHistVagas(), P = D.P, verde='#1f6f4a', lar='#d97706', verm='#b42318', mut='#5f6b65';
+  const periodo = `${dataBR(P.de)||'início'} a ${dataBR(P.ate)||'hoje'}`;
+  const box = (t,v,s2,c='#1d2420') => `<td style="width:20%;padding:0 4px"><div style="border:1px solid #dfe4e1;border-radius:6px;padding:8px 10px;height:58px"><div style="font-size:10px;color:${mut}">${t}</div><div style="font-size:19px;font-weight:700;color:${c};margin:2px 0">${v}</div><div style="font-size:9px;color:${mut}">${s2}</div></div></td>`;
+  const th = t => `<th style="background:${verde};color:#fff;text-align:left;padding:4px 6px;font-size:9.5px">${t}</th>`;
+  const linhas = D.l.map((v,i)=>{ const ps = preenchVaga(v), d = diasVaga(v);
+    return `<tr style="${i%2?'background:#f7f9f8':''}"><td style="font-weight:700">${esc(v.numero)}</td><td>${esc(v.nome)}<div style="color:${mut};font-size:8.5px">${esc(turnoDe(v))}${v.motivo?' · '+esc(v.motivo):''}</div></td><td>${dataBR(v.abertura)}</td>
+      <td style="font-weight:700;color:${vagaAberta(v)?lar:v.status==='Cancelada'?mut:verde}">${esc(v.status||'Aberta')}${v.fechamento?`<div style="font-weight:400;color:${mut};font-size:8.5px">${dataBR(v.fechamento)}</div>`:''}</td>
+      <td style="text-align:right;font-weight:700;color:${d>90?verm:d>60?lar:'#1d2420'}">${d}</td><td style="text-align:right">${ps.length}/${qtdVaga(v)}</td>
+      <td>${ps.map(dd=>{ const x = { c: preenchColVaga(v).find(y=>y.data===dd) }; return `${nomeContr(x).replace('class="s"','style="color:'+mut+'"')} <span style="color:${mut}">– ${dataBR(dd)} (${diasAte(v.abertura,dd)} dias)</span>`; }).join('<br>')||'—'}</td></tr>`; }).join('');
+  return `<div id="relHv" style="width:1060px"><style>#relHv td,#relHv th{padding:4px 6px;border-bottom:1px solid #e6e9e7;font-size:9.5px;vertical-align:top;text-transform:none;letter-spacing:0}#relHv table.sl td{border:none}</style><div style="width:1060px;padding:10px 18px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff">
+    <div style="background:linear-gradient(90deg,${verde},#2c8a5f);color:#fff;border-radius:8px;padding:12px 16px"><div style="font-size:11px;letter-spacing:.6px;opacity:.85">RECURSOS HUMANOS</div><div style="font-size:22px;font-weight:700;margin-top:2px">Histórico de Vagas</div>
+      <div style="font-size:11.5px;margin-top:4px;opacity:.95">Contrato ${esc(contrato.nome)}${contrato.cliente?' · Cliente '+esc(contrato.cliente):''} · Período: ${periodo} · Emitido em ${dataBR(hoje())}</div></div>
+    <table class="sl" style="width:100%;border-collapse:separate;margin:10px -4px 6px"><tr>${box('Vagas no período', D.l.length, `${D.abertasNoPer.length} aberta(s) no período`)}${box('Contratações', D.contr.length, 'posições preenchidas', verde)}${box('Tempo médio p/ preencher', D.tm===null?'—':num(D.tm,0)+' dias', 'abertura → admissão', D.tm!==null&&D.tm>60?verm:D.tm!==null&&D.tm>30?lar:verde)}${box('Ainda em aberto', D.abertas.length, D.abertas.length?`mais antiga: ${Math.max(...D.abertas.map(diasVaga))} dias`:'', D.abertas.length?lar:verde)}${box('Canceladas', D.canc.length, '')}</tr></table>
+    <table style="width:100%;border-collapse:collapse"><thead><tr>${th('Nº')}${th('Vaga')}${th('Abertura')}${th('Situação')}${th('Dias')}${th('Posições')}${th('Contratados – admissão (dias para preencher)')}</tr></thead><tbody>${linhas||'<tr><td colspan="7">Nenhuma vaga no período.</td></tr>'}</tbody></table>
+    <p style="font-size:8.5px;color:${mut};margin-top:10px;border-top:1px solid #e6e9e7;padding-top:5px">Dias = da abertura até o fechamento (ou até hoje, se ainda aberta). Dias para preencher = da abertura da vaga até a data de admissão do colaborador. Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
+}
+async function gerarPdfHistVagas(){
+  const P = periodoOp('hv'), nome = `Historico_vagas_${P.de||'inicio'}_a_${P.ate||'hoje'}.pdf`, caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0'; caixa.innerHTML = relHistVagasHTML(); document.body.appendChild(caixa);
+  carregando(true);
+  try{ await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
+    await html2pdf().set({ margin:[6,6,8,6], filename:nome, image:{type:'jpeg',quality:0.92}, html2canvas:{scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'landscape'}, pagebreak:{mode:['css','legacy'], avoid:['tr']} }).from(caixa.firstElementChild).save(); toast('PDF gerado: '+nome);
+  }catch(e){ console.error(e); const w = window.open('', '_blank'); if(w){ w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${nome}</title><style>@page{size:A4 landscape;margin:6mm}</style></head><body>${caixa.innerHTML}</body></html>`); w.document.close(); setTimeout(()=>w.print(), 600); } else alert('Não foi possível gerar o PDF: '+(e.message||e)); }
+  finally{ carregando(false); caixa.remove(); }
 }
 function painelRH(){
   const r = resumoRH();
@@ -2069,7 +2160,7 @@ async function situacaoColetor(id){
 }
 function periodoCol(){
   const m = est.mes || hoje().slice(0,7), [a,mm] = m.split('-').map(Number), ult = new Date(a, mm, 0).getDate();
-  const P = est.colPer ||= {}; if(P.mes!==est.mes){ P.mes = est.mes; P.de = m+'-01'; P.ate = `${m}-${String(ult).padStart(2,'0')}`; }
+  const P = est.colPer ||= {}; if(P.mes!==est.mes){ P.mes = est.mes; P.de = ch==='hv' ? mesesAtras(m,12)[0]+'-01' : m+'-01'; P.ate = `${m}-${String(ult).padStart(2,'0')}`; }
   return P;
 }
 const mancolPer = () => { const P = periodoCol(); return L('mancol').filter(r=>(!P.de || r.abertura>=P.de) && (!P.ate || r.abertura<=P.ate)).sort((a,b)=>String(a.abertura).localeCompare(String(b.abertura))); };
@@ -2171,7 +2262,7 @@ async function situacaoContainer(id){
 }
 function periodoCont(){
   const m = est.mes || hoje().slice(0,7), [a,mm] = m.split('-').map(Number), ult = new Date(a, mm, 0).getDate();
-  const P = est.contPer ||= {}; if(P.mes!==est.mes){ P.mes = est.mes; P.de = m+'-01'; P.ate = `${m}-${String(ult).padStart(2,'0')}`; }
+  const P = est.contPer ||= {}; if(P.mes!==est.mes){ P.mes = est.mes; P.de = ch==='hv' ? mesesAtras(m,12)[0]+'-01' : m+'-01'; P.ate = `${m}-${String(ult).padStart(2,'0')}`; }
   return P;
 }
 function indicadoresCont(){
@@ -2501,7 +2592,7 @@ function telaChecklist(){
 /* ===================== PRODUÇÃO DE FARDOS – PRENSAGEM ===================== */
 function periodoOp(ch){
   const m = est.mes || hoje().slice(0,7), [a,mm] = m.split('-').map(Number), ult = new Date(a, mm, 0).getDate();
-  const P = (est.perOp ||= {})[ch] ||= {}; if(P.mes!==est.mes){ P.mes = est.mes; P.de = m+'-01'; P.ate = `${m}-${String(ult).padStart(2,'0')}`; }
+  const P = (est.perOp ||= {})[ch] ||= {}; if(P.mes!==est.mes){ P.mes = est.mes; P.de = ch==='hv' ? mesesAtras(m,12)[0]+'-01' : m+'-01'; P.ate = `${m}-${String(ult).padStart(2,'0')}`; }
   return P;
 }
 const doPeriodo = (l, P) => l.filter(r=>(!P.de || r.data>=P.de) && (!P.ate || r.data<=P.ate));
