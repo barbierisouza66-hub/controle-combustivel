@@ -219,6 +219,14 @@
   nav.mods{flex-wrap:wrap}
   nav.mods button{padding:11px 10px}
   .guia h3{margin:18px 0 6px}.guia ol,.guia ul{margin:4px 0 8px;padding-left:22px}.guia li{margin:4px 0;line-height:1.45}.guia .ir{font-size:12px;padding:2px 8px;margin-left:6px}
+  .guia h4{margin:14px 0 4px;color:var(--pri)}
+  .guia .legG{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:6px 16px;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#fff;font-size:13px;margin:6px 0 4px}
+  .guia .dicaG{background:#eef6ff;border-left:4px solid #2563eb;border-radius:6px;padding:6px 10px;margin:6px 0;font-size:13px}.guia .dicaG.at{background:#fff7e6;border-left-color:#d97706}
+  .guia details.telaG{border:1px solid var(--line);border-radius:10px;margin:6px 0;background:#fff}
+  .guia details.telaG>summary{cursor:pointer;padding:10px 14px;font-size:14px;list-style:revert}
+  .guia details.telaG[open]>summary{border-bottom:1px solid var(--line)}
+  .guia .corpoG{padding:8px 14px 10px;font-size:13.5px}
+  .guia table.camposG{width:100%;border-collapse:collapse;margin:6px 0}.guia table.camposG td,.guia table.camposG th{border-bottom:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top;white-space:normal;font-size:13px}.guia table.camposG td:first-child{width:32%}
   .guia .passoG{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:10px 0;background:#fff}
   .guia .passoG .num{flex:none;width:30px;height:30px;border-radius:50%;background:var(--pri);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
   .tag.d{background:var(--danger2);color:var(--danger)}
@@ -325,7 +333,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '14.1';
+const VERSAO = '14.2';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -2119,66 +2127,163 @@ async function gerarPdfPlanos(){
   finally{ caixa.remove(); carregando(false); }
 }
 function guiaHTML(imprimir){
-  const E = estadoGuia(), ir = imprimir ? (()=>'') : irBtn;
+  const E = estadoGuia(), ir = imprimir ? (()=>'') : irBtn, hj = hoje();
   const passo = (n, titulo, corpo) => `<div class="passoG"><div class="num">${n}</div><div style="flex:1"><b style="font-size:15px">${titulo}</b>${corpo}</div></div>`;
+  const dica = t => `<div class="dicaG">💡 ${t}</div>`, aviso = t => `<div class="dicaG at">⚠️ ${t}</div>`;
+  const tela = (ic, titulo, mod, aba, quem, quando, corpo) => `<details class="telaG" ${imprimir?'open':''}><summary>${ic} <b>${titulo}</b> <span class="s">· ${quem} · ${quando}</span></summary><div class="corpoG">${imprimir?'':`<div style="margin:2px 0 6px">${ir(mod, aba, 'Abrir esta tela →')}</div>`}${corpo}</div></details>`;
+  const campos = l => `<table class="camposG"><thead><tr><th>Campo</th><th>O que colocar</th></tr></thead><tbody>${l.map(([c,t])=>`<tr><td><b>${c}</b></td><td>${t}</td></tr>`).join('')}</tbody></table>`;
+  const tnHoje = t => L('turnos').some(r=>r.data===hj && r.turno===t);
+  const plAtras = L('planos').filter(r=>abertoPlano(r) && statusPlano(r)==='Atrasado').length;
   return `<div class="guia">
-  <p class="info" style="margin-top:0">Este guia explica <b>o que preencher, em que ordem e quando</b>. Os menus do SGC já estão numerados na ordem de preenchimento (<b class="passo">1</b> a <b class="passo">7</b>). Nas abas, <b>✏️</b> = tela de lançamento/cadastro e <b>📊</b> = consulta e relatórios.</p>
+  <p class="info" style="margin-top:0">Este guia explica <b>o que preencher, em que ordem e como preencher cada tela</b> do SGC no contrato <b>${esc(contrato.nome)}</b>. Se você nunca usou o sistema, leia a <b>Parte 1</b> com calma e depois siga a rotina das Partes 2 a 5. A <b>Parte 6</b> explica cada tela campo por campo${imprimir?'':' (clique no título para abrir)'} e a <b>Parte 8</b> responde as dúvidas mais comuns.${imprimir?'':' Em cada item, o botão <b>Ir para →</b> abre a tela certa.'}</p>
+  <div class="legG">
+    <div><b class="passo">1</b> a <b class="passo">7</b> no menu de cima = ordem de preenchimento</div>
+    <div><b>✏️</b> na aba = tela de <b>lançamento</b> (você preenche) · <b>📊</b> = tela de <b>consulta</b> e relatórios</div>
+    <div>Campo com <b>*</b> = obrigatório · <b>Mês</b> no topo = mês que as telas mostram</div>
+    <div><b>Atualizar</b> (botão no topo) = traz o que outras pessoas lançaram</div>
+  </div>
 
-  <h3>Parte 1 – Implantação (fazer uma vez e manter atualizado)</h3>
+  <h3>Parte 1 – Primeiros passos (leia antes de começar)</h3>
+  ${passo('A', 'Entrar e escolher o contrato', `<ol>
+    <li>Abra o endereço do sistema no navegador (computador ou celular): <b>${esc(location.origin)}</b>.</li>
+    <li>Digite seu <b>e-mail</b> e <b>senha</b>. No <b>primeiro acesso</b>, use o link do e-mail de convite para criar sua senha.</li>
+    <li>Na tela de contratos, clique em <b>Abrir</b> no contrato. Para trocar de contrato use o botão <b>← Contratos</b> (no topo).</li>
+    <li>O menu de cima mostra os módulos (Cadastros, RH, Operação…). Cada módulo tem <b>abas</b> logo abaixo.</li></ol>`)}
+  ${passo('B', 'Como lançar, corrigir e excluir', `<ol>
+    <li><b>Lançar:</b> preencha o quadro <b>"Novo: …"</b> e clique em <b>Salvar</b>. Aparece uma mensagem verde no rodapé confirmando.</li>
+    <li><b>Corrigir:</b> na tabela abaixo do formulário, clique em <b>Editar</b> na linha. O formulário sobe preenchido; altere e clique em <b>Salvar</b>.</li>
+    <li><b>Desistir:</b> clique em <b>Limpar / novo</b>. <b>Excluir:</b> botão <b>Excluir</b> na linha (o sistema pede confirmação).</li>
+    <li><b>Procurar:</b> use a caixinha <b>Filtro</b> no topo de cada coluna da tabela. <b>Exportar CSV</b> abre a tabela no Excel.</li>
+    <li>Nas tabelas grandes, a primeira coluna (nome) e a coluna dos botões ficam <b>congeladas</b> — role para o lado sem perder a linha.</li></ol>
+    ${dica('O <b>Mês</b> no topo define o mês que aparece nas tabelas e painéis. Marque <b>todos os meses</b> para ver tudo.')}`)}
+  ${passo('C', 'Trabalhando em equipe (várias pessoas no sistema)', `<ul>
+    <li>O SGC <b>não se atualiza sozinho</b>: clique em <b>Atualizar</b> (topo) antes de editar algo que outra pessoa pode ter mexido, e sempre que não enxergar um lançamento recente.</li>
+    <li>Se aparecer o aviso <b>"este registro foi alterado por outra pessoa"</b>, clique em <b>Cancelar</b>: o sistema recarrega a versão mais nova e você refaz sua alteração sem apagar a do colega.</li>
+    <li>Cada pessoa só vê os módulos liberados para ela (Cadastros → Acessos de usuários).</li></ul>`)}
+  ${passo('D', 'Fotos, anexos e PDFs', `<ul>
+    <li>No celular, o campo de fotos <b>abre a câmera</b>. Pode escolher várias fotos de uma vez; elas são reduzidas automaticamente antes de enviar.</li>
+    <li>Arquivos aceitos nos anexos: fotos, PDF, Word, Excel (até 10 MB cada).</li>
+    <li>Os botões <b>📄 PDF</b> baixam o arquivo no seu computador/celular. Para mandar à Nestlé, anexe o PDF no e-mail ou WhatsApp.</li></ul>`)}
+
+  <h3>Parte 2 – Implantação (fazer uma vez e manter atualizado)</h3>
   ${passo(1, '🗂️ Cadastros – a base de tudo', `<ol>
-    <li><b>Colaboradores</b> ${ir('cadastros','Colaboradores')}: nome, matrícula, <b>função</b> (igual ao quadro previsto), <b>turno</b>, <b>escala</b> (12x36 ou seg–sex + horários), <b>equipe</b> e <b>data de admissão</b>. ${imprimir?'':`Hoje: ${E.colabs} ativos · ${E.semAdm?`<span class="tag w">${E.semAdm} sem admissão</span>`:'<span class="tag">todos com admissão</span>'}`}</li>
-    <li><b>Equipamentos</b> ${ir('cadastros','Equipamentos')}: frota, tipo, modelo, placa/série. Para <b>Container</b>: patrimônio, <b>cor</b> e <b>setor</b>. ${imprimir?'':`Hoje: ${E.eq} equipamento(s) e ${E.cont} container(s)${E.contSemSetor?` · <span class="tag w">${E.contSemSetor} sem setor</span>`:''}${E.contSemCor?` <span class="tag w">${E.contSemCor} sem cor</span>`:''}`}</li>
+    <li><b>Colaboradores</b> ${ir('cadastros','Colaboradores')}: todos da equipe, com <b>função</b> (igual ao quadro previsto), <b>turno</b>, <b>escala</b>, <b>equipe</b> (12x36) e <b>data de admissão</b>. ${imprimir?'':`Hoje: ${E.colabs} ativo(s)${E.semAdm?` · <span class="tag w">${E.semAdm} sem admissão</span>`:''}${E.semFuncao?` · <span class="tag w">${E.semFuncao} sem função</span>`:''}`}</li>
+    <li><b>Equipamentos</b> ${ir('cadastros','Equipamentos')}: prensas, empilhadeiras, caminhões e <b>containers</b> (com patrimônio, <b>cor</b> e <b>setor</b>). ${imprimir?'':`Hoje: ${E.eq} equipamento(s) e ${E.cont} container(s)${E.contSemSetor?` · <span class="tag w">${E.contSemSetor} container(s) sem setor</span>`:''}${E.contSemCor?` · <span class="tag w">${E.contSemCor} sem cor</span>`:''}`}</li>
     <li><b>Acessos de usuários</b> ${ir('cadastros','Acessos de usuários')}: libere para cada pessoa só os módulos que ela usa.</li></ol>`)}
   ${passo(2, '👥 RH – quadro, vagas e equipes', `<ol>
-    <li><b>Quadro previsto e vagas</b> ${ir('rh','Quadro previsto e vagas')}: quantidade prevista por função e turno; cadastre cada <b>vaga aberta</b> (nº, função, turno, data de abertura). ${imprimir?'':(E.quadro?'<span class="tag">quadro cadastrado</span>':'<span class="tag w">quadro não cadastrado</span>')}</li>
-    <li><b>Equipes</b> ${ir('rh','Equipes')}: informe a data de um plantão de cada equipe 12x36 – é o que monta a escala do dia, as fichas "só quem está de plantão" e o calendário. ${imprimir?'':(E.equipesBase?'<span class="tag">datas informadas</span>':'<span class="tag w">datas não informadas</span>')}</li></ol>`)}
+    <li><b>Quadro previsto e vagas</b> ${ir('rh','Quadro previsto e vagas')}: quantas pessoas cada função/turno deve ter e as <b>vagas abertas</b>. ${imprimir?'':(E.quadro?'<span class="tag">quadro cadastrado</span>':'<span class="tag w">quadro não cadastrado</span>')}</li>
+    <li><b>Equipes</b> ${ir('rh','Equipes')}: informe <b>uma data de plantão da Equipe 01</b> de cada turno 12x36 — é o que monta a escala, as fichas e o calendário. ${imprimir?'':(E.equipesBase?'<span class="tag">datas informadas</span>':'<span class="tag w">falta informar</span>')}</li></ol>`)}
 
-  <h3>Parte 2 – Rotina diária (cada turno)</h3>
-  ${passo('☀', 'Início do turno – imprimir as fichas de papel', `<ul>
-    <li><b>Check list de abertura do turno</b> – limpeza e organização da área recebida, com fotos e PDF para a Nestlé ${ir('combustivel','Abertura e fechamento de turno')}</li>
-    <li><b>Fichas de prensagem</b> (1 por operador de máquina fixa) ${ir('combustivel','Prensagem – lançamento')}</li>
-    <li><b>Fichas de coletores</b> (1 por operador de empilhadeira) ${ir('combustivel','Coletores – lançamento')}</li>
-    <li><b>Ficha de manutenção de containers</b> para os Ajudantes gerais – já traz as manutenções em aberto ${ir('containers','Manutenção de container')}</li></ul>`)}
-  ${passo(3, '🏭 Durante o dia – Operação', `<ol>
-    <li><b>Check list de containers</b> (Supervisora / ADM) ${ir('combustivel','Check list de containers')}: quantos foram verificados e uma linha por container com problema (patrimônio, setor, problema). Com "Abrir manutenção = Sim" a manutenção já é aberta sozinha. ${imprimir?'':okTag(E.checkHoje,'feito hoje','pendente hoje')}</li></ol>`)}
+  <h3>Parte 3 – Rotina de cada turno</h3>
+  ${passo('☀', 'Início do turno', `<ol>
+    <li><b>Imprimir as fichas de papel</b> do dia: <b>prensagem</b> (1 por operador de máquina fixa) ${ir('combustivel','Prensagem – lançamento')} e <b>coletores</b> (1 por operador de empilhadeira) ${ir('combustivel','Coletores – lançamento')}. Antes de gerar, <b>desmarque</b> quem não vai receber ficha.</li>
+    <li><b>Ficha de manutenção de containers</b> para os Ajudantes gerais (já traz as manutenções em aberto) ${ir('containers','Manutenção de container')}.</li>
+    <li>Se o turno fizer o check list de limpeza na <b>abertura</b> (como a área foi recebida), lance agora ${ir('combustivel','Abertura e fechamento de turno')}.</li></ol>`)}
+  ${passo(3, '🏭 Durante o dia', `<ol>
+    <li><b>Check list de containers</b> (Supervisora ou ADM, 1 por dia) ${ir('combustivel','Check list de containers')}: quantos containers foram verificados e uma linha por container com problema (patrimônio, setor, defeito e fotos). Com <b>"Abrir manutenção = Sim"</b>, a manutenção é aberta sozinha. ${imprimir?'':okTag(E.checkHoje,'feito hoje','não feito hoje')}</li>
+    <li>Tratar na hora o que aparecer como problema; se for algo maior ou que se repete, abra um <b>Plano de ação</b> ${ir('plano','Planos de ação (5W2H)')}.</li></ol>`)}
   ${passo('🌙', 'Fim do turno – lançar o que está no papel', `<ol>
-    <li><b>Check list de fechamento do turno</b> ${ir('combustivel','Abertura e fechamento de turno')}: como a área está sendo entregue, com fotos da área.</li>
-    <li><b>Prensagem – lançamento</b> ${ir('combustivel','Prensagem – lançamento')}: somar a ficha de cada prensista e lançar os fardos por tipo de resíduo (meta: ${metaFardos()} fardos/colaborador/dia). ${imprimir?'':okTag(E.fardosHoje,'lançado hoje','sem lançamento hoje')}</li>
-    <li><b>Coletores – lançamento</b> ${ir('combustivel','Coletores – lançamento')}: coletores retirados por operador de empilhadeira e tipo de resíduo. ${imprimir?'':okTag(E.coletasHoje,'lançado hoje','sem lançamento hoje')}</li>
-    <li><b>Manutenção de container</b> ${ir('containers','Manutenção de container')}: pela ficha dos ajudantes, conclua as manutenções feitas (serviço, peças, custo, responsável) e abra as novas.</li>
-    <li><b>Ocorrências do RH</b> ${ir('rh','Ocorrências – calendário do mês')}: faltas (com atestado, se houver), atrasos, horas extras, afastamentos. ${imprimir?'':okTag(E.ocHoje,'lançado hoje','nada lançado hoje')}</li>
-    <li><b>Equipamentos</b> ${ir('equipamentos','Manutenções')}: se algum equipamento quebrou ou voltou a operar, registre a manutenção e a situação (disponível / em manutenção / parado).</li>
-    <li><b>LLI dos caminhões</b> ${ir('equipamentos','LLI')}: marque o caminhão no dia em que a LLI foi feita (regra: 1 por caminhão a cada semana).</li></ol>`)}
+    <li><b>Check list de limpeza e organização do turno</b> (1 por turno; normalmente o <b>Fechamento</b>) ${ir('combustivel','Abertura e fechamento de turno')}: responda todos os itens, tire a <b>foto da troca do tanque de lodo da PTAR</b> (quando houver troca) e as fotos da área. ${imprimir?'':`Hoje: diurno ${okTag(tnHoje('Diurno'),'feito','pendente')} · noturno ${okTag(tnHoje('Noturno'),'feito','pendente')}`}</li>
+    <li><b>Prensagem – lançamento</b> ${ir('combustivel','Prensagem – lançamento')}: some a ficha de cada prensista e lance os fardos por resíduo (meta: ${metaFardos()} fardos/colaborador/dia). ${imprimir?'':okTag(E.fardosHoje,'lançado hoje','sem lançamento hoje')}</li>
+    <li><b>Coletores – lançamento</b> ${ir('combustivel','Coletores – lançamento')}: coletores retirados por operador de empilhadeira e resíduo. ${imprimir?'':okTag(E.coletasHoje,'lançado hoje','sem lançamento hoje')}</li>
+    <li><b>Manutenção de container</b> ${ir('containers','Manutenção de container')}: pela ficha dos ajudantes, conclua as manutenções feitas e abra as novas.</li>
+    <li><b>Ocorrências do RH</b> ${ir('rh','Ocorrências – calendário do mês')}: faltas, atestados, atrasos e horas extras. ${imprimir?'':okTag(E.ocHoje,'lançado hoje','nada lançado hoje')}</li>
+    <li><b>Equipamentos</b> ${ir('equipamentos','Manutenções')}: se algum equipamento quebrou ou voltou a funcionar, registre.</li>
+    <li><b>LLI dos caminhões</b> ${ir('equipamentos','LLI')}: marque o caminhão no dia em que a LLI foi feita.</li>
+    <li><b>Enviar à Nestlé o PDF do dia</b> do check list de limpeza: botão <b>📄 Gerar PDF do dia</b> ${ir('combustivel','Abertura e fechamento de turno')}.</li></ol>`)}
 
-  <h3>Parte 3 – Rotina semanal (toda segunda-feira)</h3>
+  <h3>Parte 4 – Rotina semanal (toda segunda-feira)</h3>
   ${passo(4, 'Conferências da semana', `<ul>
-    <li><b>LLI</b> ${ir('equipamentos','LLI')}: semana anterior sem LLI fica "Não realizada" – escreva o motivo.</li>
-    <li><b>Check list</b> ${ir('combustivel','Check list de containers')}: veja os "dias sem check list" e containers apontados mais de uma vez.</li>
+    <li><b>Planos de ação</b> ${ir('plano','Planos de ação (5W2H)')}: atualize a situação de cada plano e cobre os <b style="color:#dc2626">atrasados</b>. ${imprimir?'':(plAtras?`<span class="tag d">${plAtras} atrasado(s)</span>`:'<span class="tag">nenhum atrasado</span>')}</li>
+    <li><b>LLI</b> ${ir('equipamentos','LLI')}: semana anterior sem LLI fica "Não realizada" — escreva o motivo.</li>
+    <li><b>Check list de containers</b> ${ir('combustivel','Check list de containers')}: dias sem check list e containers apontados mais de uma vez.</li>
     <li><b>Containers</b> ${ir('containers','Painel')}: manutenções abertas há muitos dias e disponibilidade.</li>
-    <li><b>🎯 Plano de ação</b> ${ir('plano','Painel e relatório')}: cobre os responsáveis pelos planos atrasados e pelos que vencem na semana.</li>
-    <li><b>Vagas</b> ${ir('rh','Quadro previsto e vagas')}: atualize a situação das vagas e confira o quadro "Contratações que ainda não baixaram vaga".</li></ul>`)}
+    <li><b>Vagas</b> ${ir('rh','Quadro previsto e vagas')}: situação das vagas e "contratações que ainda não baixaram vaga".</li></ul>`)}
 
-  <h3>Parte 4 – Fechamento do mês</h3>
-  ${passo(5, 'Relatórios e conferência (escolha o mês no topo)', `<ul>
+  <h3>Parte 5 – Fechamento do mês (escolha o mês no topo)</h3>
+  ${passo(5, 'Relatórios e conferência', `<ul>
     <li><b>Produção de fardos</b> – realizado x planejado e PDF ${ir('combustivel','Produção de fardos')}</li>
     <li><b>Retirada de coletores</b> – PDF ${ir('combustivel','Retirada de coletores')}</li>
     <li><b>Check list de containers</b> – PDF de inspeção ${ir('combustivel','Check list de containers')}</li>
     <li><b>Manutenções de containers realizadas</b> – PDF gerencial para a Nestlé ${ir('containers','Manutenção de container')}</li>
     <li><b>LLI semanal</b> – demonstrativo em PDF ${ir('equipamentos','LLI')}</li>
-    <li><b>RH</b> – painel de absenteísmo e horas extras ${ir('rh','Painel')}, histórico de vagas ${ir('rh','Histórico de vagas')} e desligamentos ${ir('rh','Desligamentos')}</li>
-    <li><b>Documentos</b> – CRLV e opacidade dos veículos ${ir('equipamentos','Documentos – CRLV e opacidade')}</li>
+    <li><b>RH</b> – painel ${ir('rh','Painel')}, histórico de vagas ${ir('rh','Histórico de vagas')} e desligamentos ${ir('rh','Desligamentos')}</li>
+    <li><b>Documentos</b> – CRLV e opacidade ${ir('equipamentos','Documentos – CRLV e opacidade')}</li>
     <li><b>Receita / Contrato</b> – faturamento e recebimentos ${ir('receita','Faturamento e recebimentos')}</li>
-    <li><b>🎯 Plano de ação</b> – atualize a situação de cada plano, registre a eficácia dos finalizados e gere o PDF 5W2H para a reunião de resultados ${ir('plano','Painel e relatório')}</li>
-    <li><b>Visão geral</b> – resumo do mês para a gerência ${ir('geral','Resumo do mês')}</li></ul>`)}
+    <li><b>Plano de ação</b> – PDF 5W2H para a reunião de resultados ${ir('plano','Painel e relatório')}</li>
+    <li><b>Visão geral</b> – resumo do mês para a Diretoria ${ir('geral','Resumo do mês')}</li></ul>`)}
 
-  <h3>Parte 5 – Quando acontecer…</h3>
+  <h3>Parte 6 – Como preencher cada tela (passo a passo)</h3>
+  <h4>🗂️ 1 · Cadastros</h4>
+  ${tela('👤','Colaboradores','cadastros','Colaboradores','RH / ADM','ao contratar, mudar escala ou desligar', `<ol><li>Preencha o quadro <b>Novo: colaborador</b> e clique em <b>Salvar</b>.</li><li>Ao salvar alguém com data de admissão, o SGC pergunta <b>qual vaga ele preenche</b> — confirme para baixar a vaga.</li></ol>
+    ${campos([['Nome *','Nome completo.'],['Função','Escolha da lista (a mesma do quadro previsto, ex.: Operador de Máquina Fixa).'],['Admissão','Data em que <b>começou a trabalhar</b> (é a data que baixa a vaga).'],['Turno / Escala','Diurno ou Noturno; 12x36 ou segunda a sexta.'],['12x36 – equipe','Equipe 01 ou 02 (quem trabalha junto).'],['Horários','Entrada, saída e intervalo. A jornada é calculada sozinha.'],['Observação temporária','Mudança passageira de escala; o nome fica em negrito. Apague quando voltar ao normal.'],['Situação','Ativo, Afastado (com data) ou Desligado (abre os campos de desligamento).']])}`)}
+  ${tela('🚛','Equipamentos e containers','cadastros','Equipamentos','ADM','ao chegar ou sair um equipamento', `${campos([['Frota *','Código do equipamento ou <b>número de patrimônio</b> do container.'],['Tipo','Prensa, Empilhadeira, Caminhão, <b>Container</b>…'],['Placa / série','Para veículos e máquinas.'],['Situação','Em operação, Em manutenção, Reserva ou Baixado.'],['Cor do container','Azul, Amarelo, Cinza, Preto ou Vermelho (só para Container).'],['Setor','Onde o container fica (Doca 11, Restaurante, PTAR…).']])}`)}
+  ${tela('🔐','Acessos de usuários','cadastros','Acessos de usuários','Gestor','ao entrar alguém novo', `<ol><li>Informe o <b>e-mail</b> da pessoa e marque os módulos que ela pode usar.</li><li>A pessoa entra com o e-mail de convite e cria a senha.</li></ol>`)}
+
+  <h4>👥 2 · RH</h4>
+  ${tela('📋','Quadro previsto e vagas','rh','Quadro previsto e vagas','RH','na implantação e a cada vaga', `<ol><li><b>Quadro:</b> uma linha por função e turno com a quantidade prevista.</li><li><b>Vaga:</b> nº, função, turno, quantidade de posições e <b>data de abertura</b>. A vaga é baixada quando você cadastra o colaborador contratado.</li><li>O quadro <b>"Contratações que ainda não baixaram vaga"</b> mostra quem foi admitido sem baixar vaga — marque e clique em <b>Baixar vagas</b>.</li></ol>`)}
+  ${tela('🔁','Equipes (12x36)','rh','Equipes','RH','na implantação', `<ol><li>Informe <b>uma data em que a Equipe 01 trabalhou</b> em cada turno. A Equipe 02 fica no dia seguinte, automaticamente.</li><li>Na lista abaixo, troque a equipe de cada colaborador (grava na hora).</li></ol>`)}
+  ${tela('🗓️','Ocorrências – calendário do mês','rh','Ocorrências – calendário do mês','Supervisão / ADM','todo dia', `<ol><li>Escolha o colaborador (setas ◀ ▶). O calendário mostra os dias de trabalho e de folga.</li><li>Em cada dia marque <b>Presença</b> ou <b>Ausência</b>; na ausência escolha o <b>motivo</b>, se tem <b>atestado</b> (CID e arquivo) e as horas.</li><li>Clique em <b>Salvar mês</b>.</li><li>Para um lançamento avulso use o quadro <b>Novo: ocorrência</b> (permite anexar fotos/PDF como evidência).</li></ol>`)}
+  ${tela('🚪','Desligamentos','rh','Desligamentos','RH','a cada desligamento', `<ol><li>Escolha o colaborador, a <b>data</b>, o <b>tipo</b> (pela empresa ou pedido do colaborador) e o <b>motivo</b>.</li><li>Registre a entrevista de saída e se recontrataria.</li><li>O SGC oferece abrir a <b>vaga de reposição</b>.</li></ol>`)}
+  ${tela('📊','Painel e Histórico de vagas','rh','Painel','RH / Gestão','consulta', `<p>Absenteísmo, horas extras, quadro previsto x real, tempo para preencher cada vaga e motivos de desligamento. Escolha o período e gere o PDF quando precisar.</p>`)}
+
+  <h4>🏭 3 · Operação</h4>
+  ${tela('🧹','Abertura e fechamento de turno (limpeza e organização)','combustivel','Abertura e fechamento de turno','Líder / Supervisão','1 check list por turno (2 por dia)', `<ol>
+      <li>Escolha a <b>Data</b>, o <b>Turno</b>, o <b>Momento</b> (<b>Abertura</b> = como a área foi recebida · <b>Fechamento</b> = como está sendo entregue) e o <b>Responsável</b>.</li>
+      <li>Em cada item clique em <b style="color:#15803d">✔ Conforme</b>, <b style="color:#dc2626">✖ Não conforme</b> ou <b>N/A</b> (não se aplica). Todos os itens precisam de resposta.</li>
+      <li>No item <b>não conforme</b>, escreva o que está errado (ex.: "óleo no piso perto da prensa 2").</li>
+      <li><b>Troca do tanque de lodo da PTAR</b> (só no Fechamento): se a troca foi feita, marque Conforme e <b>tire a foto</b> (obrigatória). No turno em que não houve troca, marque <b>N/A</b>.</li>
+      <li>Anexe pelo menos <b>1 foto da área como um todo</b> e escreva as pendências para o próximo turno.</li>
+      <li>Clique em <b>Salvar</b>. O sistema mostra a <b>nota</b> e pergunta se quer gerar o <b>PDF</b> para a contratante.</li></ol>
+    ${dica(`Nota = itens conformes ÷ (conformes + não conformes). <b style="color:#15803d">${metaLimpeza()}% ou mais = Bom</b> · <b style="color:#d97706">75 a ${metaLimpeza()-1}% = Atenção</b> · <b style="color:#dc2626">abaixo de 75% = Crítico</b>.`)}
+    ${dica('Para enviar à Nestlé: quadro <b>Hoje</b> → escolha a data → <b>📄 Gerar PDF do dia</b> (junta diurno e noturno com as fotos). Cada linha da tabela também tem o botão <b>📄 PDF</b>.')}`)}
+  ${tela('✅','Check list de containers','combustivel','Check list de containers','Supervisora / ADM','1 por dia', `<ol><li>Data, responsável e <b>quantos containers foram verificados</b>.</li><li><b>+ Adicionar container com problema</b> para cada um com defeito: patrimônio (o setor vem sozinho), defeito, se fica fora de uso, observação e <b>📷 fotos</b>.</li><li>Deixe <b>Abrir manutenção = Sim</b> para o SGC abrir a manutenção automaticamente.</li><li>Salvar. O PDF do período fica no botão <b>📄 Relatório em PDF</b>.</li></ol>`)}
+  ${tela('📦','Prensagem – lançamento (e fichas)','combustivel','Prensagem – lançamento','Líder / ADM','início (fichas) e fim do turno (lançar)', `<ol><li><b>Fichas:</b> escolha dia, turno e quais prensistas; na lista <b>"Quem vai receber ficha"</b> desmarque quem não deve receber; clique em <b>Gerar fichas</b> e imprima.</li><li><b>Lançar:</b> data, operador, turno e a quantidade de <b>fardos de cada resíduo</b> (papelão, kraft, plástico fino, plástico rígido, bags, tetra pak, fitilho) somando a ficha.</li></ol>${dica(`Meta: ${metaFardos()} fardos por colaborador/dia. O resultado aparece em <b>Produção de fardos</b> (realizado x planejado, gráficos e PDF).`)}`)}
+  ${tela('🚜','Coletores – lançamento (e fichas)','combustivel','Coletores – lançamento','Líder / ADM','início e fim do turno', `<ol><li>Fichas: igual à prensagem, para os operadores de empilhadeira.</li><li>Lançar: data, operador, turno e quantos <b>coletores</b> de cada resíduo foram retirados. Resultado em <b>Retirada de coletores</b>.</li></ol>`)}
+
+  <h4>🛢️ 4 · Manutenção de Containers</h4>
+  ${tela('🔧','Manutenção de container','containers','Manutenção de container','Ajudantes / ADM','sempre que houver manutenção', `<ol><li><b>Abrir:</b> data, container (patrimônio), setor, tipo, <b>defeito</b> (ao escolher, aparece a explicação do defeito), se ficou fora de uso e fotos do <b>antes</b>.</li><li><b>Concluir:</b> Editar → Status <b>Concluída</b>, data de conclusão, serviço executado, peças, custo, responsável e fotos do <b>depois</b>.</li><li>No topo: <b>ficha diária dos Ajudantes</b> (imprimir) e o <b>PDF gerencial</b> de manutenções realizadas para a Nestlé.</li></ol>`)}
+
+  <h4>🚛 5 · Controle de Equipamentos</h4>
+  ${tela('🛠️','Manutenções','equipamentos','Manutenções','ADM / Supervisão','quando um equipamento quebra ou volta', `${campos([['Equipamento *','Qual quebrou.'],['Situação do equipamento','Em manutenção (parado) ou disponível.'],['Defeito / serviço *','O que aconteceu e o que foi feito.'],['Status / conclusão','Aberta ou Concluída, com a data em que voltou.'],['Horas parado / custo','Se souber.']])}`)}
+  ${tela('🔎','LLI dos caminhões','equipamentos','LLI','ADM','toda semana', `<ol><li>Regra: <b>1 LLI por caminhão a cada semana</b> (segunda a domingo).</li><li>Marque o caminhão no <b>dia em que a LLI foi feita</b> (salva na hora; desmarque para desfazer).</li><li>Semana encerrada sem LLI fica <b style="color:#dc2626">Não realizada</b>: escreva o motivo.</li></ol>`)}
+  ${tela('📑','Documentos – CRLV e opacidade','equipamentos','Documentos – CRLV e opacidade','ADM','a cada renovação', `<p>Envie o arquivo (PDF ou foto) e informe o <b>vencimento</b>. O SGC avisa quando estiver perto de vencer.</p>`)}
+  ${tela('💲','Custos por equipamento','equipamentos','Custos por equipamento','ADM','quando houver custo', `<p>Lance data, equipamento, categoria, descrição, valor, nota fiscal e fornecedor.</p>`)}
+
+  <h4>💰 6 · Receita / Contrato</h4>
+  ${tela('🧾','Faturamento e recebimentos','receita','Faturamento e recebimentos','ADM / Gestão','todo mês', `${campos([['Mês de competência *','Mês do serviço.'],['Valor *','Valor medido/faturado.'],['Situação','Em medição, Faturado, Recebido…'],['BM / NF','Nº do boletim de medição e da nota fiscal, emissão e vencimento.'],['Recebimento','Data em que o dinheiro entrou.']])}<p>Em <b>Documentos do contrato</b> guarde contrato, aditivos e planilhas.</p>`)}
+
+  <h4>🎯 7 · Plano de ação (5W2H)</h4>
+  ${tela('🎯','Planos de ação','plano','Planos de ação (5W2H)','Supervisão / Gestão','sempre que um problema precisar de ação', `<ol><li>O <b>nº</b> sai sozinho (001/2026, 002/2026…) e a lista fica em <b>ordem de número</b>.</li><li>Preencha:</li></ol>
+    ${campos([['Origem / Prioridade','De onde veio o problema e se é Alta, Média ou Baixa.'],['Problema identificado *','O que está errado hoje.'],['O quê? *','A ação que será feita.'],['Por quê?','O motivo / o ganho (ex.: reduzir custos).'],['Onde?','Setor ou local.'],['Quem? *','O responsável pela ação.'],['Quando? *','O prazo.'],['Como?','O passo a passo.'],['Quanto custa?','O custo, se houver.'],['Situação','Não iniciado → Em andamento → Finalizado (ou Cancelado).'],['Resultado / acompanhamento','O que já foi feito e as metas.'],['Evidências','Fotos e documentos.']])}
+    <ol start="3"><li><b>Cores:</b> <span class="tag" style="background:#64748b;color:#fff">Não iniciado</span> <span class="tag" style="background:#d97706;color:#fff">Em andamento</span> <span class="tag" style="background:#15803d;color:#fff">Finalizado</span> <span class="tag" style="background:#dc2626;color:#fff">Atrasado</span> (prazo vencido sem finalizar).</li>
+      <li><b>Para finalizar:</b> Editar → Situação <b>Finalizado</b> → data de finalização → "a ação resolveu o problema?" → Salvar. O SGC abre o <b>e-mail de aviso para ${esc(emailPlanos())}</b> já escrito — é só clicar em <b>Enviar</b>.</li>
+      <li>Em <b>Painel e relatório</b>: atrasados, que vencem em 7 dias, eficácia e o <b>PDF 5W2H</b>.</li></ol>`)}
+
+  <h4>📊 Visão geral</h4>
+  ${tela('📊','Resumo do mês (Diretoria)','geral','Resumo do mês','Gestão','consulta / reunião', `<p>Junta os principais indicadores do mês (fardos, coletores, containers, frota, quadro, absenteísmo, check lists, limpeza, planos de ação, LLI) com farol verde/amarelo/vermelho e pontos de atenção. Use o botão de PDF para apresentar.</p>`)}
+
+  <h3>Parte 7 – Quando acontecer…</h3>
   ${passo(6, 'Situações do dia a dia', `<ul>
-    <li><b>Contratação:</b> cadastre o colaborador com função, turno e <b>data de admissão</b> ${ir('cadastros','Colaboradores')} – o SGC pergunta qual vaga ele preenche e baixa com a data de admissão.</li>
-    <li><b>Desligamento:</b> RH → Desligamentos ${ir('rh','Desligamentos')}: tipo, motivo e entrevista de saída; o SGC oferece abrir a vaga de reposição.</li>
-    <li><b>Container com problema:</b> pelo check list ou direto em Manutenção de container – sempre com patrimônio e setor.</li>
-    <li><b>Problema que se repete ou indicador fora da meta</b> (fardos abaixo de 17, container quebrando de novo, falta de check list, absenteísmo alto, pedido da Nestlé): abra um <b>Plano de ação</b> ${ir('plano','Planos de ação (5W2H)')} com o problema, o que será feito, responsável e prazo.</li>
-    <li><b>Container novo:</b> Cadastros → Equipamentos, tipo Container, com cor e setor.</li>
-    <li><b>Mudança de escala/equipe:</b> edite o colaborador; para horário temporário use a "observação temporária da escala".</li></ul>`)}
+    <li><b>Contratação:</b> cadastre o colaborador com função, turno e <b>data de admissão</b> ${ir('cadastros','Colaboradores')} — o SGC baixa a vaga.</li>
+    <li><b>Desligamento:</b> RH → Desligamentos ${ir('rh','Desligamentos')}; o SGC oferece abrir a vaga de reposição.</li>
+    <li><b>Container com problema:</b> pelo check list de containers ou direto em Manutenção de container — sempre com patrimônio e setor.</li>
+    <li><b>Container novo:</b> Cadastros → Equipamentos, tipo Container, com patrimônio, cor e setor.</li>
+    <li><b>Área suja ou desorganizada:</b> marque <b>Não conforme</b> no check list do turno, descreva e resolva; se repetir, abra um plano de ação.</li>
+    <li><b>Tanque de lodo da PTAR não trocado:</b> marque <b>Não conforme</b> no fechamento, escreva o motivo e avise a supervisão.</li>
+    <li><b>Problema que se repete ou indicador fora da meta</b> (fardos abaixo de ${metaFardos()}, container quebrando de novo, absenteísmo alto, pedido da Nestlé): abra um <b>Plano de ação</b> ${ir('plano','Planos de ação (5W2H)')}.</li>
+    <li><b>Mudança de escala/equipe:</b> edite o colaborador; para algo temporário use a "observação temporária da escala".</li></ul>`)}
+
+  <h3>Parte 8 – Dúvidas frequentes</h3>
+  ${passo('?', 'Perguntas e respostas', `<ul>
+    <li><b>Não estou vendo um lançamento ou uma alteração.</b> Clique em <b>Atualizar</b> (topo). Confira também o <b>Mês</b> selecionado.</li>
+    <li><b>Apareceu "registro alterado por outra pessoa".</b> Clique em <b>Cancelar</b>, deixe recarregar e refaça sua alteração.</li>
+    <li><b>O botão Salvar não funciona / aparece um aviso.</b> Leia a mensagem: normalmente falta um campo com <b>*</b>, uma resposta no check list ou uma <b>foto obrigatória</b>.</li>
+    <li><b>Lancei errado.</b> Clique em <b>Editar</b> na linha, corrija e salve (ou <b>Excluir</b>).</li>
+    <li><b>O e-mail do plano finalizado não saiu.</b> Ele abre pronto no seu e-mail (Outlook/Gmail); é preciso clicar em <b>Enviar</b>.</li>
+    <li><b>O PDF não baixou.</b> Permita downloads/pop-ups do site no navegador e tente de novo.</li>
+    <li><b>Não aparece um módulo para mim.</b> Peça ao gestor para liberar em Cadastros → Acessos de usuários.</li>
+    <li><b>Esqueci de lançar no dia.</b> Lance depois com a <b>data correta</b> do acontecimento (o campo Data aceita dias anteriores).</li></ul>`)}
   </div>`;
 }
 function telaGuia(){
@@ -2189,11 +2294,11 @@ function prepGuia(){
     est.mod = m.id; const i = abasDe(m).findIndex(a=>a.nome===b.dataset.iraba); est.aba = i<0 ? 0 : i; renderTudo(); window.scrollTo(0,0); }));
   $('#guiaPDF')?.addEventListener('click', async ()=>{
     const nome = `Guia_SGC_${(contrato.nome||'').replace(/\W+/g,'_')}.pdf`, caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0';
-    caixa.innerHTML = `<div style="width:760px;padding:14px 20px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff;font-size:12.5px"><style>.guia .passoG{display:flex;gap:12px;border:1px solid #dfe4e1;border-radius:8px;padding:10px 12px;margin:8px 0;page-break-inside:avoid}.guia .passoG .num{flex:none;width:26px;height:26px;border-radius:50%;background:#1f6f4a;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}.guia h3{color:#1f6f4a;margin:14px 0 4px}.guia li{margin:3px 0;line-height:1.4}.guia ol,.guia ul{margin:4px 0;padding-left:20px}.passo{display:inline-block;width:16px;height:16px;border-radius:50%;background:#1f6f4a;color:#fff;font-size:10px;text-align:center;line-height:16px}.info{color:#5f6b65}</style>
+    caixa.innerHTML = `<div style="width:760px;padding:14px 20px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff;font-size:12.5px"><style>.guia .passoG{display:flex;gap:12px;border:1px solid #dfe4e1;border-radius:8px;padding:10px 12px;margin:8px 0;page-break-inside:avoid}.guia .passoG .num{flex:none;width:26px;height:26px;border-radius:50%;background:#1f6f4a;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}.guia h3{color:#1f6f4a;margin:14px 0 4px}.guia li{margin:3px 0;line-height:1.4}.guia ol,.guia ul{margin:4px 0;padding-left:20px}.passo{display:inline-block;width:16px;height:16px;border-radius:50%;background:#1f6f4a;color:#fff;font-size:10px;text-align:center;line-height:16px}.info{color:#5f6b65}.guia h4{color:#1f6f4a;margin:12px 0 4px;font-size:14px}.guia .legG{border:1px solid #dfe4e1;border-radius:8px;padding:8px 12px;margin:6px 0}.guia .legG>div{margin:2px 0}.guia .dicaG{background:#eef6ff;border-left:4px solid #2563eb;border-radius:6px;padding:5px 9px;margin:5px 0}.guia .dicaG.at{background:#fff7e6;border-left-color:#d97706}.guia details.telaG{border:1px solid #dfe4e1;border-radius:8px;margin:6px 0;padding:0}.guia details.telaG>summary{padding:7px 10px;font-size:13px;list-style:none;border-bottom:1px solid #dfe4e1}.guia .corpoG{padding:6px 10px}.guia table.camposG{width:100%;border-collapse:collapse;margin:4px 0}.guia table.camposG td,.guia table.camposG th{border-bottom:1px solid #e6e9e7;padding:3px 6px;text-align:left;vertical-align:top;font-size:11.5px}.guia .s{color:#5f6b65;font-size:11.5px}.tag{display:inline-block;padding:1px 7px;border-radius:9px;font-size:11px;background:#e6f2ec;color:#1f6f4a}</style>
       <div style="background:linear-gradient(90deg,#1f6f4a,#2c8a5f);color:#fff;border-radius:8px;padding:12px 16px;margin-bottom:8px"><div style="font-size:11px;opacity:.85">SGC – SISTEMA DE GERENCIAMENTO DE CONTRATOS</div><div style="font-size:21px;font-weight:700">Guia de uso e rotina – ${esc(contrato.nome)}</div><div style="font-size:11px;opacity:.9">Emitido em ${dataBR(hoje())}</div></div>${guiaHTML(true)}</div>`;
     document.body.appendChild(caixa); carregando(true);
     try{ await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
-      await html2pdf().set({ margin:[8,8,10,8], filename:nome, image:{type:'jpeg',quality:0.92}, html2canvas:{scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}, pagebreak:{mode:['css','legacy'], avoid:['.passoG']} }).from(caixa.firstElementChild).save(); toast('PDF gerado: '+nome);
+      await html2pdf().set({ margin:[8,8,10,8], filename:nome, image:{type:'jpeg',quality:0.92}, html2canvas:{scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}, pagebreak:{mode:['css','legacy'], avoid:['li','tr','summary','h3','h4','.dicaG','.legG']} }).from(caixa.firstElementChild).save(); toast('PDF gerado: '+nome);
     }catch(e){ console.error(e); const w = window.open('', '_blank'); if(w){ w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${nome}</title></head><body>${caixa.innerHTML}</body></html>`); w.document.close(); setTimeout(()=>w.print(), 600); } }
     finally{ carregando(false); caixa.remove(); }
   });
