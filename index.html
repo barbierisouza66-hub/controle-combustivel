@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SGC – Sistema de Gerenciamento de Contratos</title>
+<title>Contratos Serviços Privados</title>
 <style>
   :root{
     --bg:#f4f6f5; --card:#fff; --ink:#1d2a24; --muted:#6b7a72; --line:#dfe5e1;
@@ -296,7 +296,7 @@
 
 <div id="telaLogin">
   <div class="card">
-    <h2 id="loginTitulo">SGC – Gerenciamento de Contratos</h2>
+    <h2 id="loginTitulo">Contratos Serviços Privados</h2>
     <form id="fLogin">
       <label>E-mail <input type="email" name="email" required autocomplete="username"></label>
       <label>Senha <input type="password" name="senha" autocomplete="current-password"></label>
@@ -315,7 +315,7 @@
 </div>
 
 <header>
-  <h1 id="logo">SGC <small>Sistema de Gerenciamento de Contratos · versão <span id="versao"></span></small></h1>
+  <h1 id="logo">Contratos Serviços Privados <small>versão <span id="versao"></span></small></h1>
   <div class="acoes">
     <span class="usuario" id="usuarioEmail"></span>
     <button id="btnContratos" hidden>← Contratos</button>
@@ -333,7 +333,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '14.2';
+const VERSAO = '14.3';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1658,7 +1658,7 @@ function relHistVagasHTML(){
       <div style="font-size:11.5px;margin-top:4px;opacity:.95">Contrato ${esc(contrato.nome)}${contrato.cliente?' · Cliente '+esc(contrato.cliente):''} · Período: ${periodo} · Emitido em ${dataBR(hoje())}</div></div>
     <table class="sl" style="width:100%;border-collapse:separate;margin:10px -4px 6px"><tr>${box('Vagas no período', D.l.length, `${D.abertasNoPer.length} aberta(s) no período`)}${box('Contratações', D.contr.length, 'posições preenchidas', verde)}${box('Tempo médio p/ preencher', D.tm===null?'—':num(D.tm,0)+' dias', 'abertura → admissão', D.tm!==null&&D.tm>60?verm:D.tm!==null&&D.tm>30?lar:verde)}${box('Ainda em aberto', D.abertas.length, D.abertas.length?`mais antiga: ${Math.max(...D.abertas.map(diasVaga))} dias`:'', D.abertas.length?lar:verde)}${box('Canceladas', D.canc.length, '')}</tr></table>
     <table style="width:100%;border-collapse:collapse"><thead><tr>${th('Nº')}${th('Vaga')}${th('Abertura')}${th('Situação')}${th('Dias')}${th('Posições')}${th('Contratados – admissão (dias para preencher)')}</tr></thead><tbody>${linhas||'<tr><td colspan="7">Nenhuma vaga no período.</td></tr>'}</tbody></table>
-    <p style="font-size:8.5px;color:${mut};margin-top:10px;border-top:1px solid #e6e9e7;padding-top:5px">Dias = da abertura até o fechamento (ou até hoje, se ainda aberta). Dias para preencher = da abertura da vaga até a data de admissão do colaborador. Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
+    <p style="font-size:8.5px;color:${mut};margin-top:10px;border-top:1px solid #e6e9e7;padding-top:5px">Dias = da abertura até o fechamento (ou até hoje, se ainda aberta). Dias para preencher = da abertura da vaga até a data de admissão do colaborador. Gerado pelo sistema em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
 }
 async function gerarPdfHistVagas(){
   const P = periodoOp('hv'), nome = `Historico_vagas_${P.de||'inicio'}_a_${P.ate||'hoje'}.pdf`, caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0'; caixa.innerHTML = relHistVagasHTML(); document.body.appendChild(caixa);
@@ -1705,7 +1705,7 @@ function telaDeslig(){
       <label>${INIC_DESLIG(FD.tipo)==='Colaborador'?'Motivo alegado pelo colaborador':'Motivo'} *<select id="dlMotivo"><option value="">${FD.tipo?'Selecione o motivo…':'Escolha primeiro o tipo'}</option>${FD.tipo?motivosDe(FD.tipo).map(m=>`<option ${FD.motivo===m?'selected':''}>${esc(m)}</option>`).join(''):''}</select></label>
       <label>Recontrataria?<select id="dlRec">${['Sim','Não','Avaliar'].map(x=>`<option ${FD.recontrata===x?'selected':''}>${x}</option>`).join('')}</select></label></div>
     <label style="display:block;margin-top:10px">Detalhes / entrevista de saída <textarea id="dlObs" rows="2" style="width:100%" placeholder="Ex.: o que o colaborador relatou, advertências anteriores, sugestões de melhoria…">${esc(FD.obs)}</textarea></label>
-    <div style="margin-top:10px"><button class="pri" id="dlSalvar">Registrar desligamento</button> <span class="s">O colaborador passa para <b>Desligado</b> (sai do quadro real) e o SGC oferece abrir a vaga de reposição.</span></div></div>`;
+    <div style="margin-top:10px"><button class="pri" id="dlSalvar">Registrar desligamento</button> <span class="s">O colaborador passa para <b>Desligado</b> (sai do quadro real) e o sistema oferece abrir a vaga de reposição.</span></div></div>`;
   const g = (t, corpo) => `<div class="card" style="margin:0"><h2 style="margin-bottom:6px">${t}</h2>${corpo}</div>`;
   const hb = (pares, cor) => hbarras(pares.map(([k,v])=>({ n:k, v, cor })), { wv:50 });
   const graf = D.l.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px;margin-bottom:16px">
@@ -1748,7 +1748,7 @@ function relDesligHTML(){
     <table class="sl" style="width:100%"><tr><td style="vertical-align:top;width:50%">${h2('Motivos – iniciativa da empresa', verm)}${D.emp.length?`<table class="sl">${bars(D.porMotEmp, verm)}</table>`:'<p style="font-size:10px;color:'+mut+'">Nenhum.</p>'}</td>
       <td style="vertical-align:top">${h2('Motivos alegados pelo colaborador', azul)}${D.col.length?`<table class="sl">${bars(D.porMotCol, azul)}</table>`:'<p style="font-size:10px;color:'+mut+'">Nenhum.</p>'}</td></tr></table>
     ${h2('Colaboradores desligados no período')}<table style="width:100%;border-collapse:collapse"><thead><tr>${th('Colaborador')}${th('Admissão')}${th('Desligamento')}${th('Tempo de casa')}${th('Iniciativa / tipo')}${th('Motivo')}${th('Recontrataria')}${th('Detalhes')}</tr></thead><tbody>${linhas||'<tr><td colspan="8">Nenhum desligamento no período.</td></tr>'}</tbody></table>
-    <p style="font-size:8.5px;color:${mut};margin-top:10px;border-top:1px solid #e6e9e7;padding-top:5px">% do efetivo = desligamentos no período ÷ colaboradores ativos hoje. Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
+    <p style="font-size:8.5px;color:${mut};margin-top:10px;border-top:1px solid #e6e9e7;padding-top:5px">% do efetivo = desligamentos no período ÷ colaboradores ativos hoje. Gerado pelo sistema em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
 }
 async function gerarPdfDeslig(){
   const P = periodoOp('dl'), nome = `Desligamentos_${P.de||'inicio'}_a_${P.ate||'hoje'}.pdf`, caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0'; caixa.innerHTML = relDesligHTML(); document.body.appendChild(caixa);
@@ -1924,7 +1924,7 @@ function fichaTurnoHTML(){
         <tr><td colspan="3" style="border:1px solid #b9c0bc;padding:6px;font-size:10px;color:${mut}">🟢 ${metaLimpeza()}% ou mais = Bom · 🟠 75 a ${metaLimpeza()-1}% = Atenção · 🔴 abaixo de 75% = Crítico &nbsp;|&nbsp; Fotos gerais da área tiradas? ☐ Sim &nbsp; Quantas: ${lin(30)}</td></tr></table>
       <div style="font-size:11px;margin-top:10px">Pendências / observações para o próximo turno:</div>
       <div style="border-bottom:1px solid #44504a;height:20px"></div><div style="border-bottom:1px solid #44504a;height:20px"></div><div style="border-bottom:1px solid #44504a;height:20px"></div>
-      <div style="display:flex;gap:40px;margin-top:26px;font-size:10px;color:${mut}"><div style="flex:1;border-top:1px solid #999;padding-top:3px">Responsável pela verificação</div><div style="flex:1;border-top:1px solid #999;padding-top:3px">Supervisão</div><div style="flex:1;border-top:1px solid #999;padding-top:3px">Lançado no SGC em ___/___ por ________</div></div></div>`; };
+      <div style="display:flex;gap:40px;margin-top:26px;font-size:10px;color:${mut}"><div style="flex:1;border-top:1px solid #999;padding-top:3px">Responsável pela verificação</div><div style="flex:1;border-top:1px solid #999;padding-top:3px">Supervisão</div><div style="flex:1;border-top:1px solid #999;padding-top:3px">Lançado no sistema em ___/___ por ________</div></div></div>`; };
   return { html:`<div>${paginas.map(pagina).join('')}</div>`, n:paginas.length };
 }
 async function gerarFichaTurno(){
@@ -1981,7 +1981,7 @@ function relTurnoRegHTML(regs, imgs){
       ${(imgs[r.id+'|geral']||[]).length?`<div class="av"><div style="font-size:13px;font-weight:700;margin:12px 0 4px;color:${cor}">Fotos da área</div><div style="display:flex;gap:6px;flex-wrap:wrap">${fotos(r.id+'|geral')}</div></div>`:''}
       ${r.obs?`<div class="av" style="margin-top:10px;font-size:10.5px"><b>Observações / pendências para o próximo turno:</b><div style="border:1px solid #dfe4e1;border-radius:6px;padding:6px 8px;margin-top:3px">${esc(r.obs).replace(/\n/g,'<br>')}</div></div>`:''}
       <div class="av" style="display:flex;gap:50px;margin-top:28px;font-size:10px;color:${mut}"><div style="flex:1;border-top:1px solid #999;padding-top:3px">${esc(resp?.nome||'Responsável pela verificação')}</div><div style="flex:1;border-top:1px solid #999;padding-top:3px">Supervisão</div><div style="flex:1;border-top:1px solid #999;padding-top:3px">Recebido pela contratante</div></div>
-      <div style="font-size:9px;color:${mut};margin-top:8px;text-align:right">Emitido pelo SGC em ${dataBR(hoje())}</div></div>`; };
+      <div style="font-size:9px;color:${mut};margin-top:8px;text-align:right">Emitido pelo sistema em ${dataBR(hoje())}</div></div>`; };
   return `<div id="relTn"><style>#relTn td,#relTn th{padding:3px 6px;border-bottom:1px solid #e6e9e7;font-size:10px;vertical-align:middle;white-space:normal;text-transform:none;letter-spacing:0}#relTn table.sl td{border:none}</style>${regs.map(sec).join('')}</div>`;
 }
 async function gerarPdfTurnoReg(regs){
@@ -2054,8 +2054,8 @@ function textoEmailPlano(r){
     `Quando (prazo): ${dataBR(r.prazo)||'—'}  ·  Finalizado em: ${dataBR(r.conclusao)||'—'}  ·  Dentro do prazo: ${noPrazo}`,
     `Como: ${r.como||'—'}`, `Quanto custou: ${+r.custo?brl(r.custo):'—'}`, ``,
     `A ação resolveu o problema? ${r.eficaz||'—'}`, `Resultado / acompanhamento: ${r.resultado||'—'}`,
-    (r.anexos||[]).length ? `Evidências: ${(r.anexos||[]).length} arquivo(s) anexado(s) no SGC.` : '', ``,
-    `Detalhes no SGC: ${location.origin}`, ``, `Atenciosamente,`, `${r.quem||''}`].filter(x=>x!==false).join('\n');
+    (r.anexos||[]).length ? `Evidências: ${(r.anexos||[]).length} arquivo(s) anexado(s) no sistema.` : '', ``,
+    `Detalhes no sistema: ${location.origin}`, ``, `Atenciosamente,`, `${r.quem||''}`].filter(x=>x!==false).join('\n');
 }
 const diasEntrePlano = (a, b) => Math.round((new Date(b+'T12:00:00') - new Date(a+'T12:00:00'))/864e5);
 function abrirEmailPlano(r){
@@ -2087,7 +2087,7 @@ function dadosPlanos(){
 function kpisPlanos(D){ return `<div class="kpis">${kpi('Planos em aberto', D.abertos.length, `${D.abertos.filter(r=>r.prioridade==='Alta').length} de prioridade alta`)}${kpi('Atrasados', `<span style="color:${D.atras.length?'#b42318':'inherit'}">${D.atras.length}</span>`, D.atras.length?'prazo vencido sem conclusão':'nenhum atrasado')}${kpi('Vencem em até 7 dias', D.vence7.length)}${kpi('Finalizados no período', D.concl.length, D.pctPrazo===null?'':`${num(D.pctPrazo,0)}% dentro do prazo`)}${kpi('Eficácia', D.pctEfic===null?'—':num(D.pctEfic,0)+'%', 'ações que resolveram o problema')}</div>`; }
 function telaPlanos(){
   const D = dadosPlanos();
-  return kpisPlanos(D) + `<div class="card"><h2>Novo plano de ação (5W2H)</h2><p class="info" style="margin:0 0 8px">Registre o <b>problema</b> e responda as 7 perguntas: <b>O quê</b> será feito, <b>Por quê</b>, <b>Onde</b>, <b>Quem</b> é o responsável, <b>Quando</b> (prazo), <b>Como</b> e <b>Quanto custa</b>. Depois acompanhe a situação até <b>finalizar</b> e diga se a ação foi eficaz. Plano com prazo vencido aparece como <b>Atrasado</b>. Ao finalizar, o SGC abre o e-mail de aviso para <b>${esc(emailPlanos())}</b>.</p>${formHTML('planos')}</div>
+  return kpisPlanos(D) + `<div class="card"><h2>Novo plano de ação (5W2H)</h2><p class="info" style="margin:0 0 8px">Registre o <b>problema</b> e responda as 7 perguntas: <b>O quê</b> será feito, <b>Por quê</b>, <b>Onde</b>, <b>Quem</b> é o responsável, <b>Quando</b> (prazo), <b>Como</b> e <b>Quanto custa</b>. Depois acompanhe a situação até <b>finalizar</b> e diga se a ação foi eficaz. Plano com prazo vencido aparece como <b>Atrasado</b>. Ao finalizar, o sistema abre o e-mail de aviso para <b>${esc(emailPlanos())}</b>.</p>${formHTML('planos')}</div>
     <div class="card"><div class="filtros"><span class="info" style="margin:0">Todos os planos do contrato em ordem de número (1, 2, 3…) – a cor mostra a situação</span><span style="flex:1"></span>${legendaPlano()}<button data-csv="planos">Exportar CSV</button></div><div class="tabela-wrap">${tabelaEnt('planos')}</div></div>`;
 }
 function painelPlanos(){
@@ -2135,7 +2135,7 @@ function guiaHTML(imprimir){
   const tnHoje = t => L('turnos').some(r=>r.data===hj && r.turno===t);
   const plAtras = L('planos').filter(r=>abertoPlano(r) && statusPlano(r)==='Atrasado').length;
   return `<div class="guia">
-  <p class="info" style="margin-top:0">Este guia explica <b>o que preencher, em que ordem e como preencher cada tela</b> do SGC no contrato <b>${esc(contrato.nome)}</b>. Se você nunca usou o sistema, leia a <b>Parte 1</b> com calma e depois siga a rotina das Partes 2 a 5. A <b>Parte 6</b> explica cada tela campo por campo${imprimir?'':' (clique no título para abrir)'} e a <b>Parte 8</b> responde as dúvidas mais comuns.${imprimir?'':' Em cada item, o botão <b>Ir para →</b> abre a tela certa.'}</p>
+  <p class="info" style="margin-top:0">Este guia explica <b>o que preencher, em que ordem e como preencher cada tela</b> do sistema no contrato <b>${esc(contrato.nome)}</b>. Se você nunca usou o sistema, leia a <b>Parte 1</b> com calma e depois siga a rotina das Partes 2 a 5. A <b>Parte 6</b> explica cada tela campo por campo${imprimir?'':' (clique no título para abrir)'} e a <b>Parte 8</b> responde as dúvidas mais comuns.${imprimir?'':' Em cada item, o botão <b>Ir para →</b> abre a tela certa.'}</p>
   <div class="legG">
     <div><b class="passo">1</b> a <b class="passo">7</b> no menu de cima = ordem de preenchimento</div>
     <div><b>✏️</b> na aba = tela de <b>lançamento</b> (você preenche) · <b>📊</b> = tela de <b>consulta</b> e relatórios</div>
@@ -2157,7 +2157,7 @@ function guiaHTML(imprimir){
     <li>Nas tabelas grandes, a primeira coluna (nome) e a coluna dos botões ficam <b>congeladas</b> — role para o lado sem perder a linha.</li></ol>
     ${dica('O <b>Mês</b> no topo define o mês que aparece nas tabelas e painéis. Marque <b>todos os meses</b> para ver tudo.')}`)}
   ${passo('C', 'Trabalhando em equipe (várias pessoas no sistema)', `<ul>
-    <li>O SGC <b>não se atualiza sozinho</b>: clique em <b>Atualizar</b> (topo) antes de editar algo que outra pessoa pode ter mexido, e sempre que não enxergar um lançamento recente.</li>
+    <li>O sistema <b>não se atualiza sozinho</b>: clique em <b>Atualizar</b> (topo) antes de editar algo que outra pessoa pode ter mexido, e sempre que não enxergar um lançamento recente.</li>
     <li>Se aparecer o aviso <b>"este registro foi alterado por outra pessoa"</b>, clique em <b>Cancelar</b>: o sistema recarrega a versão mais nova e você refaz sua alteração sem apagar a do colega.</li>
     <li>Cada pessoa só vê os módulos liberados para ela (Cadastros → Acessos de usuários).</li></ul>`)}
   ${passo('D', 'Fotos, anexos e PDFs', `<ul>
@@ -2215,7 +2215,7 @@ function guiaHTML(imprimir){
 
   <h3>Parte 6 – Como preencher cada tela (passo a passo)</h3>
   <h4>🗂️ 1 · Cadastros</h4>
-  ${tela('👤','Colaboradores','cadastros','Colaboradores','RH / ADM','ao contratar, mudar escala ou desligar', `<ol><li>Preencha o quadro <b>Novo: colaborador</b> e clique em <b>Salvar</b>.</li><li>Ao salvar alguém com data de admissão, o SGC pergunta <b>qual vaga ele preenche</b> — confirme para baixar a vaga.</li></ol>
+  ${tela('👤','Colaboradores','cadastros','Colaboradores','RH / ADM','ao contratar, mudar escala ou desligar', `<ol><li>Preencha o quadro <b>Novo: colaborador</b> e clique em <b>Salvar</b>.</li><li>Ao salvar alguém com data de admissão, o sistema pergunta <b>qual vaga ele preenche</b> — confirme para baixar a vaga.</li></ol>
     ${campos([['Nome *','Nome completo.'],['Função','Escolha da lista (a mesma do quadro previsto, ex.: Operador de Máquina Fixa).'],['Admissão','Data em que <b>começou a trabalhar</b> (é a data que baixa a vaga).'],['Turno / Escala','Diurno ou Noturno; 12x36 ou segunda a sexta.'],['12x36 – equipe','Equipe 01 ou 02 (quem trabalha junto).'],['Horários','Entrada, saída e intervalo. A jornada é calculada sozinha.'],['Observação temporária','Mudança passageira de escala; o nome fica em negrito. Apague quando voltar ao normal.'],['Situação','Ativo, Afastado (com data) ou Desligado (abre os campos de desligamento).']])}`)}
   ${tela('🚛','Equipamentos e containers','cadastros','Equipamentos','ADM','ao chegar ou sair um equipamento', `${campos([['Frota *','Código do equipamento ou <b>número de patrimônio</b> do container.'],['Tipo','Prensa, Empilhadeira, Caminhão, <b>Container</b>…'],['Placa / série','Para veículos e máquinas.'],['Situação','Em operação, Em manutenção, Reserva ou Baixado.'],['Cor do container','Azul, Amarelo, Cinza, Preto ou Vermelho (só para Container).'],['Setor','Onde o container fica (Doca 11, Restaurante, PTAR…).']])}`)}
   ${tela('🔐','Acessos de usuários','cadastros','Acessos de usuários','Gestor','ao entrar alguém novo', `<ol><li>Informe o <b>e-mail</b> da pessoa e marque os módulos que ela pode usar.</li><li>A pessoa entra com o e-mail de convite e cria a senha.</li></ol>`)}
@@ -2224,7 +2224,7 @@ function guiaHTML(imprimir){
   ${tela('📋','Quadro previsto e vagas','rh','Quadro previsto e vagas','RH','na implantação e a cada vaga', `<ol><li><b>Quadro:</b> uma linha por função e turno com a quantidade prevista.</li><li><b>Vaga:</b> nº, função, turno, quantidade de posições e <b>data de abertura</b>. A vaga é baixada quando você cadastra o colaborador contratado.</li><li>O quadro <b>"Contratações que ainda não baixaram vaga"</b> mostra quem foi admitido sem baixar vaga — marque e clique em <b>Baixar vagas</b>.</li></ol>`)}
   ${tela('🔁','Equipes (12x36)','rh','Equipes','RH','na implantação', `<ol><li>Informe <b>uma data em que a Equipe 01 trabalhou</b> em cada turno. A Equipe 02 fica no dia seguinte, automaticamente.</li><li>Na lista abaixo, troque a equipe de cada colaborador (grava na hora).</li></ol>`)}
   ${tela('🗓️','Ocorrências – calendário do mês','rh','Ocorrências – calendário do mês','Supervisão / ADM','todo dia', `<ol><li>Escolha o colaborador (setas ◀ ▶). O calendário mostra os dias de trabalho e de folga.</li><li>Em cada dia marque <b>Presença</b> ou <b>Ausência</b>; na ausência escolha o <b>motivo</b>, se tem <b>atestado</b> (CID e arquivo) e as horas.</li><li>Clique em <b>Salvar mês</b>.</li><li>Para um lançamento avulso use o quadro <b>Novo: ocorrência</b> (permite anexar fotos/PDF como evidência).</li></ol>`)}
-  ${tela('🚪','Desligamentos','rh','Desligamentos','RH','a cada desligamento', `<ol><li>Escolha o colaborador, a <b>data</b>, o <b>tipo</b> (pela empresa ou pedido do colaborador) e o <b>motivo</b>.</li><li>Registre a entrevista de saída e se recontrataria.</li><li>O SGC oferece abrir a <b>vaga de reposição</b>.</li></ol>`)}
+  ${tela('🚪','Desligamentos','rh','Desligamentos','RH','a cada desligamento', `<ol><li>Escolha o colaborador, a <b>data</b>, o <b>tipo</b> (pela empresa ou pedido do colaborador) e o <b>motivo</b>.</li><li>Registre a entrevista de saída e se recontrataria.</li><li>O sistema oferece abrir a <b>vaga de reposição</b>.</li></ol>`)}
   ${tela('📊','Painel e Histórico de vagas','rh','Painel','RH / Gestão','consulta', `<p>Absenteísmo, horas extras, quadro previsto x real, tempo para preencher cada vaga e motivos de desligamento. Escolha o período e gere o PDF quando precisar.</p>`)}
 
   <h4>🏭 3 · Operação</h4>
@@ -2237,7 +2237,7 @@ function guiaHTML(imprimir){
       <li>Clique em <b>Salvar</b>. O sistema mostra a <b>nota</b> e pergunta se quer gerar o <b>PDF</b> para a contratante.</li></ol>
     ${dica(`Nota = itens conformes ÷ (conformes + não conformes). <b style="color:#15803d">${metaLimpeza()}% ou mais = Bom</b> · <b style="color:#d97706">75 a ${metaLimpeza()-1}% = Atenção</b> · <b style="color:#dc2626">abaixo de 75% = Crítico</b>.`)}
     ${dica('Para enviar à Nestlé: quadro <b>Hoje</b> → escolha a data → <b>📄 Gerar PDF do dia</b> (junta diurno e noturno com as fotos). Cada linha da tabela também tem o botão <b>📄 PDF</b>.')}`)}
-  ${tela('✅','Check list de containers','combustivel','Check list de containers','Supervisora / ADM','1 por dia', `<ol><li>Data, responsável e <b>quantos containers foram verificados</b>.</li><li><b>+ Adicionar container com problema</b> para cada um com defeito: patrimônio (o setor vem sozinho), defeito, se fica fora de uso, observação e <b>📷 fotos</b>.</li><li>Deixe <b>Abrir manutenção = Sim</b> para o SGC abrir a manutenção automaticamente.</li><li>Salvar. O PDF do período fica no botão <b>📄 Relatório em PDF</b>.</li></ol>`)}
+  ${tela('✅','Check list de containers','combustivel','Check list de containers','Supervisora / ADM','1 por dia', `<ol><li>Data, responsável e <b>quantos containers foram verificados</b>.</li><li><b>+ Adicionar container com problema</b> para cada um com defeito: patrimônio (o setor vem sozinho), defeito, se fica fora de uso, observação e <b>📷 fotos</b>.</li><li>Deixe <b>Abrir manutenção = Sim</b> para o sistema abrir a manutenção automaticamente.</li><li>Salvar. O PDF do período fica no botão <b>📄 Relatório em PDF</b>.</li></ol>`)}
   ${tela('📦','Prensagem – lançamento (e fichas)','combustivel','Prensagem – lançamento','Líder / ADM','início (fichas) e fim do turno (lançar)', `<ol><li><b>Fichas:</b> escolha dia, turno e quais prensistas; na lista <b>"Quem vai receber ficha"</b> desmarque quem não deve receber; clique em <b>Gerar fichas</b> e imprima.</li><li><b>Lançar:</b> data, operador, turno e a quantidade de <b>fardos de cada resíduo</b> (papelão, kraft, plástico fino, plástico rígido, bags, tetra pak, fitilho) somando a ficha.</li></ol>${dica(`Meta: ${metaFardos()} fardos por colaborador/dia. O resultado aparece em <b>Produção de fardos</b> (realizado x planejado, gráficos e PDF).`)}`)}
   ${tela('🚜','Coletores – lançamento (e fichas)','combustivel','Coletores – lançamento','Líder / ADM','início e fim do turno', `<ol><li>Fichas: igual à prensagem, para os operadores de empilhadeira.</li><li>Lançar: data, operador, turno e quantos <b>coletores</b> de cada resíduo foram retirados. Resultado em <b>Retirada de coletores</b>.</li></ol>`)}
 
@@ -2247,7 +2247,7 @@ function guiaHTML(imprimir){
   <h4>🚛 5 · Controle de Equipamentos</h4>
   ${tela('🛠️','Manutenções','equipamentos','Manutenções','ADM / Supervisão','quando um equipamento quebra ou volta', `${campos([['Equipamento *','Qual quebrou.'],['Situação do equipamento','Em manutenção (parado) ou disponível.'],['Defeito / serviço *','O que aconteceu e o que foi feito.'],['Status / conclusão','Aberta ou Concluída, com a data em que voltou.'],['Horas parado / custo','Se souber.']])}`)}
   ${tela('🔎','LLI dos caminhões','equipamentos','LLI','ADM','toda semana', `<ol><li>Regra: <b>1 LLI por caminhão a cada semana</b> (segunda a domingo).</li><li>Marque o caminhão no <b>dia em que a LLI foi feita</b> (salva na hora; desmarque para desfazer).</li><li>Semana encerrada sem LLI fica <b style="color:#dc2626">Não realizada</b>: escreva o motivo.</li></ol>`)}
-  ${tela('📑','Documentos – CRLV e opacidade','equipamentos','Documentos – CRLV e opacidade','ADM','a cada renovação', `<p>Envie o arquivo (PDF ou foto) e informe o <b>vencimento</b>. O SGC avisa quando estiver perto de vencer.</p>`)}
+  ${tela('📑','Documentos – CRLV e opacidade','equipamentos','Documentos – CRLV e opacidade','ADM','a cada renovação', `<p>Envie o arquivo (PDF ou foto) e informe o <b>vencimento</b>. O sistema avisa quando estiver perto de vencer.</p>`)}
   ${tela('💲','Custos por equipamento','equipamentos','Custos por equipamento','ADM','quando houver custo', `<p>Lance data, equipamento, categoria, descrição, valor, nota fiscal e fornecedor.</p>`)}
 
   <h4>💰 6 · Receita / Contrato</h4>
@@ -2257,7 +2257,7 @@ function guiaHTML(imprimir){
   ${tela('🎯','Planos de ação','plano','Planos de ação (5W2H)','Supervisão / Gestão','sempre que um problema precisar de ação', `<ol><li>O <b>nº</b> sai sozinho (001/2026, 002/2026…) e a lista fica em <b>ordem de número</b>.</li><li>Preencha:</li></ol>
     ${campos([['Origem / Prioridade','De onde veio o problema e se é Alta, Média ou Baixa.'],['Problema identificado *','O que está errado hoje.'],['O quê? *','A ação que será feita.'],['Por quê?','O motivo / o ganho (ex.: reduzir custos).'],['Onde?','Setor ou local.'],['Quem? *','O responsável pela ação.'],['Quando? *','O prazo.'],['Como?','O passo a passo.'],['Quanto custa?','O custo, se houver.'],['Situação','Não iniciado → Em andamento → Finalizado (ou Cancelado).'],['Resultado / acompanhamento','O que já foi feito e as metas.'],['Evidências','Fotos e documentos.']])}
     <ol start="3"><li><b>Cores:</b> <span class="tag" style="background:#64748b;color:#fff">Não iniciado</span> <span class="tag" style="background:#d97706;color:#fff">Em andamento</span> <span class="tag" style="background:#15803d;color:#fff">Finalizado</span> <span class="tag" style="background:#dc2626;color:#fff">Atrasado</span> (prazo vencido sem finalizar).</li>
-      <li><b>Para finalizar:</b> Editar → Situação <b>Finalizado</b> → data de finalização → "a ação resolveu o problema?" → Salvar. O SGC abre o <b>e-mail de aviso para ${esc(emailPlanos())}</b> já escrito — é só clicar em <b>Enviar</b>.</li>
+      <li><b>Para finalizar:</b> Editar → Situação <b>Finalizado</b> → data de finalização → "a ação resolveu o problema?" → Salvar. O sistema abre o <b>e-mail de aviso para ${esc(emailPlanos())}</b> já escrito — é só clicar em <b>Enviar</b>.</li>
       <li>Em <b>Painel e relatório</b>: atrasados, que vencem em 7 dias, eficácia e o <b>PDF 5W2H</b>.</li></ol>`)}
 
   <h4>📊 Visão geral</h4>
@@ -2265,8 +2265,8 @@ function guiaHTML(imprimir){
 
   <h3>Parte 7 – Quando acontecer…</h3>
   ${passo(6, 'Situações do dia a dia', `<ul>
-    <li><b>Contratação:</b> cadastre o colaborador com função, turno e <b>data de admissão</b> ${ir('cadastros','Colaboradores')} — o SGC baixa a vaga.</li>
-    <li><b>Desligamento:</b> RH → Desligamentos ${ir('rh','Desligamentos')}; o SGC oferece abrir a vaga de reposição.</li>
+    <li><b>Contratação:</b> cadastre o colaborador com função, turno e <b>data de admissão</b> ${ir('cadastros','Colaboradores')} — o sistema baixa a vaga.</li>
+    <li><b>Desligamento:</b> RH → Desligamentos ${ir('rh','Desligamentos')}; o sistema oferece abrir a vaga de reposição.</li>
     <li><b>Container com problema:</b> pelo check list de containers ou direto em Manutenção de container — sempre com patrimônio e setor.</li>
     <li><b>Container novo:</b> Cadastros → Equipamentos, tipo Container, com patrimônio, cor e setor.</li>
     <li><b>Área suja ou desorganizada:</b> marque <b>Não conforme</b> no check list do turno, descreva e resolva; se repetir, abra um plano de ação.</li>
@@ -2293,9 +2293,9 @@ function prepGuia(){
   document.querySelectorAll('[data-irmod]').forEach(b=>b.addEventListener('click', ()=>{ const m = modulosDoContrato().find(x=>x.id===b.dataset.irmod); if(!m) return alert('Você não tem acesso a este módulo.');
     est.mod = m.id; const i = abasDe(m).findIndex(a=>a.nome===b.dataset.iraba); est.aba = i<0 ? 0 : i; renderTudo(); window.scrollTo(0,0); }));
   $('#guiaPDF')?.addEventListener('click', async ()=>{
-    const nome = `Guia_SGC_${(contrato.nome||'').replace(/\W+/g,'_')}.pdf`, caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0';
+    const nome = `Guia_${(contrato.nome||'').replace(/\W+/g,'_')}.pdf`, caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0';
     caixa.innerHTML = `<div style="width:760px;padding:14px 20px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff;font-size:12.5px"><style>.guia .passoG{display:flex;gap:12px;border:1px solid #dfe4e1;border-radius:8px;padding:10px 12px;margin:8px 0;page-break-inside:avoid}.guia .passoG .num{flex:none;width:26px;height:26px;border-radius:50%;background:#1f6f4a;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}.guia h3{color:#1f6f4a;margin:14px 0 4px}.guia li{margin:3px 0;line-height:1.4}.guia ol,.guia ul{margin:4px 0;padding-left:20px}.passo{display:inline-block;width:16px;height:16px;border-radius:50%;background:#1f6f4a;color:#fff;font-size:10px;text-align:center;line-height:16px}.info{color:#5f6b65}.guia h4{color:#1f6f4a;margin:12px 0 4px;font-size:14px}.guia .legG{border:1px solid #dfe4e1;border-radius:8px;padding:8px 12px;margin:6px 0}.guia .legG>div{margin:2px 0}.guia .dicaG{background:#eef6ff;border-left:4px solid #2563eb;border-radius:6px;padding:5px 9px;margin:5px 0}.guia .dicaG.at{background:#fff7e6;border-left-color:#d97706}.guia details.telaG{border:1px solid #dfe4e1;border-radius:8px;margin:6px 0;padding:0}.guia details.telaG>summary{padding:7px 10px;font-size:13px;list-style:none;border-bottom:1px solid #dfe4e1}.guia .corpoG{padding:6px 10px}.guia table.camposG{width:100%;border-collapse:collapse;margin:4px 0}.guia table.camposG td,.guia table.camposG th{border-bottom:1px solid #e6e9e7;padding:3px 6px;text-align:left;vertical-align:top;font-size:11.5px}.guia .s{color:#5f6b65;font-size:11.5px}.tag{display:inline-block;padding:1px 7px;border-radius:9px;font-size:11px;background:#e6f2ec;color:#1f6f4a}</style>
-      <div style="background:linear-gradient(90deg,#1f6f4a,#2c8a5f);color:#fff;border-radius:8px;padding:12px 16px;margin-bottom:8px"><div style="font-size:11px;opacity:.85">SGC – SISTEMA DE GERENCIAMENTO DE CONTRATOS</div><div style="font-size:21px;font-weight:700">Guia de uso e rotina – ${esc(contrato.nome)}</div><div style="font-size:11px;opacity:.9">Emitido em ${dataBR(hoje())}</div></div>${guiaHTML(true)}</div>`;
+      <div style="background:linear-gradient(90deg,#1f6f4a,#2c8a5f);color:#fff;border-radius:8px;padding:12px 16px;margin-bottom:8px"><div style="font-size:11px;opacity:.85">CONTRATOS SERVIÇOS PRIVADOS</div><div style="font-size:21px;font-weight:700">Guia de uso e rotina – ${esc(contrato.nome)}</div><div style="font-size:11px;opacity:.9">Emitido em ${dataBR(hoje())}</div></div>${guiaHTML(true)}</div>`;
     document.body.appendChild(caixa); carregando(true);
     try{ await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
       await html2pdf().set({ margin:[8,8,10,8], filename:nome, image:{type:'jpeg',quality:0.92}, html2canvas:{scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}, pagebreak:{mode:['css','legacy'], avoid:['li','tr','summary','h3','h4','.dicaG','.legG']} }).from(caixa.firstElementChild).save(); toast('PDF gerado: '+nome);
@@ -2585,7 +2585,7 @@ function relLLIHTML(){
     <div style="font-size:13.5px;font-weight:700;margin:12px 0 6px;color:${verde}">Cumprimento por semana</div>
     <table style="width:100%;border-collapse:collapse"><thead><tr>${th('Caminhão')}${sems.map(s0=>th(`Semana ${semanaISO(s0)}<div style="font-weight:400;font-size:9px">${dataBR(s0).slice(0,5)} a ${dataBR(addDias(s0,6)).slice(0,5)}</div>`)).join('')}${th('Aderência')}</tr></thead><tbody>${linhas}</tbody></table>
     ${naoR?`<div style="font-size:13.5px;font-weight:700;margin:14px 0 6px;color:${verm}">Semanas não realizadas – motivos</div><table style="width:100%;border-collapse:collapse"><thead><tr>${th('Semana')}${th('Caminhão')}${th('Motivo')}</tr></thead><tbody>${naoR}</tbody></table>`:''}
-    <p style="font-size:8.5px;color:${mut};margin-top:12px;border-top:1px solid #e6e9e7;padding-top:5px">Semana de segunda a domingo; conta no mês em que cai a quinta-feira. Aderência = semanas com LLI ÷ semanas encerradas. "Em andamento" = semana atual ainda sem LLI. Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
+    <p style="font-size:8.5px;color:${mut};margin-top:12px;border-top:1px solid #e6e9e7;padding-top:5px">Semana de segunda a domingo; conta no mês em que cai a quinta-feira. Aderência = semanas com LLI ÷ semanas encerradas. "Em andamento" = semana atual ainda sem LLI. Gerado pelo sistema em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
 }
 async function gerarPdfLLI(){
   const nome = `LLI_semanal_${mesDaGrade()}.pdf`, caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0'; caixa.innerHTML = relLLIHTML(); document.body.appendChild(caixa);
@@ -2754,7 +2754,7 @@ function relatorioLAHTML(c){
     <table style="width:100%;border-collapse:collapse;font-size:9.5px" class="relTab"><thead><tr><th ${th}>Área</th><th ${th}>Localização</th><th ${th}>Prevista (m²)</th><th ${th}>Status</th><th ${th}>Finalizada (m²)</th></tr></thead>
       <tbody>${linhas}<tr style="background:#f3f5f4;font-weight:700"><td>Total</td><td></td><td style="text-align:right">${brN(prev)}</td><td></td><td style="text-align:right">${brN(mE)}</td></tr></tbody></table>
     ${semM.length?`<p style="font-size:9.5px;color:${mut}">Observação: ${semM.join(', ')} sem metragem informada (não entra nos percentuais).</p>`:''}
-    <p style="font-size:9px;color:${mut};margin-top:10px">Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
+    <p style="font-size:9px;color:${mut};margin-top:10px">Gerado pelo sistema em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
 }
 async function svgParaImagem(svgEl){
   const xml = new XMLSerializer().serializeToString(svgEl).replace(/<svg([^>]*)>/, '<svg$1><style>text{font-family:Arial,Helvetica,sans-serif}</style>'), vb = svgEl.viewBox.baseVal, W = vb.width*2, H = vb.height*2;
@@ -2972,7 +2972,7 @@ function relatorioAtvHTML(l, imgs){
     <div class="html2pdf__page-break"></div>
     <div style="border-top:3px solid ${verde};padding-top:10px;font-size:14px;font-weight:700;margin-bottom:8px">Registro fotográfico</div>
     ${blocos}
-    <p style="font-size:9px;color:${mut};margin-top:10px">Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
+    <p style="font-size:9px;color:${mut};margin-top:10px">Gerado pelo sistema em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
 }
 async function gerarPdfAtv(){
   const l = atividadesRel(); if(!l.length){ alert('Nenhuma atividade no período escolhido.'); return; }
@@ -3074,7 +3074,7 @@ function relColHTML(I, imgs){
     <table style="width:100%;border-collapse:collapse;font-size:9.5px" class="relTab"><thead><tr><th ${th}>Abertura</th><th ${th}>Coletor</th><th ${th}>Setor</th><th ${th}>Tipo</th><th ${th}>Defeito</th><th ${th}>Status</th><th ${th}>Conclusão</th><th ${th}>Dias</th><th ${th}>Custo</th></tr></thead>
       <tbody>${linhas||'<tr><td colspan="9">Nenhuma manutenção no período.</td></tr>'}${I.l.length?`<tr style="background:#f3f5f4;font-weight:700"><td>Total</td><td colspan="7">${I.l.length} manutenção(ões)</td><td style="text-align:right">${brl(I.custoPer)}</td></tr>`:''}</tbody></table>
     ${blocos?`<div class="html2pdf__page-break"></div><div style="border-top:3px solid ${verde};padding-top:10px;font-size:14px;font-weight:700;margin-bottom:8px">Registro fotográfico</div>${blocos}`:''}
-    <p style="font-size:9px;color:${mut};margin-top:10px">Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
+    <p style="font-size:9px;color:${mut};margin-top:10px">Gerado pelo sistema em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
 }
 async function gerarPdfCol(){
   const l = mancolPer(), I = indicadoresCol(l), P = periodoCol();
@@ -3182,8 +3182,8 @@ function fichaContHTML(){
     <table style="width:100%;border-collapse:collapse;margin-top:7px;font-size:10px"><tr>
       <td style="border:1px solid #c9d1cc;padding:5px 8px;width:55%;height:40px;vertical-align:top"><span style="color:${mut};font-size:9px">OBSERVAÇÕES (falta de peça, container não localizado, precisa de terceiro, etc.)</span></td>
       <td style="border:1px solid #c9d1cc;padding:5px 8px;vertical-align:bottom;text-align:center"><div style="border-top:1px solid #44504a;margin:0 10px;padding-top:2px">Assinatura do(s) ajudante(s)</div></td>
-      <td style="border:1px solid #c9d1cc;padding:5px 8px;vertical-align:bottom;text-align:center"><div style="border-top:1px solid #44504a;margin:0 10px;padding-top:2px">Lançado no SGC por (ADM) / data</div></td></tr></table>
-    <div style="font-size:8.5px;color:${mut};margin-top:4px">Linhas destacadas = manutenções já abertas no SGC (aguardando serviço). Linhas em branco = novos problemas encontrados no dia. Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</div></div>`;
+      <td style="border:1px solid #c9d1cc;padding:5px 8px;vertical-align:bottom;text-align:center"><div style="border-top:1px solid #44504a;margin:0 10px;padding-top:2px">Lançado no sistema por (ADM) / data</div></td></tr></table>
+    <div style="font-size:8.5px;color:${mut};margin-top:4px">Linhas destacadas = manutenções já abertas no sistema (aguardando serviço). Linhas em branco = novos problemas encontrados no dia. Gerado pelo sistema em ${new Date().toLocaleString('pt-BR')}.</div></div>`;
   const pags = []; for(let i = 0; i < linhas.length; i += POR) pags.push(linhas.slice(i, i+POR));
   return `<div>${pags.map((ls,n)=>pagina(ls, n, pags.length)).join('')}</div>`;
 }
@@ -3271,7 +3271,7 @@ function relRealizadasHTML(R, imgs){
     ${pend?`<table class="relTab" style="width:100%;border-collapse:collapse"><thead><tr><th ${th}>Patrimônio</th><th ${th}>Defeito</th><th ${th}>Aberta em</th><th ${th}>Dias</th><th ${th}>Fora de uso</th><th ${th}>Status</th></tr></thead><tbody>${pend}</tbody></table>`:`<p style="font-size:10.5px;color:${verde};margin:0">Nenhuma manutenção em aberto.</p>`}
     ${fotos?`<div class="html2pdf__page-break"></div><div style="border-top:3px solid ${verde};padding-top:10px;font-size:14px;font-weight:700;margin-bottom:8px">Registro fotográfico das manutenções realizadas</div>${fotos}`:''}
     <table class="semlinha av" style="width:100%;margin-top:28px"><tr><td style="width:50%;text-align:center;padding:0 20px"><div style="border-top:1px solid #1d2420;padding-top:4px;font-size:10px">Responsável pelo contrato</div></td><td style="text-align:center;padding:0 20px"><div style="border-top:1px solid #1d2420;padding-top:4px;font-size:10px">Gestão ${esc(contrato.cliente||'do cliente')}</div></td></tr></table>
-    <p style="font-size:9px;color:${mut};margin-top:12px;border-top:1px solid #e6e9e7;padding-top:6px">Manutenções realizadas = manutenções com status "Concluída" e data de conclusão dentro do período. Tempo de reparo = dias entre abertura e conclusão. Disponibilidade = containers ativos sem manutenção aberta com "fora de uso" ÷ total de containers. Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
+    <p style="font-size:9px;color:${mut};margin-top:12px;border-top:1px solid #e6e9e7;padding-top:6px">Manutenções realizadas = manutenções com status "Concluída" e data de conclusão dentro do período. Tempo de reparo = dias entre abertura e conclusão. Disponibilidade = containers ativos sem manutenção aberta com "fora de uso" ÷ total de containers. Gerado pelo sistema em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
 }
 async function gerarPdfRealizadas(){
   const R = realizadasCont(), P = R.P, comFotos = est.mrFotos!==false;
@@ -3348,7 +3348,7 @@ function relContHTML(I, imgs){
     ${h2('Manutenções do período')}
     <table class="relTab" style="width:100%;border-collapse:collapse"><thead><tr><th ${th}>Abertura</th><th ${th}>Patrimônio</th><th ${th}>Tipo</th><th ${th}>Defeito</th><th ${th}>Status</th><th ${th}>Conclusão</th><th ${th}>Dias</th><th ${th}>Custo</th></tr></thead><tbody>${linhas||'<tr><td colspan="8">Nenhuma manutenção no período.</td></tr>'}${I.l.length?`<tr style="background:#f3f5f4;font-weight:700"><td>Total</td><td colspan="6">${I.l.length} manutenção(ões)</td><td style="text-align:right">${brl(I.custo)}</td></tr>`:''}</tbody></table>
     ${fotos?`<div class="html2pdf__page-break"></div><div style="border-top:3px solid ${verde};padding-top:10px;font-size:14px;font-weight:700;margin-bottom:8px">Registro fotográfico</div>${fotos}`:''}
-    <p style="font-size:9px;color:${mut};margin-top:12px;border-top:1px solid #e6e9e7;padding-top:6px">Disponibilidade = containers sem manutenção com "fora de uso" ÷ total de containers ativos. Tempo de reparo = dias entre abertura e conclusão. Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
+    <p style="font-size:9px;color:${mut};margin-top:12px;border-top:1px solid #e6e9e7;padding-top:6px">Disponibilidade = containers sem manutenção com "fora de uso" ÷ total de containers ativos. Tempo de reparo = dias entre abertura e conclusão. Gerado pelo sistema em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
 }
 async function gerarPdfCont(){
   const I = indicadoresCont(), P = I.P;
@@ -3410,7 +3410,7 @@ function relChecklistHTML(){
     ${h2('Containers com problema identificado')}${linC?`<table style="width:100%;border-collapse:collapse"><thead><tr>${th('Patrimônio')}${th('Setor')}${th('Vezes',1)}${th('Problema(s)')}${th('Último apontamento')}${th('Situação atual')}</tr></thead><tbody>${linC}</tbody></table>`:'<p style="font-size:10.5px;color:'+verde+';margin:0">Nenhum container com problema no período.</p>'}
     ${h2('Check lists realizados')}<table style="width:100%;border-collapse:collapse"><thead><tr>${th('Data')}${th('Responsável')}${th('Verificados',1)}${th('Com problema',1)}${th('% em ordem',1)}${th('Patrimônios com problema')}</tr></thead><tbody>${linD||'<tr><td colspan="6">Nenhum check list no período.</td></tr>'}</tbody></table>
     <table class="sl" style="width:100%;margin-top:26px"><tr><td style="width:50%;text-align:center;padding:0 20px"><div style="border-top:1px solid #1d2420;padding-top:4px;font-size:10px">Supervisão operacional</div></td><td style="text-align:center;padding:0 20px"><div style="border-top:1px solid #1d2420;padding-top:4px;font-size:10px">Gestão ${esc(contrato.cliente||'do cliente')}</div></td></tr></table>
-    <p style="font-size:8.5px;color:${mut};margin-top:10px;border-top:1px solid #e6e9e7;padding-top:5px">Cobertura = dias com check list ÷ dias do período (até hoje). % em ordem = (containers verificados − containers com problema) ÷ verificados. Situação atual conforme Manutenção de Containers. Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
+    <p style="font-size:8.5px;color:${mut};margin-top:10px;border-top:1px solid #e6e9e7;padding-top:5px">Cobertura = dias com check list ÷ dias do período (até hoje). % em ordem = (containers verificados − containers com problema) ÷ verificados. Situação atual conforme Manutenção de Containers. Gerado pelo sistema em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
 }
 async function gerarPdfChecklist(){
   const P = periodoOp('ck'), nome = `Check_list_containers_${P.de||'inicio'}_a_${P.ate||'hoje'}.pdf`;
@@ -3488,7 +3488,7 @@ function relOpHTML(tipo){
       <td style="vertical-align:top">${h2('Por turno')}<table style="width:100%;border-collapse:collapse"><thead><tr>${th('Turno')}${resHead}${th('Total',1)}${F?th('Planej.',1)+th('%',1):''}</tr></thead><tbody>${linT}</tbody></table></td></tr></table>
     ${h2('Por operador')}<table style="width:100%;border-collapse:collapse"><thead><tr>${th('Operador')}${th('Turno')}${resHead}${th('Total',1)}${th('Dias',1)}${th('Média/dia',1)}${F?th('Planejado',1)+th('% realizado',1):''}</tr></thead><tbody>${linO||'<tr><td colspan="12">Sem operadores.</td></tr>'}${l.length?totRow(2, td(opDias(l))+td('')+(F?td(num(plan(l),0))+td(pctTxt(l)):'')):''}</tbody></table>
     ${h2('Por dia')}<table style="width:100%;border-collapse:collapse"><thead><tr>${th('Data')}${resHead}${th('Total',1)}${th('Operadores',1)}${F?th('Planejado',1)+th('% realizado',1):''}</tr></thead><tbody>${linD||'<tr><td colspan="12">Nenhum lançamento no período.</td></tr>'}${l.length?totRow(1, td('')+(F?td(num(plan(l),0))+td(pctTxt(l)):'')):''}</tbody></table>
-    <p style="font-size:8.5px;color:${mut};margin-top:10px;border-top:1px solid #e6e9e7;padding-top:5px">${F?`Planejado = ${meta} fardos × cada dia trabalhado por colaborador (dias com lançamento). Cores: verde ≥ 100% · laranja 85–99% · vermelho &lt; 85%. `:''}Dados lançados a partir das fichas diárias de contagem. Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
+    <p style="font-size:8.5px;color:${mut};margin-top:10px;border-top:1px solid #e6e9e7;padding-top:5px">${F?`Planejado = ${meta} fardos × cada dia trabalhado por colaborador (dias com lançamento). Cores: verde ≥ 100% · laranja 85–99% · vermelho &lt; 85%. `:''}Dados lançados a partir das fichas diárias de contagem. Gerado pelo sistema em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
 }
 async function gerarRelOp(tipo){
   const F = tipo==='fardos', P = periodoOp(F?'pf':'rt'), nome = `${F?'Producao_fardos':'Retirada_coletores'}_${P.de||'inicio'}_a_${P.ate||'hoje'}.pdf`;
@@ -3637,7 +3637,7 @@ function fichaPrensaHTML(){
       <td style="border:1px solid #c9d1cc;padding:6px 9px;width:52%;height:58px;vertical-align:top"><span style="color:${mut};font-size:10px">OBSERVAÇÕES (paradas da prensa, falta de material, etc.)</span></td>
       <td style="border:1px solid #c9d1cc;padding:6px 9px;vertical-align:bottom;text-align:center"><div style="border-top:1px solid #44504a;margin:0 10px;padding-top:3px">Assinatura do prensista</div></td>
       <td style="border:1px solid #c9d1cc;padding:6px 9px;vertical-align:bottom;text-align:center"><div style="border-top:1px solid #44504a;margin:0 10px;padding-top:3px">Líder / supervisor</div></td></tr></table>
-    <div style="font-size:9px;color:${mut};margin-top:5px">Após o turno: lançar os totais em SGC → Operação → Prensagem – lançamento. Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</div></div>`;
+    <div style="font-size:9px;color:${mut};margin-top:5px">Após o turno: lançar os totais no sistema → Operação → Prensagem – lançamento. Gerado pelo sistema em ${new Date().toLocaleString('pt-BR')}.</div></div>`;
   return { html: `<div>${ops.map(pagina).join('')}</div>`, n: ops.length };
 }
 async function gerarFichasPrensa(){
@@ -3727,7 +3727,7 @@ function fichaRetiradaHTML(){
       <td style="border:1px solid #c9d1cc;padding:6px 9px;width:52%;height:52px;vertical-align:top"><span style="color:${mut};font-size:10px">OBSERVAÇÕES (coletor danificado, empilhadeira parada, etc.)</span></td>
       <td style="border:1px solid #c9d1cc;padding:6px 9px;vertical-align:bottom;text-align:center"><div style="border-top:1px solid #44504a;margin:0 10px;padding-top:3px">Assinatura do operador</div></td>
       <td style="border:1px solid #c9d1cc;padding:6px 9px;vertical-align:bottom;text-align:center"><div style="border-top:1px solid #44504a;margin:0 10px;padding-top:3px">Líder / supervisor</div></td></tr></table>
-    <div style="font-size:9px;color:${mut};margin-top:5px">Após o turno: lançar os totais em SGC → Operação → Coletores – lançamento. Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</div></div>`;
+    <div style="font-size:9px;color:${mut};margin-top:5px">Após o turno: lançar os totais no sistema → Operação → Coletores – lançamento. Gerado pelo sistema em ${new Date().toLocaleString('pt-BR')}.</div></div>`;
   return { html: `<div>${ops.map(pagina).join('')}</div>`, n: ops.length };
 }
 async function gerarFichasRetirada(){
@@ -3850,7 +3850,7 @@ function relDispHTML(d){
     <div style="font-size:14px;font-weight:700;margin:16px 0 6px">Evolução – últimos 15 dias (% disponível)</div>
     ${barrasDispHTML(serie, meta, 110, 724)}
     <div style="font-size:9.5px;color:${mut};display:flex;gap:16px;margin-top:4px"><span><b style="color:${verde}">■</b> na meta</span><span><b style="color:${lar}">■</b> até 10 pontos abaixo</span><span><b style="color:${verm}">■</b> mais de 10 pontos abaixo</span></div>
-    <p style="font-size:9px;color:${mut};margin-top:12px">Disponibilidade = equipamentos disponíveis ÷ equipamentos ativos (sem inativos/condenados). O dia atual usa a situação do cadastro; dias anteriores são calculados pelas manutenções lançadas. Gerado pelo SGC.</p></div></div>`;
+    <p style="font-size:9px;color:${mut};margin-top:12px">Disponibilidade = equipamentos disponíveis ÷ equipamentos ativos (sem inativos/condenados). O dia atual usa a situação do cadastro; dias anteriores são calculados pelas manutenções lançadas. Gerado pelo sistema.</p></div></div>`;
 }
 async function gerarPdfDisp(){
   const d = est.dispDia || hoje(); if(!L('equipamentos').filter(ativoEquip).length){ alert('Cadastre os equipamentos antes de gerar o relatório.'); return; }
@@ -3941,7 +3941,7 @@ function relDiarioHTML(d){
     <table class="relTab" style="border-collapse:collapse;font-size:9.5px;width:60%"><thead><tr><th ${th}>Tipo</th><th ${th}>Total</th><th ${th}>Disponíveis</th><th ${th}>Indisponíveis</th><th ${th}>% disp.</th></tr></thead><tbody>${lEq}<tr style="background:#f3f5f4;font-weight:700"><td>Total</td><td ${tr}>${R.tot}</td><td ${tr}>${R.disp}</td><td ${tr}>${R.man+R.par}</td><td ${tr}>${R.pct===null?'—':brN(R.pct,1)+'%'}</td></tr></tbody></table>
     ${foraEq?`<p style="font-size:10px;margin:5px 0 0"><b>Indisponíveis:</b> ${foraEq}</p>`:''}
     ${lImp?`${h2('Improdutividade')}<p style="font-size:10.5px;margin:0">${lImp}</p>`:''}
-    <p style="font-size:9px;color:${mut};margin-top:12px">Efetivo pelo calendário de ocorrências do RH (presença do dia) comparado ao quadro previsto por função e turno. Produção pelas áreas do Lado AR/Terra concluídas no dia e pelas Atividades diárias. Ordens de serviço pela data de fim (fechamentos até 06h contam para o turno da noite anterior). Produtividade = m² concluídos ÷ operadores de roçadeira, tratoristas e jardineiros presentes. Disponibilidade pelo cadastro e manutenções dos equipamentos. Gerado pelo SGC.</p></div></div>`;
+    <p style="font-size:9px;color:${mut};margin-top:12px">Efetivo pelo calendário de ocorrências do RH (presença do dia) comparado ao quadro previsto por função e turno. Produção pelas áreas do Lado AR/Terra concluídas no dia e pelas Atividades diárias. Ordens de serviço pela data de fim (fechamentos até 06h contam para o turno da noite anterior). Produtividade = m² concluídos ÷ operadores de roçadeira, tratoristas e jardineiros presentes. Disponibilidade pelo cadastro e manutenções dos equipamentos. Gerado pelo sistema.</p></div></div>`;
 }
 function telaRelDiario(){
   const d = est.relDia ||= addDias(hoje(), -1), D = dadosDiario(d), R = D.disp, pcEf = D.previsto ? D.presentes/D.previsto*100 : null;
@@ -4757,7 +4757,7 @@ function mostrarLogin(modo){
   telaLogin.hidden = false;
   $('#fLogin').hidden = modo==='senha';
   $('#fNovaSenha').hidden = modo!=='senha';
-  $('#loginTitulo').textContent = modo==='senha' ? 'Criar senha de acesso' : 'SGC – Gerenciamento de Contratos';
+  $('#loginTitulo').textContent = modo==='senha' ? 'Criar senha de acesso' : 'Contratos Serviços Privados';
 }
 async function entrarNoSistema(session){
   telaLogin.hidden = true;
