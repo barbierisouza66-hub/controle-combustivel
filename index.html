@@ -268,7 +268,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '11.7';
+const VERSAO = '11.8';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -351,6 +351,7 @@ const serieEq = r => r?.serie!==undefined ? (r.serie||'') : (r?.placa && !ehPlac
 // Tipos de equipamento: só os já cadastrados neste contrato (contrato sem equipamento usa a lista padrão)
 const tiposDoContrato = () => { const t = [...new Set(L('equipamentos').map(tipoEquip).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')); return t.length ? t : TIPOS_EQ; };
 const ehContainer = e => /container/i.test(e?.tipo||'');
+const SETORES_CONT = ['Acondicionamento','Central de Resíduos','Depósito','Doca 11','Doca 13','Dosimetria','Fast','Lácteo Pós','Manutenção','Qualidade','Químicos','Restaurante','Terceiros','Triblender','Utilidades'];
 const CORES_CONT = ['Azul','Amarelo','Cinza','Preto','Vermelho'], HEX_COR = { Azul:'#1d5fbf', Amarelo:'#f2c200', Cinza:'#8a9199', Preto:'#1d1d1d', Vermelho:'#c62828' };
 const corTag = c => c ? `<span style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap"><span style="width:11px;height:11px;border-radius:50%;background:${HEX_COR[c]||'#ccc'};border:1px solid #0003;display:inline-block"></span>${esc(c)}</span>` : '';
 const ativoFrota = e => ativoEquip(e) && !ehContainer(e);   // containers têm módulo próprio e não entram na disponibilidade da frota
@@ -461,11 +462,11 @@ const ENT = {
 
   equipamentos: { nome:'equipamento', titulo:r=>`${r.codigo}${r.controle?' (int. '+r.controle+')':''} – ${tipoEquip(r)}${r.modelo?' ('+r.modelo+')':''}`, ordem:(a,b)=>String(a.codigo).localeCompare(b.codigo), campos:[
       {k:'codigo',l:'Frota',req:1},{k:'controle',l:'Nº de controle interno'},{k:'tipo',l:'Tipo (escolha da lista ou digite um novo)',t:'list',op:tiposDoContrato},{k:'modelo',l:'Marca / Modelo (escolha da lista ou digite)',t:'list',op:()=>[...new Set(L('equipamentos').map(e=>e.modelo).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'))},{k:'placa',l:'Placa'},{k:'serie',l:'Nº de série / chassi'},
-      {k:'combustivel',l:'Combustível padrão',t:'select',op:OPT_COMB},{k:'horimetro',l:'Horímetro / Km atual',t:'number',step:'0.1'},{k:'situacao',l:'Situação',t:'select',op:SIT_EQ},{k:'cor',l:'Cor do container',t:'select',op:CORES_CONT,vazio:'Selecione a cor…',se:o=>ehContainer(o)}],
+      {k:'combustivel',l:'Combustível padrão',t:'select',op:OPT_COMB},{k:'horimetro',l:'Horímetro / Km atual',t:'number',step:'0.1'},{k:'situacao',l:'Situação',t:'select',op:SIT_EQ},{k:'cor',l:'Cor do container',t:'select',op:CORES_CONT,vazio:'Selecione a cor…',se:o=>ehContainer(o)},{k:'setor',l:'Setor (local do container)',t:'select',op:SETORES_CONT,vazio:'Selecione o setor…',se:o=>ehContainer(o)}],
     paraForm:r=>({ situacao:sitEquip(r), tipo:tipoEquip(r), placa:placaEq(r), serie:serieEq(r) }),
     antesSalvar:o=>{ o.placa = String(o.placa||'').toUpperCase().replace(/[\s-]/g,''); return o; },
     manter:['crlv','opac'],
-    cols:[col('Frota',r=>r.codigo),col('Nº controle interno',r=>r.controle),col('Tipo',r=>tipoEquip(r)),col('Modelo',r=>r.modelo),col('Placa',r=>placaEq(r)),col('Nº de série',r=>serieEq(r)),col('Combustível',r=>r.combustivel),col('Horímetro',r=>r.horimetro?num(r.horimetro,1):'',{n:1}),col('Cor',r=>ehContainer(r)?corTag(r.cor):'',{html:1}),col('Situação',r=>sitTag(sitEquip(r)),{html:1})] },
+    cols:[col('Frota',r=>r.codigo),col('Nº controle interno',r=>r.controle),col('Tipo',r=>tipoEquip(r)),col('Modelo',r=>r.modelo),col('Placa',r=>placaEq(r)),col('Nº de série',r=>serieEq(r)),col('Combustível',r=>r.combustivel),col('Horímetro',r=>r.horimetro?num(r.horimetro,1):'',{n:1}),col('Cor',r=>ehContainer(r)?corTag(r.cor):'',{html:1}),col('Setor',r=>ehContainer(r)?(r.setor||''):''),col('Situação',r=>sitTag(sitEquip(r)),{html:1})] },
 
   quadro: { nome:'função no quadro', titulo:r=>`${r.funcao} – ${turnoDe(r)}`, ordem:(a,b)=>String(a.funcao).localeCompare(b.funcao) || turnoDe(a).localeCompare(turnoDe(b)), campos:[
       {k:'funcao',l:'Função',t:'list',op:funcoes,req:1},{k:'turno',l:'Turno',t:'select',op:['Diurno','Noturno']},{k:'previsto',l:'Quantidade prevista',t:'number',step:'1',req:1},{k:'obs',l:'Observação'}],
@@ -731,15 +732,16 @@ const probsDe = r => Array.isArray(r?.problemas) ? r.problemas : [];
 function linhasProbs(f){
   const h = f.elements.problemas, box = f.querySelector('[data-probs="problemas"]'); if(!h || !box) return;
   let l = []; try{ l = JSON.parse(h.value||'[]'); }catch(e){ l = []; }
-  const cs = containers(), opC = id => cs.map(c=>`<option value="${esc(c.id)}" ${c.id===id?'selected':''}>${esc(c.codigo)}</option>`).join('');
+  const cs = containers(), opC = id => cs.map(c=>`<option value="${esc(c.id)}" ${c.id===id?'selected':''}>${esc(c.codigo)}${c.setor?' – '+esc(c.setor):''}</option>`).join('');
   box.innerHTML = l.length ? l.map((p,i)=>`<div class="filtros" style="margin:4px 0;gap:6px" data-i="${i}">
       <select data-pk="equipId" style="min-width:120px"><option value="">Patrimônio…</option>${opC(p.equipId)}</select>
+      <select data-pk="setor" title="Setor onde o container está"><option value="">Setor…</option>${SETORES_CONT.map(x=>`<option ${x===p.setor?'selected':''}>${esc(x)}</option>`).join('')}</select>
       <select data-pk="defeito">${DEFEITOS_CONT.map(d=>`<option ${d===nomeDef(p.defeito)?'selected':''}>${esc(d)}</option>`).join('')}</select>
       <select data-pk="fora"><option value="Sim" ${p.fora!=='Não'?'selected':''}>Fora de uso</option><option value="Não" ${p.fora==='Não'?'selected':''}>Pode continuar em uso</option></select>
       <input data-pk="obs" placeholder="Observação (opcional)" value="${esc(p.obs||'')}" style="flex:1;min-width:140px">
       <button type="button" data-delprob="${i}" title="Remover">✕</button><div class="s" data-desc style="flex-basis:100%;margin:-2px 0 4px;font-size:12px;color:var(--mut,#5f6b65)">${DESC_DEF[p.defeito]?'ℹ️ '+DESC_DEF[p.defeito]:''}</div></div>`).join('') : '<p class="info" style="margin:0">Nenhum container com problema. 👍</p>';
   const salvar = () => { h.value = JSON.stringify(l); f.dispatchEvent(new Event('input')); };
-  box.querySelectorAll('[data-i]').forEach(row=>{ const i = +row.dataset.i; row.querySelectorAll('[data-pk]').forEach(el=>el.addEventListener(el.tagName==='INPUT'?'input':'change', e=>{ e.stopPropagation(); l[i][el.dataset.pk] = el.value; if(el.dataset.pk==='defeito'){ const d = row.querySelector('[data-desc]'); if(d) d.textContent = DESC_DEF[el.value] ? 'ℹ️ '+DESC_DEF[el.value] : ''; } salvar(); })); });
+  box.querySelectorAll('[data-i]').forEach(row=>{ const i = +row.dataset.i; row.querySelectorAll('[data-pk]').forEach(el=>el.addEventListener(el.tagName==='INPUT'?'input':'change', e=>{ e.stopPropagation(); l[i][el.dataset.pk] = el.value; if(el.dataset.pk==='equipId'){ const st = contDe(el.value)?.setor || ''; l[i].setor = st; const ss = row.querySelector('[data-pk="setor"]'); if(ss) ss.value = st; } if(el.dataset.pk==='defeito'){ const d = row.querySelector('[data-desc]'); if(d) d.textContent = DESC_DEF[el.value] ? 'ℹ️ '+DESC_DEF[el.value] : ''; } salvar(); })); });
   box.querySelectorAll('[data-delprob]').forEach(b=>b.addEventListener('click', ()=>{ l.splice(+b.dataset.delprob,1); salvar(); linhasProbs(f); }));
   const add = f.querySelector('[data-addprob="problemas"]');
   if(add && !add.dataset.ok){ add.dataset.ok = 1; add.addEventListener('click', ()=>{ let a = []; try{ a = JSON.parse(h.value||'[]'); }catch(e){} a.push({ equipId:'', defeito:DEFEITOS_CONT[0], fora:'Sim', obs:'' }); h.value = JSON.stringify(a); linhasProbs(f); f.dispatchEvent(new Event('input')); }); }
@@ -767,7 +769,7 @@ ENT.checklist = { nome:'check list de containers', data:'data', campos:[
     let n = 0;
     for(const p of probsDe(o)){
       if(L('mancont').some(m=>m.equipId===p.equipId && m.status!=='Concluída')) continue;
-      await gravar('mancont', { abertura:o.data, equipId:p.equipId, tipo:'Corretiva', defeito:p.defeito, status:'Aberta', parado:p.fora==='Não'?'Não':'Sim', servico:'', responsavel:'', pecas:'', custo:'', obs:`Aberta pelo check list de ${dataBR(o.data)}${p.obs?' – '+p.obs:''}`, criadoPor:o.criadoPor||'' });
+      await gravar('mancont', { abertura:o.data, equipId:p.equipId, tipo:'Corretiva', defeito:p.defeito, status:'Aberta', parado:p.fora==='Não'?'Não':'Sim', servico:'', responsavel:'', pecas:'', custo:'', obs:`Aberta pelo check list de ${dataBR(o.data)}${p.setor?' – setor '+p.setor:''}${p.obs?' – '+p.obs:''}`, criadoPor:o.criadoPor||'' });
       await situacaoContainer(p.equipId); n++;
     }
     return n ? `Salvo! ${n} manutenção(ões) de container aberta(s) automaticamente.` : '';
@@ -775,7 +777,7 @@ ENT.checklist = { nome:'check list de containers', data:'data', campos:[
   cols:[col('Data',r=>dataBR(r.data)),col('Responsável',r=>r.colabId?nomeColabH(r.colabId):'',{html:1}),
     col('Verificados',r=>r.verificados||'',{n:1,tot:l=>num(soma(l,r=>r.verificados),0)}),col('Com problema',r=>probsDe(r).length||'',{n:1,tot:l=>num(soma(l,r=>probsDe(r).length),0)}),
     col('% em ordem',r=>{ if(!+r.verificados) return ''; const p = (+r.verificados-probsDe(r).length)/+r.verificados*100; return tag(num(p,0)+'%', p>=95?'':p>=85?'w':'d'); },{n:1,html:1}),
-    col('Patrimônios com problema',r=>probsDe(r).map(p=>`<b>${esc(contDe(p.equipId)?.codigo||'?')}</b> <span class="s">${esc(p.defeito||'')}${p.fora==='Não'?'':' · fora de uso'}</span>`).join('<br>'),{html:1}),col('Observação',r=>r.obs)] };
+    col('Patrimônios com problema',r=>probsDe(r).map(p=>`<b>${esc(contDe(p.equipId)?.codigo||'?')}</b> <span class="s">${p.setor?esc(p.setor)+' · ':''}${esc(p.defeito||'')}${p.fora==='Não'?'':' · fora de uso'}</span>`).join('<br>'),{html:1}),col('Observação',r=>r.obs)] };
 ENT.frequencia = { nome:'frequência', data:'data', campos:[], cols:[] };
 // Ocorrências antigas tinham só "tipo": aqui viram situação/motivo/atestado.
 function situacaoOc(r){
@@ -2211,9 +2213,9 @@ function telaMancont(){
 function telaListaCont(){
   const cs = containers(), aberta = id => L('mancont').filter(m=>m.equipId===id && m.status!=='Concluída').sort((a,b)=>String(a.abertura).localeCompare(b.abertura))[0];
   const linhas = cs.map(c=>{ const m = aberta(c.id), n = L('mancont').filter(x=>x.equipId===c.id).length, cu = soma(L('mancont').filter(x=>x.equipId===c.id), x=>x.custo), s2 = sitEquip(c);
-    return `<tr><td><b>${esc(c.codigo)}</b></td><td>${esc(c.modelo||'')}</td><td>${corTag(c.cor)}</td><td>${tag(s2==='Operando'?'Disponível':s2, s2==='Operando'?'':s2==='Parado'?'d':'w')}</td><td>${m?`${tagDias(diasReparo(m))} <span class="s">${esc(m.defeito||'')}</span>`:''}</td><td class="num">${n||''}</td><td class="num">${cu?brl(cu):''}</td></tr>`; }).join('');
-  return `<div class="card"><h2>Containers (${cs.length})</h2><p class="info">Para incluir ou alterar containers use Cadastros → Equipamentos com o tipo <b>Container</b>.${cs.length?` Por cor: ${[...CORES_CONT, ''].map(k=>{ const n = cs.filter(c=>(c.cor||'')===k).length; return n ? (k?corTag(k):'sem cor') + ` <b>${n}</b>` : ''; }).filter(Boolean).join(' · ')}.`:''}</p>
-    <div class="tabela-wrap"><table><thead><tr><th>Patrimônio</th><th>Modelo</th><th>Cor</th><th>Situação</th><th>Manutenção aberta</th><th class="num">Manutenções</th><th class="num">Custo total</th></tr></thead><tbody>${linhas||'<tr><td class="vazio" colspan="7">Nenhum container cadastrado.</td></tr>'}</tbody></table></div></div>`;
+    return `<tr><td><b>${esc(c.codigo)}</b></td><td>${esc(c.modelo||'')}</td><td>${corTag(c.cor)}</td><td>${esc(c.setor||'')}</td><td>${tag(s2==='Operando'?'Disponível':s2, s2==='Operando'?'':s2==='Parado'?'d':'w')}</td><td>${m?`${tagDias(diasReparo(m))} <span class="s">${esc(m.defeito||'')}</span>`:''}</td><td class="num">${n||''}</td><td class="num">${cu?brl(cu):''}</td></tr>`; }).join('');
+  return `<div class="card"><h2>Containers (${cs.length})</h2><p class="info">Para incluir ou alterar containers use Cadastros → Equipamentos com o tipo <b>Container</b>.${cs.length?` Por cor: ${[...CORES_CONT, ''].map(k=>{ const n = cs.filter(c=>(c.cor||'')===k).length; return n ? (k?corTag(k):'sem cor') + ` <b>${n}</b>` : ''; }).filter(Boolean).join(' · ')}.<br>Por setor: ${[...SETORES_CONT, ''].map(k=>{ const n = cs.filter(c=>(c.setor||'')===k).length; return n ? `${k?esc(k):'sem setor'} <b>${n}</b>` : ''; }).filter(Boolean).join(' · ')}.`:''}</p>
+    <div class="tabela-wrap"><table><thead><tr><th>Patrimônio</th><th>Modelo</th><th>Cor</th><th>Setor</th><th>Situação</th><th>Manutenção aberta</th><th class="num">Manutenções</th><th class="num">Custo total</th></tr></thead><tbody>${linhas||'<tr><td class="vazio" colspan="8">Nenhum container cadastrado.</td></tr>'}</tbody></table></div></div>`;
 }
 function prepMancont(){
   const P = periodoCont();
@@ -2367,10 +2369,10 @@ function dadosChecklist(){
   const comCheck = new Set(l.map(r=>r.data)), faltam = dias.filter(d=>!comCheck.has(d));
   const probs = l.flatMap(r=>probsDe(r).map(p=>({ ...p, data:r.data, colabId:r.colabId })));
   const verif = soma(l, r=>r.verificados), porDef = agrupa(probs, p=>p.defeito||'—', ()=>1);
-  const porCont = Object.values(probs.reduce((g,p)=>{ const x = (g[p.equipId] ||= { id:p.equipId, n:0, defs:new Set(), ult:'' }); x.n++; x.defs.add(p.defeito); if(p.data>x.ult) x.ult = p.data; return g; }, {})).sort((a,b)=>b.n-a.n || String(contDe(a.id)?.codigo).localeCompare(String(contDe(b.id)?.codigo)));
+  const porCont = Object.values(probs.reduce((g,p)=>{ const x = (g[p.equipId] ||= { id:p.equipId, n:0, defs:new Set(), ult:'', setor:'' }); x.n++; if(p.data>=x.ult) x.setor = p.setor || x.setor; x.defs.add(p.defeito); if(p.data>x.ult) x.ult = p.data; return g; }, {})).sort((a,b)=>b.n-a.n || String(contDe(a.id)?.codigo).localeCompare(String(contDe(b.id)?.codigo)));
   const manAberta = id => L('mancont').find(m=>m.equipId===id && m.status!=='Concluída'), manConc = (id, de) => L('mancont').filter(m=>m.equipId===id && m.status==='Concluída' && m.conclusao>=de).sort((a,b)=>String(b.conclusao).localeCompare(String(a.conclusao)))[0];
-  const porResp = agrupa(l, r=>L('colaboradores').find(c=>c.id===r.colabId)?.nome || '—', ()=>1);
-  return { P, l, dias, comCheck, faltam, probs, verif, porDef, porCont, rep:porCont.filter(x=>x.n>=2), manAberta, manConc, porResp, tot:containers().length, fora:probs.filter(p=>p.fora!=='Não').length };
+  const porResp = agrupa(l, r=>L('colaboradores').find(c=>c.id===r.colabId)?.nome || '—', ()=>1), setorP = p => p.setor || contDe(p.equipId)?.setor || 'Sem setor', porSetor = agrupa(probs, setorP, ()=>1);
+  return { P, l, dias, comCheck, faltam, probs, verif, porDef, porCont, porSetor, setorP, rep:porCont.filter(x=>x.n>=2), manAberta, manConc, porResp, tot:containers().length, fora:probs.filter(p=>p.fora!=='Não').length };
 }
 function relChecklistHTML(){
   const D = dadosChecklist(), P = D.P, verde='#1f6f4a', lar='#d97706', verm='#b42318', azul='#0b4f8f', mut='#5f6b65';
@@ -2382,10 +2384,10 @@ function relChecklistHTML(){
   const mx = Math.max(1, ...D.porDef.map(x=>x[1]));
   const barras = D.porDef.map(([k,v])=>`<tr><td style="font-size:10px;padding:3px 8px 3px 0;white-space:nowrap">${esc(k)}</td><td style="width:200px"><div style="height:12px;background:${azul};border-radius:2px;width:${Math.max(4,Math.round(v/mx*190))}px"></div></td><td style="font-size:10px;padding-left:6px">${v}</td><td style="font-size:9.5px;color:${mut};padding-left:6px">${brN(v/D.probs.length*100,0)}%</td></tr>`).join('');
   const linD = D.l.map((r,i)=>{ const v = +r.verificados||0, n = probsDe(r).length, p = v ? (v-n)/v*100 : null;
-    return `<tr style="${i%2?'background:#f7f9f8':''}"><td>${dataBR(r.data)}</td><td>${esc(L('colaboradores').find(c=>c.id===r.colabId)?.nome||'')}</td><td style="text-align:right">${v}</td><td style="text-align:right">${n||''}</td><td style="text-align:right;font-weight:700;color:${cor(p,95,85)}">${p===null?'':brN(p,0)+'%'}</td><td>${probsDe(r).map(x=>`<b>${cod(x.equipId)}</b> ${esc(x.defeito||'')}${x.fora==='Não'?'':' <span style="color:'+verm+'">(fora de uso)</span>'}${x.obs?' – '+esc(x.obs):''}`).join('<br>')||'<span style="color:'+verde+'">Nenhum problema</span>'}</td></tr>`; }).join('');
+    return `<tr style="${i%2?'background:#f7f9f8':''}"><td>${dataBR(r.data)}</td><td>${esc(L('colaboradores').find(c=>c.id===r.colabId)?.nome||'')}</td><td style="text-align:right">${v}</td><td style="text-align:right">${n||''}</td><td style="text-align:right;font-weight:700;color:${cor(p,95,85)}">${p===null?'':brN(p,0)+'%'}</td><td>${probsDe(r).map(x=>`<b>${cod(x.equipId)}</b> ${D.setorP(x)!=='Sem setor'?'<span style="color:'+mut+'">['+esc(D.setorP(x))+']</span> ':''}${esc(x.defeito||'')}${x.fora==='Não'?'':' <span style="color:'+verm+'">(fora de uso)</span>'}${x.obs?' – '+esc(x.obs):''}`).join('<br>')||'<span style="color:'+verde+'">Nenhum problema</span>'}</td></tr>`; }).join('');
   const linC = D.porCont.map((x,i)=>{ const a = D.manAberta(x.id), c = !a && D.manConc(x.id, P.de||'');
     const sit = a ? `<span style="color:${lar};font-weight:700">Em manutenção</span> <span style="color:${mut}">desde ${dataBR(a.abertura)}</span>` : c ? `<span style="color:${verde};font-weight:700">Reparado</span> <span style="color:${mut}">em ${dataBR(c.conclusao)}</span>` : `<span style="color:${verm};font-weight:700">Sem manutenção aberta</span>`;
-    return `<tr style="${i%2?'background:#f7f9f8':''}"><td style="font-weight:700">${cod(x.id)}</td><td style="text-align:right;${x.n>=2?'color:'+verm+';font-weight:700':''}">${x.n}</td><td>${[...x.defs].map(esc).join(', ')}</td><td>${dataBR(x.ult)}</td><td>${sit}</td></tr>`; }).join('');
+    return `<tr style="${i%2?'background:#f7f9f8':''}"><td style="font-weight:700">${cod(x.id)}</td><td>${esc(x.setor || contDe(x.id)?.setor || '')}</td><td style="text-align:right;${x.n>=2?'color:'+verm+';font-weight:700':''}">${x.n}</td><td>${[...x.defs].map(esc).join(', ')}</td><td>${dataBR(x.ult)}</td><td>${sit}</td></tr>`; }).join('');
   const semMan = D.porCont.filter(x=>!D.manAberta(x.id) && !D.manConc(x.id, P.de||'')).length;
   const resumo = D.l.length ? `No período de ${periodo} foram realizados <b>${D.l.length} check list(s)</b> em ${D.comCheck.size} de ${D.dias.length} dia(s) (<b>${brN(cobertura,0)}% de cobertura</b>), com <b>${num(D.verif,0)} verificações</b> de containers (média de ${num(D.verif/D.l.length,0)} por dia, frota de ${D.tot}). Foram apontados <b>${D.probs.length} problema(s)</b> em <b>${D.porCont.length} container(s)</b>${D.probs.length?`, sendo o mais frequente <b>${esc(String(D.porDef[0][0]).toLowerCase())}</b> (${D.porDef[0][1]})`:''}. ${D.rep.length?`${D.rep.length} container(s) foram apontados mais de uma vez. `:''}${D.faltam.length?`<b>${D.faltam.length} dia(s) ficaram sem check list.</b>`:'Não houve dia sem check list.'}${semMan?` Atenção: ${semMan} container(s) com problema estão sem manutenção aberta.`:''}` : `Não há check list registrado no período de ${periodo}.`;
   return `<div id="relCk" style="width:760px"><style>#relCk td,#relCk th{padding:3px 6px;border-bottom:1px solid #e6e9e7;font-size:9.5px;vertical-align:top;text-transform:none;letter-spacing:0}#relCk table.sl td{border:none}</style><div style="width:760px;padding:10px 18px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff">
@@ -2399,10 +2401,11 @@ function relChecklistHTML(){
       ${box('Problemas apontados', D.probs.length, `${D.porCont.length} container(s) · ${D.fora} fora de uso`, D.probs.length?lar:verde)}
       ${box('Containers em ordem', emOrdem===null?'—':brN(emOrdem,1)+'%', 'das verificações sem problema', cor(emOrdem,95,85))}</tr></table>
     ${h2('Resumo')}<p style="font-size:11px;line-height:1.5;margin:0">${resumo}</p>
+    ${D.porSetor.length?`${h2('Problemas por setor')}<table class="sl">${D.porSetor.map(([k,v])=>`<tr><td style="font-size:10px;padding:3px 8px 3px 0;white-space:nowrap">${esc(k)}</td><td style="width:220px"><div style="height:12px;background:${lar};border-radius:2px;width:${Math.max(4,Math.round(v/Math.max(1,...D.porSetor.map(x=>x[1]))*210))}px"></div></td><td style="font-size:10px;padding-left:6px">${v}</td><td style="font-size:9.5px;color:${mut};padding-left:6px">${brN(v/D.probs.length*100,0)}%</td></tr>`).join('')}</table>`:''}
     <table class="sl" style="width:100%"><tr><td style="vertical-align:top;width:58%">${h2('Problemas por tipo')}${barras?`<table class="sl">${barras}</table>`:'<p style="font-size:10.5px;color:'+verde+';margin:0">Nenhum problema apontado.</p>'}</td>
       <td style="vertical-align:top">${h2('Responsáveis')}<table class="sl">${D.porResp.map(([k,v])=>`<tr><td style="font-size:10px;padding:2px 8px 2px 0">${esc(k)}</td><td style="font-size:10px;font-weight:700">${v} check list(s)</td></tr>`).join('')||'<tr><td style="font-size:10px">—</td></tr>'}</table>
       ${D.faltam.length?`${h2('Dias sem check list')}<p style="font-size:10px;color:${verm};margin:0;line-height:1.5">${D.faltam.map(d=>dataBR(d).slice(0,5)).join(' · ')}</p>`:''}</td></tr></table>
-    ${h2('Containers com problema identificado')}${linC?`<table style="width:100%;border-collapse:collapse"><thead><tr>${th('Patrimônio')}${th('Vezes',1)}${th('Problema(s)')}${th('Último apontamento')}${th('Situação atual')}</tr></thead><tbody>${linC}</tbody></table>`:'<p style="font-size:10.5px;color:'+verde+';margin:0">Nenhum container com problema no período.</p>'}
+    ${h2('Containers com problema identificado')}${linC?`<table style="width:100%;border-collapse:collapse"><thead><tr>${th('Patrimônio')}${th('Setor')}${th('Vezes',1)}${th('Problema(s)')}${th('Último apontamento')}${th('Situação atual')}</tr></thead><tbody>${linC}</tbody></table>`:'<p style="font-size:10.5px;color:'+verde+';margin:0">Nenhum container com problema no período.</p>'}
     ${h2('Check lists realizados')}<table style="width:100%;border-collapse:collapse"><thead><tr>${th('Data')}${th('Responsável')}${th('Verificados',1)}${th('Com problema',1)}${th('% em ordem',1)}${th('Patrimônios com problema')}</tr></thead><tbody>${linD||'<tr><td colspan="6">Nenhum check list no período.</td></tr>'}</tbody></table>
     <table class="sl" style="width:100%;margin-top:26px"><tr><td style="width:50%;text-align:center;padding:0 20px"><div style="border-top:1px solid #1d2420;padding-top:4px;font-size:10px">Supervisão operacional</div></td><td style="text-align:center;padding:0 20px"><div style="border-top:1px solid #1d2420;padding-top:4px;font-size:10px">Gestão ${esc(contrato.cliente||'do cliente')}</div></td></tr></table>
     <p style="font-size:8.5px;color:${mut};margin-top:10px;border-top:1px solid #e6e9e7;padding-top:5px">Cobertura = dias com check list ÷ dias do período (até hoje). % em ordem = (containers verificados − containers com problema) ÷ verificados. Situação atual conforme Manutenção de Containers. Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
@@ -2426,7 +2429,7 @@ function telaChecklist(){
     <p class="info">Feito todo dia pela Supervisora ou pela Administração: informe quantos containers foram verificados e adicione uma linha para cada container com problema, pelo número de patrimônio. Com <b>"Abrir manutenção = Sim"</b>, cada container com problema ganha uma manutenção aberta em <b>Manutenção de Containers</b> (se já não tiver uma em aberto).</p>
     <div class="kpis">${kpi('Check lists no período', l.length, `${comCheck.size} de ${diasMes.length} dia(s)`)}${kpi('Dias sem check list', faltam.length, faltam.length?faltam.slice(-4).map(d=>dataBR(d).slice(0,5)).join(', ')+(faltam.length>4?'…':''):'nenhum')}
       ${kpi('Containers verificados', num(verif,0), l.length?`média ${num(verif/l.length,0)} por check list · frota ${tot}`:`frota de ${tot}`)}${kpi('Problemas encontrados', num(probs,0), verif?`${num(probs/verif*100,1)}% dos verificados`:'')}
-      ${kpi('Mais encontrado', porDef[0]?esc(porDef[0][0]):'—', porDef[0]?porDef[0][1]+' vez(es)':'')}</div>
+      ${kpi('Mais encontrado', porDef[0]?esc(porDef[0][0]):'—', porDef[0]?porDef[0][1]+' vez(es)':'')}${kpi('Setor com mais problemas', D.porSetor[0]?esc(D.porSetor[0][0]):'—', D.porSetor[0]?D.porSetor[0][1]+' problema(s)':'')}</div>
     ${rep.length?`<p class="info" style="margin:10px 0 0">⚠️ Containers apontados em mais de um check list no período: ${rep.map(x=>`<b>${esc(contDe(x.id)?.codigo||'?')}</b> (${x.n}x)`).join(', ')}.</p>`:''}</div>` + telaEntidade('checklist');
 }
 /* ===================== PRODUÇÃO DE FARDOS – PRENSAGEM ===================== */
