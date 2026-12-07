@@ -267,7 +267,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '11.5';
+const VERSAO = '11.6';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -421,7 +421,7 @@ const sitTag = s => tag(s||'—', s==='Operando'||s==='Ativo'||s==='Concluída' 
 const MODULOS_OPCIONAIS = [['combustivel','Operação'],['rh','RH'],['equipamentos','Controle de Equipamentos'],['containers','Manutenção de Containers']];   // Produção de Fardos retirada (os lançamentos antigos continuam guardados no banco)
 
 const ENT = {
-  contratos: { nome:'contrato', titulo:r=>r.nome, manter:['lli','precoLA','precoVias','precoLT','docs','acessos','ocultarSalario'], campos:[
+  contratos: { nome:'contrato', titulo:r=>r.nome, manter:['lli','lliModo','metaFardos','precoLA','precoVias','precoLT','docs','acessos','ocultarSalario'], campos:[
       {k:'nome',l:'Nome do contrato',req:1},{k:'cliente',l:'Cliente'},{k:'local',l:'Unidade / Local'},{k:'numero',l:'Nº do contrato'},{k:'valorMensal',l:'Valor mensal do contrato (R$)',t:'moeda'},
       {k:'inicio',l:'Início',t:'date'},{k:'fim',l:'Término',t:'date'},{k:'status',l:'Situação',t:'select',op:['Ativo','Suspenso','Encerrado']},
       {k:'diasUteis',l:'Dias úteis por mês (RH)',t:'number',step:'1',def:'22'},{k:'jornada',l:'Jornada diária em horas (RH)',t:'number',step:'0.01',def:'8'},{k:'horasSemana',l:'Jornada semanal em horas (RH)',t:'number',step:'0.01',def:'44'},{k:'adicionalHE',l:'Adicional de HE dias úteis/sábado (%)',t:'number',step:'1',def:'50'},{k:'adicionalHE100',l:'Adicional de HE domingos e feriados (%)',t:'number',step:'1',def:'100'},{k:'feriadosExtras',l:'Feriados municipais/estaduais (dd/mm, separados por vírgula)'},{k:'folgaSemanal',l:'Folga semanal (dias abonados)',t:'select',op:['Sábado e domingo','Somente domingo']},{k:'diaPonto',l:'Período do ponto começa no dia (ex.: 11 = de 11 a 10 do mês seguinte)',t:'number',step:'1',def:'1'},{k:'regime',l:'Regime tributário da empresa',t:'select',op:['Lucro Real / Presumido','Simples Nacional (Anexos I, II, III e V)','Simples Nacional – Anexo IV']},{k:'ratPct',l:'RAT/SAT (%)',t:'number',step:'0.5',def:'3'},{k:'fap',l:'FAP (0,5 a 2,0)',t:'number',step:'0.0001',def:'1'},{k:'terceirosPct',l:'Terceiros (%)',t:'number',step:'0.1',def:'5.8'},{k:'fgtsPct',l:'FGTS (%)',t:'number',step:'0.1',def:'8'},
@@ -1617,7 +1617,37 @@ const frotasLLI = d => (cfgLLI()[escalaLLI(d)]?.[new Date(d+'T12:00:00').getDay(
 const idLLI = (d, f) => `lli_${d}_${f}`.replace(/[^\w-]/g,'_');
 const recLLI = (d, f) => L('lli').find(r=>r.id===idLLI(d,f));
 function statusLLI(d, f){ const r = recLLI(d,f); return r?.realizada ? 'ok' : r?.motivo ? 'nao' : d <= hoje() ? 'pend' : 'fut'; }
+// Modo da LLI: 'escala' (escalas A/B fixas, ex.: ABV) ou 'livre' (sem dia fixo: marca o dia em que cada caminhão cadastrado fez a LLI)
+const modoLLI = () => contrato?.lliModo || (contrato?.lli || /ABV|áreas verdes/i.test(contrato?.nome||'') ? 'escala' : 'livre');
+const caminhoesLLI = () => L('equipamentos').filter(e=>/caminh/i.test(tipoEquip(e)) && ativoEquip(e)).sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo),'pt-BR',{numeric:true}));
+const ultimaLLI = (f, ate=hoje()) => L('lli').filter(r=>r.frota===f && r.realizada && r.data<=ate).map(r=>r.data).sort().pop() || '';
+const cfgModoLLI = () => `<details class="card"><summary>Modo da LLI</summary><p class="info">Escolha como a LLI é controlada neste contrato.</p>
+    <select id="lliModo"><option value="livre" ${modoLLI()==='livre'?'selected':''}>Sem dia fixo – marcar o dia em que cada caminhão cadastrado fez a LLI</option><option value="escala" ${modoLLI()==='escala'?'selected':''}>Escalas A/B fixas por dia da semana</option></select>
+    <button class="pri" id="lliSalvarModo" style="margin-left:8px">Salvar modo</button></details>`;
+function telaLLILivre(){
+  const mes = mesDaGrade(), [y,m] = mes.split('-').map(Number), ini = `${mes}-01`, fim = addDias(`${m===12?y+1:y}-${String(m===12?1:m+1).padStart(2,'0')}-01`, -1), hj = hoje();
+  const cams = caminhoesLLI(), fr = cams.map(e=>e.codigo);
+  const doMesL = L('lli').filter(r=>r.realizada && r.data>=ini && r.data<=fim && fr.includes(r.frota));
+  const porCam = cams.map(e=>{ const f = e.codigo, ult = ultimaLLI(f), n = doMesL.filter(r=>r.frota===f).length; return { e, f, ult, n, dias: ult ? Math.round((new Date(hj+'T12:00:00') - new Date(ult+'T12:00:00'))/864e5) : null }; });
+  const semLLI = porCam.filter(x=>!x.n).length, maisAntiga = porCam.filter(x=>x.dias!==null).sort((a,b)=>b.dias-a.dias)[0];
+  const kpis = `<div class="kpis">${kpi('Caminhões cadastrados', cams.length, 'ativos, tipo Caminhão')}${kpi('LLI realizadas no mês', doMesL.length, new Set(doMesL.map(r=>r.data)).size+' dia(s) com LLI')}
+    ${kpi('Caminhões sem LLI no mês', semLLI, semLLI?porCam.filter(x=>!x.n).map(x=>x.f).join(', '):'todos com LLI')}${kpi('Maior tempo sem LLI', maisAntiga?maisAntiga.dias+' dia(s)':'—', maisAntiga?maisAntiga.f:'')}</div>`;
+  const semanas = []; for(let s0 = semanaDe(ini)[0]; s0 <= fim; s0 = addDias(s0,7)) semanas.push(s0);
+  const cel = d => { if(d < ini || d > fim) return '<div class="ld fora"></div>';
+    return `<div class="ld ${d===hj?'hoje':''}"><div class="n">${+d.slice(8)}</div>${cams.map(e=>{ const f = e.codigo, r = recLLI(d,f)||{}, ok = !!r.realizada;
+      return `<div class="lf ${ok?'s-ok':''}" data-d="${d}" data-f="${esc(f)}" title="${esc(f)}${e.modelo?' – '+esc(e.modelo):''}"><label class="chk" style="font-size:12px"><input type="checkbox" data-lli="ok" ${ok?'checked':''} ${d>hj?'disabled':''}> <b>${esc(f)}</b></label></div>`; }).join('') || '<div class="s">—</div>'}</div>`; };
+  const grade = semanas.map(s0=>`<div class="lsem"><b>Semana ${semanaISO(s0)}</b><div class="s">${dataBR(s0)} a ${dataBR(addDias(s0,6))}</div></div>` + Array.from({length:7},(_,i)=>cel(addDias(s0,i))).join('')).join('');
+  const linhas = porCam.map(x=>`<tr><td><b>${esc(x.f)}</b></td><td>${esc(x.e.modelo||'')}</td><td>${esc(placaEq(x.e)||'')}</td><td class="num">${x.n||''}</td><td>${doMesL.filter(r=>r.frota===x.f).map(r=>dataBR(r.data).slice(0,5)).sort().join(', ')}</td><td>${x.ult?dataBR(x.ult):'<span class="s">nunca registrada</span>'}</td><td class="num">${x.dias===null?'':tag(x.dias+' dia(s)', x.dias<=30?'':x.dias<=45?'w':'d')}</td></tr>`).join('');
+  return kpis + `<div class="card"><div class="filtros"><h2 style="margin:0">LLI – ${mesBR(mes)}</h2><span style="flex:1"></span><span class="info" style="margin:0">troque o mês no seletor do topo · marque o caminhão no dia em que a LLI foi feita</span></div>
+    ${cams.length?`<div class="lli"><div class="lcab"></div>${['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'].map(x=>`<div class="lcab">${x}</div>`).join('')}${grade}</div>
+    <p class="info">Sem dia fixo: cada dia mostra os caminhões cadastrados; marque quem fez a LLI. <span class="tag">Realizada</span> · cada marcação é salva na hora (para desfazer, desmarque).</p>`
+    :`<p class="info">Nenhum caminhão ativo cadastrado. Cadastre em Cadastros → Equipamentos com o tipo <b>Caminhão</b>.</p>`}</div>
+    ${cams.length?`<div class="card"><h2>Por caminhão</h2><div class="tabela-wrap"><table><thead><tr><th>Frota</th><th>Modelo</th><th>Placa</th><th class="num">LLI no mês</th><th>Dias no mês</th><th>Última LLI</th><th class="num">Dias desde a última</th></tr></thead><tbody>${linhas}</tbody></table></div>
+      <p class="info" style="margin:8px 0 0">Dias desde a última: <span class="tag">até 30</span> <span class="tag w">31 a 45</span> <span class="tag d">mais de 45</span></p></div>`:''}
+    ${cfgModoLLI()}`;
+}
 function telaLLI(){
+  if(modoLLI()==='livre') return telaLLILivre();
   const mes = mesDaGrade(), [y,m] = mes.split('-').map(Number), ini = `${mes}-01`, fim = addDias(`${m===12?y+1:y}-${String(m===12?1:m+1).padStart(2,'0')}-01`, -1);
   const prev = []; for(let d = ini; d <= fim; d = addDias(d,1)) frotasLLI(d).forEach(f=>prev.push([d,f]));
   const st = prev.map(([d,f])=>statusLLI(d,f)), n = k => st.filter(x=>x===k).length, ateHoje = prev.filter(([d])=>d<=hoje()).length;
@@ -1641,18 +1671,19 @@ function telaLLI(){
     <details class="card"><summary>Configurar escalas A e B (frotas por dia da semana)</summary>
       <p class="info">A escala alterna toda semana (bissemanal). Semana de referência: <input type="date" id="lliRef" value="${esc(c.ref)}"> é a
         <select id="lliRefEsc"><option ${c.refEscala==='A'?'selected':''}>A</option><option ${c.refEscala==='B'?'selected':''}>B</option></select> (ex.: 05/01/2026 = Escala B, semana 2).</p>
-      <div class="grid2">${cfgTab()}</div><button class="pri" id="lliSalvarCfg" style="margin-top:10px">Salvar escalas</button></details>`;
+      <div class="grid2">${cfgTab()}</div><button class="pri" id="lliSalvarCfg" style="margin-top:10px">Salvar escalas</button></details>${cfgModoLLI()}`;
 }
 async function salvarLLI(d, f, mud){
   const ant = recLLI(d,f) || { id:idLLI(d,f), data:d, frota:f, criadoPor:$('#usuarioEmail').textContent };
-  const o = { ...ant, escala: escalaLLI(d), ...mud };
+  const o = { ...ant, escala: modoLLI()==='escala' ? escalaLLI(d) : '', ...mud };
   try{ await gravar('lli', o); return true; }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); return false; }
 }
 function prepLLI(){
+  $('#lliSalvarModo')?.addEventListener('click', async ()=>{ try{ await gravar('contratos', { ...contrato, lliModo:$('#lliModo').value }); contrato.lliModo = $('#lliModo').value; toast('Modo da LLI salvo.'); renderTudo(); }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); } });
   const g = document.querySelector('.lli'); if(!g) return;
   g.addEventListener('change', async ev=>{
     const b = ev.target.closest('.lf'); if(!b) return; const { d, f } = b.dataset;
-    if(ev.target.dataset.lli==='ok'){ const ok = ev.target.checked; if(await salvarLLI(d, f, ok ? { realizada:true, motivo:'' } : { realizada:false })){ toast(ok?`LLI ${f} realizada.`:`LLI ${f} desmarcada.`); renderTudo(); } }
+    if(ev.target.dataset.lli==='ok'){ const ok = ev.target.checked; if(await salvarLLI(d, f, ok ? { realizada:true, motivo:'' } : { realizada:false })){ toast(ok?`LLI ${f} realizada em ${dataBR(d)}.`:`LLI ${f} desmarcada.`); renderTudo(); } }
     if(ev.target.dataset.lli==='motivo'){ if(await salvarLLI(d, f, { realizada:false, motivo:ev.target.value.trim() })){ toast('Motivo salvo.'); renderTudo(); } }
   });
   $('#lliSalvarCfg')?.addEventListener('click', async ()=>{
