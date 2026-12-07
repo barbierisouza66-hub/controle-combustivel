@@ -267,7 +267,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '11.3';
+const VERSAO = '11.4';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -350,6 +350,8 @@ const serieEq = r => r?.serie!==undefined ? (r.serie||'') : (r?.placa && !ehPlac
 // Tipos de equipamento: só os já cadastrados neste contrato (contrato sem equipamento usa a lista padrão)
 const tiposDoContrato = () => { const t = [...new Set(L('equipamentos').map(tipoEquip).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')); return t.length ? t : TIPOS_EQ; };
 const ehContainer = e => /container/i.test(e?.tipo||'');
+const CORES_CONT = ['Azul','Amarelo','Cinza','Preto','Vermelho'], HEX_COR = { Azul:'#1d5fbf', Amarelo:'#f2c200', Cinza:'#8a9199', Preto:'#1d1d1d', Vermelho:'#c62828' };
+const corTag = c => c ? `<span style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap"><span style="width:11px;height:11px;border-radius:50%;background:${HEX_COR[c]||'#ccc'};border:1px solid #0003;display:inline-block"></span>${esc(c)}</span>` : '';
 const ativoFrota = e => ativoEquip(e) && !ehContainer(e);   // containers têm módulo próprio e não entram na disponibilidade da frota
 const tipoEquip = r => r?.tipo==='Roçadeira Costal' ? 'Roçadeira' : (r?.tipo || '');   // 'Roçadeira Costal' antigo = Roçadeira
 const SIT_MANUT = ['Em manutenção','Parado','Disponível'];   // situação informada no lançamento da manutenção (atualiza o cadastro do equipamento)
@@ -458,11 +460,11 @@ const ENT = {
 
   equipamentos: { nome:'equipamento', titulo:r=>`${r.codigo}${r.controle?' (int. '+r.controle+')':''} – ${tipoEquip(r)}${r.modelo?' ('+r.modelo+')':''}`, ordem:(a,b)=>String(a.codigo).localeCompare(b.codigo), campos:[
       {k:'codigo',l:'Frota',req:1},{k:'controle',l:'Nº de controle interno'},{k:'tipo',l:'Tipo (escolha da lista ou digite um novo)',t:'list',op:tiposDoContrato},{k:'modelo',l:'Marca / Modelo (escolha da lista ou digite)',t:'list',op:()=>[...new Set(L('equipamentos').map(e=>e.modelo).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'))},{k:'placa',l:'Placa'},{k:'serie',l:'Nº de série / chassi'},
-      {k:'combustivel',l:'Combustível padrão',t:'select',op:OPT_COMB},{k:'horimetro',l:'Horímetro / Km atual',t:'number',step:'0.1'},{k:'situacao',l:'Situação',t:'select',op:SIT_EQ}],
+      {k:'combustivel',l:'Combustível padrão',t:'select',op:OPT_COMB},{k:'horimetro',l:'Horímetro / Km atual',t:'number',step:'0.1'},{k:'situacao',l:'Situação',t:'select',op:SIT_EQ},{k:'cor',l:'Cor do container',t:'select',op:CORES_CONT,vazio:'Selecione a cor…',se:o=>ehContainer(o)}],
     paraForm:r=>({ situacao:sitEquip(r), tipo:tipoEquip(r), placa:placaEq(r), serie:serieEq(r) }),
     antesSalvar:o=>{ o.placa = String(o.placa||'').toUpperCase().replace(/[\s-]/g,''); return o; },
     manter:['crlv','opac'],
-    cols:[col('Frota',r=>r.codigo),col('Nº controle interno',r=>r.controle),col('Tipo',r=>tipoEquip(r)),col('Modelo',r=>r.modelo),col('Placa',r=>placaEq(r)),col('Nº de série',r=>serieEq(r)),col('Combustível',r=>r.combustivel),col('Horímetro',r=>r.horimetro?num(r.horimetro,1):'',{n:1}),col('Situação',r=>sitTag(sitEquip(r)),{html:1})] },
+    cols:[col('Frota',r=>r.codigo),col('Nº controle interno',r=>r.controle),col('Tipo',r=>tipoEquip(r)),col('Modelo',r=>r.modelo),col('Placa',r=>placaEq(r)),col('Nº de série',r=>serieEq(r)),col('Combustível',r=>r.combustivel),col('Horímetro',r=>r.horimetro?num(r.horimetro,1):'',{n:1}),col('Cor',r=>ehContainer(r)?corTag(r.cor):'',{html:1}),col('Situação',r=>sitTag(sitEquip(r)),{html:1})] },
 
   quadro: { nome:'função no quadro', titulo:r=>`${r.funcao} – ${turnoDe(r)}`, ordem:(a,b)=>String(a.funcao).localeCompare(b.funcao) || turnoDe(a).localeCompare(turnoDe(b)), campos:[
       {k:'funcao',l:'Função',t:'list',op:funcoes,req:1},{k:'turno',l:'Turno',t:'select',op:['Diurno','Noturno']},{k:'previsto',l:'Quantidade prevista',t:'number',step:'1',req:1},{k:'obs',l:'Observação'}],
@@ -2110,9 +2112,9 @@ function telaMancont(){
 function telaListaCont(){
   const cs = containers(), aberta = id => L('mancont').filter(m=>m.equipId===id && m.status!=='Concluída').sort((a,b)=>String(a.abertura).localeCompare(b.abertura))[0];
   const linhas = cs.map(c=>{ const m = aberta(c.id), n = L('mancont').filter(x=>x.equipId===c.id).length, cu = soma(L('mancont').filter(x=>x.equipId===c.id), x=>x.custo), s2 = sitEquip(c);
-    return `<tr><td><b>${esc(c.codigo)}</b></td><td>${esc(c.modelo||'')}</td><td>${tag(s2==='Operando'?'Disponível':s2, s2==='Operando'?'':s2==='Parado'?'d':'w')}</td><td>${m?`${tagDias(diasReparo(m))} <span class="s">${esc(m.defeito||'')}</span>`:''}</td><td class="num">${n||''}</td><td class="num">${cu?brl(cu):''}</td></tr>`; }).join('');
-  return `<div class="card"><h2>Containers (${cs.length})</h2><p class="info">Para incluir ou alterar containers use Cadastros → Equipamentos com o tipo <b>Container</b>.</p>
-    <div class="tabela-wrap"><table><thead><tr><th>Patrimônio</th><th>Modelo</th><th>Situação</th><th>Manutenção aberta</th><th class="num">Manutenções</th><th class="num">Custo total</th></tr></thead><tbody>${linhas||'<tr><td class="vazio" colspan="6">Nenhum container cadastrado.</td></tr>'}</tbody></table></div></div>`;
+    return `<tr><td><b>${esc(c.codigo)}</b></td><td>${esc(c.modelo||'')}</td><td>${corTag(c.cor)}</td><td>${tag(s2==='Operando'?'Disponível':s2, s2==='Operando'?'':s2==='Parado'?'d':'w')}</td><td>${m?`${tagDias(diasReparo(m))} <span class="s">${esc(m.defeito||'')}</span>`:''}</td><td class="num">${n||''}</td><td class="num">${cu?brl(cu):''}</td></tr>`; }).join('');
+  return `<div class="card"><h2>Containers (${cs.length})</h2><p class="info">Para incluir ou alterar containers use Cadastros → Equipamentos com o tipo <b>Container</b>.${cs.length?` Por cor: ${[...CORES_CONT, ''].map(k=>{ const n = cs.filter(c=>(c.cor||'')===k).length; return n ? (k?corTag(k):'sem cor') + ` <b>${n}</b>` : ''; }).filter(Boolean).join(' · ')}.`:''}</p>
+    <div class="tabela-wrap"><table><thead><tr><th>Patrimônio</th><th>Modelo</th><th>Cor</th><th>Situação</th><th>Manutenção aberta</th><th class="num">Manutenções</th><th class="num">Custo total</th></tr></thead><tbody>${linhas||'<tr><td class="vazio" colspan="7">Nenhum container cadastrado.</td></tr>'}</tbody></table></div></div>`;
 }
 function prepMancont(){
   const P = periodoCont();
