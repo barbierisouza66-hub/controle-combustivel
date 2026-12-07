@@ -268,7 +268,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '11.9';
+const VERSAO = '12.0';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -2202,9 +2202,67 @@ function prepPainelCont(){
   $('#ctPDF')?.addEventListener('click', ()=>gerarPdfCont());
   $('#ctMeta')?.addEventListener('change', async e=>{ const v = Math.min(100, Math.max(0, +e.target.value||0)); try{ await salvarContrato({ metaDispCont:v }); toast(`Meta de disponibilidade dos containers: ${v}%.`); }catch(err){ alert('Não foi possível salvar a meta: '+(err.message||err)); } renderTudo(); });
 }
+/* ===== Ficha diária (papel) de manutenção de containers – Ajudantes gerais ===== */
+const ehAjudante = c => /ajudante/.test(normF(c?.funcao));
+const SERV_FICHA = ['Rodízio','Freio','Tampa','Munhão','Estrutura / solda','Furo / vazamento','Higienização','Outro: ________'];
+function cardFichaCont(){
+  const FC = est.fichaCont ||= { data:hoje(), turno:'Diurno', aj:'', pend:true };
+  const ajs = L('colaboradores').filter(c=>ativoColab(c) && ehAjudante(c)).sort((a,b)=>a.nome.localeCompare(b.nome)), pend = L('mancont').filter(x=>x.status!=='Concluída').length;
+  return `<div class="card"><div class="filtros"><h2 style="margin:0">🖨️ Ficha diária de manutenção – Ajudantes gerais</h2><span style="flex:1"></span>
+      <label style="flex-direction:row;align-items:center;gap:6px">Dia <input type="date" id="fcData" value="${FC.data}"></label>
+      <label style="flex-direction:row;align-items:center;gap:6px">Turno <select id="fcTurno">${['Diurno','Noturno'].map(t=>`<option ${FC.turno===t?'selected':''}>${t}</option>`).join('')}</select></label>
+      <label style="flex-direction:row;align-items:center;gap:6px">Ajudante <select id="fcAj"><option value="">em branco (time do turno)</option>${ajs.map(c=>`<option value="${esc(c.id)}" ${FC.aj===c.id?'selected':''}>${esc(c.nome)}</option>`).join('')}</select></label>
+      <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="fcPend" ${FC.pend?'checked':''}> Trazer as ${pend} manutenção(ões) em aberto</label>
+      <button class="pri" id="fcPDF">Gerar ficha</button></div>
+    <p class="info" style="margin:8px 0 0">Folha para imprimir e deixar com os Ajudantes gerais: para cada container atendido eles anotam patrimônio, setor, problema (pelo código), serviço feito, peças e se o container foi liberado. Depois o ADM lança aqui em <b>Manutenção de container</b>. ${pend?'As manutenções em aberto já saem impressas na ficha.':''}</p></div>`;
+}
+function fichaContHTML(){
+  const FC = est.fichaCont, verde='#1f6f4a', mut='#5f6b65', aj = L('colaboradores').find(c=>c.id===FC.aj);
+  const pend = FC.pend ? L('mancont').filter(x=>x.status!=='Concluída').sort((a,b)=>String(a.abertura).localeCompare(String(b.abertura))) : [];
+  const dow = ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'][new Date(FC.data+'T12:00:00').getDay()];
+  const codDef = d => DEFEITOS_CONT.indexOf(nomeDef(d)) + 1;
+  const POR = 10, linhasPend = pend.map(x=>({ x })), total = Math.max(POR, Math.ceil((linhasPend.length + 4)/POR)*POR);
+  const linhas = [...linhasPend, ...Array(total - linhasPend.length).fill({})];
+  const ck = t => `<span style="white-space:nowrap;margin-right:6px"><span style="display:inline-block;width:10px;height:10px;border:1.2px solid #44504a;border-radius:2px;vertical-align:-1px"></span> ${t}</span>`;
+  const td = (v, w, extra='') => `<td style="border:1px solid #b9c2bd;padding:4px 5px;height:34px;vertical-align:middle;${w?'width:'+w+'px;':''}${extra}">${v||''}</td>`;
+  const th = (t, w) => `<th style="background:${verde};color:#fff;border:1px solid ${verde};padding:4px 5px;font-size:9.5px;text-align:left;${w?'width:'+w+'px':''}">${t}</th>`;
+  const pagina = (ls, n, de) => `<div style="width:1060px;padding:10px 16px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff" class="${n?'html2pdf__page-break-antes':''}">
+    <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid ${verde};padding-bottom:5px">
+      <div><div style="font-size:19px;font-weight:700">Ficha diária de manutenção de containers</div><div style="font-size:10.5px;color:${mut}">Contrato ${esc(contrato.nome)} · preencher um container por linha · entregar ao ADM no fim do turno</div></div>
+      <div style="font-size:10.5px;color:${mut};text-align:right">Folha ${n+1} de ${de}</div></div>
+    <table style="width:100%;border-collapse:collapse;margin:7px 0;font-size:12px"><tr>
+      <td style="border:1px solid #c9d1cc;padding:5px 8px;width:17%"><span style="color:${mut};font-size:9px">DATA</span><div style="font-weight:700;font-size:14px">${dataBR(FC.data)} <span style="font-weight:400;font-size:10px;color:${mut}">${dow}</span></div></td>
+      <td style="border:1px solid #c9d1cc;padding:5px 8px;width:11%"><span style="color:${mut};font-size:9px">TURNO</span><div style="font-weight:700;font-size:14px">${esc(FC.turno)}</div></td>
+      <td style="border:1px solid #c9d1cc;padding:5px 8px"><span style="color:${mut};font-size:9px">AJUDANTE(S) RESPONSÁVEL(IS)</span><div style="font-weight:700;font-size:14px;min-height:18px">${aj?esc(aj.nome):''}</div></td>
+      <td style="border:1px solid #c9d1cc;padding:5px 8px;width:22%"><span style="color:${mut};font-size:9px">LÍDER / SUPERVISOR</span><div style="min-height:18px"></div></td></tr></table>
+    <div style="display:flex;gap:14px;font-size:9.5px;margin:0 0 6px;line-height:1.5">
+      <div style="flex:1.25;border:1px solid #dfe4e1;border-radius:5px;padding:4px 7px"><b>CÓDIGO DO PROBLEMA:</b> ${DEFEITOS_CONT.map((d,i)=>`<b>${i+1}</b> ${esc(d)}`).join(' · ')}</div>
+      <div style="flex:1;border:1px solid #dfe4e1;border-radius:5px;padding:4px 7px"><b>SETORES:</b> ${SETORES_CONT.map(esc).join(' · ')}</div></div>
+    <table style="width:100%;border-collapse:collapse;font-size:10.5px"><thead><tr>${th('Nº',22)}${th('Patrimônio',70)}${th('Setor',96)}${th('Cor',52)}${th('Cód. problema',52)}${th('Serviço executado – reparo / troca (marque)')}${th('Peças / materiais',120)}${th('Início',44)}${th('Fim',44)}${th('Container liberado?',84)}</tr></thead><tbody>
+      ${ls.map((l,i)=>{ const x = l.x, c = x && contDe(x.equipId), num = n*POR + i + 1;
+        return `<tr style="${x?'background:#f4f8f6':''}">${td(num,22,'text-align:center;color:'+mut)}${td(x?`<b style="font-size:12px">${esc(c?.codigo||'')}</b><div style="font-size:8px;color:${mut}">aberta ${dataBR(x.abertura).slice(0,5)}</div>`:'',70)}${td(x?esc(setorMC(x)):'',96)}${td(x?esc(c?.cor||''):'',52)}${td(x?`<b>${codDef(x.defeito)||''}</b>`:'',52,'text-align:center;font-size:12px')}
+          ${td(`<div style="font-size:9.5px;line-height:1.7">${SERV_FICHA.map(ck).join('')}</div>`)}${td('',120)}${td('',44)}${td('',44)}${td(`<div style="font-size:9px;line-height:1.6">${ck('Sim')}<br>${ck('Não')}</div>`,84)}</tr>`; }).join('')}
+    </tbody></table>
+    <table style="width:100%;border-collapse:collapse;margin-top:7px;font-size:10px"><tr>
+      <td style="border:1px solid #c9d1cc;padding:5px 8px;width:55%;height:40px;vertical-align:top"><span style="color:${mut};font-size:9px">OBSERVAÇÕES (falta de peça, container não localizado, precisa de terceiro, etc.)</span></td>
+      <td style="border:1px solid #c9d1cc;padding:5px 8px;vertical-align:bottom;text-align:center"><div style="border-top:1px solid #44504a;margin:0 10px;padding-top:2px">Assinatura do(s) ajudante(s)</div></td>
+      <td style="border:1px solid #c9d1cc;padding:5px 8px;vertical-align:bottom;text-align:center"><div style="border-top:1px solid #44504a;margin:0 10px;padding-top:2px">Lançado no SGC por (ADM) / data</div></td></tr></table>
+    <div style="font-size:8.5px;color:${mut};margin-top:4px">Linhas destacadas = manutenções já abertas no SGC (aguardando serviço). Linhas em branco = novos problemas encontrados no dia. Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</div></div>`;
+  const pags = []; for(let i = 0; i < linhas.length; i += POR) pags.push(linhas.slice(i, i+POR));
+  return `<div>${pags.map((ls,n)=>pagina(ls, n, pags.length)).join('')}</div>`;
+}
+async function gerarFichaCont(){
+  const FC = est.fichaCont, nome = `Ficha_manutencao_containers_${FC.data}_${FC.turno}.pdf`;
+  const caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0'; caixa.innerHTML = fichaContHTML(); document.body.appendChild(caixa);
+  carregando(true);
+  try{ await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
+    await html2pdf().set({ margin:[5,5,5,5], filename:nome, image:{type:'jpeg',quality:0.95}, html2canvas:{scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'landscape'}, pagebreak:{mode:['css'], before:'.html2pdf__page-break-antes'} }).from(caixa.firstElementChild).save(); toast('Ficha gerada: '+nome);
+  }catch(e){ console.error(e); const w = window.open('', '_blank'); if(w){ w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${nome}</title><style>@page{size:A4 landscape;margin:5mm} .html2pdf__page-break-antes{page-break-before:always}</style></head><body>${caixa.innerHTML}</body></html>`); w.document.close(); setTimeout(()=>w.print(), 600); } else alert('Não foi possível gerar a ficha: '+(e.message||e)); }
+  finally{ carregando(false); caixa.remove(); }
+}
 function telaMancont(){
   const I = indicadoresCont(), P = I.P, abertas = L('mancont').filter(x=>x.status!=='Concluída').length, R = realizadasCont();
-  return `<div class="card"><div class="filtros"><h2 style="margin:0">Relatório de manutenções realizadas</h2><span style="flex:1"></span>
+  return cardFichaCont() + `<div class="card"><div class="filtros"><h2 style="margin:0">Relatório de manutenções realizadas</h2><span style="flex:1"></span>
       <label style="flex-direction:row;align-items:center;gap:6px">De <input type="date" id="mrDe" value="${P.de||''}"></label><label style="flex-direction:row;align-items:center;gap:6px">Até <input type="date" id="mrAte" value="${P.ate||''}"></label>
       <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="mrFotos" ${est.mrFotos===false?'':'checked'}> Incluir fotos</label>
       <button class="pri" id="mrPDF">📄 PDF gerencial – manutenções realizadas</button></div>
@@ -2225,6 +2283,12 @@ function prepMancont(){
   $('#mrAte')?.addEventListener('change', e=>{ P.ate = e.target.value; renderTudo(); });
   $('#mrFotos')?.addEventListener('change', e=>{ est.mrFotos = e.target.checked; });
   $('#mrPDF')?.addEventListener('click', ()=>gerarPdfRealizadas());
+  const FC = est.fichaCont;
+  $('#fcData')?.addEventListener('change', e=>{ FC.data = e.target.value || hoje(); });
+  $('#fcTurno')?.addEventListener('change', e=>{ FC.turno = e.target.value; });
+  $('#fcAj')?.addEventListener('change', e=>{ FC.aj = e.target.value; });
+  $('#fcPend')?.addEventListener('change', e=>{ FC.pend = e.target.checked; });
+  $('#fcPDF')?.addEventListener('click', ()=>gerarFichaCont());
 }
 // Manutenções concluídas no período (pela data de conclusão) + pendências atuais
 function realizadasCont(){
