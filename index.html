@@ -133,6 +133,15 @@
   th{color:var(--muted);font-weight:500;font-size:12px;text-transform:uppercase;letter-spacing:.03em;background:#fafbfa}
   td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
   tr.total td{font-weight:600;background:#fafbfa}
+  /* Congelar painéis (como no Excel): 1ª coluna (nome) à esquerda, botões Editar/Excluir à direita e cabeçalho no topo */
+  .tabela-wrap:has(> table[data-tabent]){max-height:72vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+  table[data-tabent] > thead > tr:first-child > th{position:sticky;top:0;z-index:3}
+  table[data-tabent] > thead > tr.filtro > th{position:sticky;top:33px;z-index:3;background:#fafbfa}
+  table[data-tabent] > * > tr > :first-child{position:sticky;left:0;z-index:2;background:#fff;box-shadow:inset -2px 0 0 #dfe4e1;max-width:280px;white-space:normal;min-width:160px}
+  table[data-tabent] > * > tr > :last-child{position:sticky;right:0;z-index:2;background:#fff;box-shadow:inset 2px 0 0 #dfe4e1}
+  table[data-tabent] > thead > tr > th:first-child, table[data-tabent] > thead > tr > th:last-child{z-index:5;background:#fafbfa}
+  table[data-tabent] > tbody > tr.total > td{background:#fafbfa}
+  table[data-tabent] > tbody > tr:hover > td{background:#f1f6f3}
   .vazio{color:var(--muted);text-align:center;padding:24px}
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:18px}
   .kpi{background:#fff;border:1px solid var(--line);border-radius:10px;padding:14px 16px}
@@ -305,7 +314,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '12.6';
+const VERSAO = '12.7';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
