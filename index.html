@@ -325,7 +325,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '13.3';
+const VERSAO = '13.4';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -951,7 +951,7 @@ const COLECOES_CONTRATO = ['colaboradores','equipamentos','custos','lli','ladoar
 /* ===================== MÓDULOS E ABAS ===================== */
 const MODULOS = [
   { id:'geral', nome:'Visão geral', abas:[ {nome:'Resumo do mês', painel:()=>painelGeral(), depois:()=>prepDiretoria()} ] },
-  { id:'combustivel', nome:'Operação', abas:[ {nome:'Produção de fardos', op:'col', painel:()=>telaPrensagem('painel'), depois:()=>prepProdFardos()}, {nome:'Prensagem – lançamento', op:'col', painel:()=>telaPrensagem('lanc'), depois:()=>prepPrensagem()}, {nome:'Retirada de coletores', op:'col', painel:()=>telaRetiradas('painel'), depois:()=>prepPeriodoOp('rt', ()=>gerarRelOp('retiradas'))}, {nome:'Coletores – lançamento', op:'col', painel:()=>telaRetiradas('lanc'), depois:()=>prepRetiradas()}, {nome:'Abertura e fechamento de turno', op:'col', painel:()=>telaTurnos(), depois:()=>prepararForm('turnos')}, {nome:'Limpeza e organização', op:'col', painel:()=>painelTurnos(), depois:()=>prepPainelTurnos()}, {nome:'Check list de containers', op:'col', painel:()=>telaChecklist(), depois:()=>{ prepararForm('checklist'); prepPeriodoOp('ck', ()=>gerarPdfChecklist()); }}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>prepararForm('improdutividade')}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
+  { id:'combustivel', nome:'Operação', abas:[ {nome:'Produção de fardos', op:'col', painel:()=>telaPrensagem('painel'), depois:()=>prepProdFardos()}, {nome:'Prensagem – lançamento', op:'col', painel:()=>telaPrensagem('lanc'), depois:()=>prepPrensagem()}, {nome:'Retirada de coletores', op:'col', painel:()=>telaRetiradas('painel'), depois:()=>prepPeriodoOp('rt', ()=>gerarRelOp('retiradas'))}, {nome:'Coletores – lançamento', op:'col', painel:()=>telaRetiradas('lanc'), depois:()=>prepRetiradas()}, {nome:'Abertura e fechamento de turno', op:'col', painel:()=>telaTurnos(), depois:()=>{ prepararForm('turnos'); prepFichaTurno(); }}, {nome:'Limpeza e organização', op:'col', painel:()=>painelTurnos(), depois:()=>prepPainelTurnos()}, {nome:'Check list de containers', op:'col', painel:()=>telaChecklist(), depois:()=>{ prepararForm('checklist'); prepPeriodoOp('ck', ()=>gerarPdfChecklist()); }}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>prepararForm('improdutividade')}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
   { id:'rh', nome:'RH', abas:[ {nome:'Painel', painel:()=>painelRH()}, {nome:'Ocorrências – calendário do mês', painel:()=>telaCalendarioRH(), depois:()=>prepCalendarioRH()}, {nome:'Quadro previsto e vagas', painel:()=>telaQuadroVagas(), depois:()=>{ prepararForm('quadro'); prepararForm('vagas'); prepSugVagas(); }}, {nome:'Histórico de vagas', painel:()=>telaHistVagas(), depois:()=>prepPeriodoOp('hv', ()=>gerarPdfHistVagas())}, {nome:'Desligamentos', painel:()=>telaDeslig(), depois:()=>prepDeslig()}, {nome:'Equipes', painel:()=>telaEquipes(), depois:()=>prepEquipes()} ] },
   { id:'equipamentos', nome:'Controle de Equipamentos', abas:[ {nome:'Painel', painel:()=>cardDispDiaria()+painelEquip(), depois:()=>prepDispDiaria()}, {nome:'Manutenções', painel:()=>graficoDispEquip() + telaEntidade('manutencoes'), depois:()=>prepararForm('manutencoes')}, {nome:'Documentos – CRLV e opacidade', painel:()=>telaDocsEquip(), depois:()=>prepDocsEquip()}, {nome:'Custos por equipamento', painel:()=>telaCustosEquip(), depois:()=>prepararForm('custos')}, {nome:'LLI', painel:()=>telaLLI(), depois:()=>prepLLI()} ] },
   { id:'containers', nome:'Manutenção de Containers', abas:[ {nome:'Painel', painel:()=>painelCont(), depois:()=>prepPainelCont()}, {nome:'Manutenção de container', painel:()=>telaMancont(), depois:()=>{ prepararForm('mancont'); prepMancont(); }}, {nome:'Container', painel:()=>telaListaCont()} ] },
@@ -1861,7 +1861,7 @@ function telaTurnos(){
   const st = (t,tp) => { const r = feito(t,tp); return r ? `${tagNota(notaTurno(r))}` : '<span class="tag d">pendente</span>'; };
   const hoje4 = `<div class="card"><h2>Hoje – ${dataBR(hj)}</h2><div class="tabela-wrap"><table><thead><tr><th>Turno</th><th>☀️ Abertura</th><th>🌙 Fechamento</th></tr></thead><tbody>${['Diurno','Noturno'].map(t=>`<tr><td><b>${t}</b></td><td>${st(t,'Abertura do turno')}</td><td>${st(t,'Fechamento do turno')}</td></tr>`).join('')}</tbody></table></div>
     <p class="info" style="margin:6px 0 0">Faça o check list <b>no começo</b> (como a área foi recebida) e <b>no fim de cada turno</b> (como a área está sendo entregue). Nota = itens conformes ÷ itens verificados (N/A não conta). <b style="color:#15803d">${metaLimpeza()}% ou mais = Bom</b> · <b style="color:#d97706">75 a ${metaLimpeza()-1}% = Atenção</b> · <b style="color:#dc2626">abaixo de 75% = Crítico</b>.</p></div>`;
-  return kpisTurnos(D) + hoje4 + `<div class="card"><h2>Novo: check list de abertura / fechamento de turno</h2>${formHTML('turnos')}</div>
+  return kpisTurnos(D) + hoje4 + cardFichaTurno() + `<div class="card"><h2>Novo: check list de abertura / fechamento de turno</h2>${formHTML('turnos')}</div>
     <div class="card"><div class="filtros"><span class="info" style="margin:0">${est.mes?'Mostrando '+mesBR(est.mes):'Mostrando todos os meses'}</span><span style="flex:1"></span><button data-csv="turnos">Exportar CSV</button></div><div class="tabela-wrap">${tabelaEnt('turnos')}</div></div>`;
 }
 function painelTurnos(){
@@ -1874,6 +1874,58 @@ function painelTurnos(){
     + `<div class="card"><h2>Nota por dia</h2>${svgBarras(pts,{W:1100, fmt:v=>num(v,0)+'%', fmt2:v=>num(v,0)+'%', cor:'#2563eb', cor2:'#63513D', maxRot:31})}${legendaG([['Abertura do turno (média do dia)','#2563eb'],['Fechamento do turno (média do dia)','#63513D']])}<div class="s">Meta: ${metaLimpeza()}%. Abertura mostra como a área foi <b>recebida</b>; fechamento, como foi <b>entregue</b>.</div></div>`
     + `<div class="grid2"><div class="card"><h2>Itens com mais não conformidades</h2>${itens}</div><div class="card"><h2>Check lists não realizados</h2>${falt}</div></div>`
     + `<div class="card"><h2>Não conformidades registradas</h2>${ncs}</div>`;
+}
+// Ficha de papel do check list de abertura / fechamento de turno (para preencher na área e lançar depois)
+function fichaTurnoHTML(){
+  const FT = est.fichaTn, cor = '#63513D', mut = '#5f6b65', tur = FT.turno==='Todos' ? ['Diurno','Noturno'] : [FT.turno], mom = FT.mom==='Ambos' ? TIPOS_TURNO : [FT.mom];
+  const dow = FT.data ? ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'][new Date(FT.data+'T12:00:00').getDay()] : '';
+  const q = '<div style="width:16px;height:16px;border:1.4px solid #44504a;border-radius:3px;margin:auto"></div>', lin = w => `<span style="display:inline-block;border-bottom:1px solid #44504a;width:${w}px;height:14px;vertical-align:bottom"></span>`;
+  const paginas = tur.flatMap(t=>mom.map(m=>({ t, m }))), th = (t, w, c) => `<th style="background:${cor};color:#fff;font-size:10.5px;padding:5px 6px;${w?'width:'+w+'px;':''}text-align:${c?'center':'left'}">${t}</th>`;
+  const pagina = ({ t, m }, i) => { let g = '';
+    const rows = itensDoTipo(m).map(([gr,id,tx])=>{ const cab = gr!==g ? `<tr><td colspan="5" style="background:#f1ede8;font-weight:700;font-size:11px;padding:4px 6px;color:${cor}">${esc(gr)}</td></tr>` : ''; g = gr;
+      return cab + `<tr><td style="font-size:11px;padding:6px;border-bottom:1px solid #d9dedb">${esc(tx)}</td><td style="border-bottom:1px solid #d9dedb">${q}</td><td style="border-bottom:1px solid #d9dedb">${q}</td><td style="border-bottom:1px solid #d9dedb">${q}</td><td style="border-bottom:1px solid #d9dedb"></td></tr>`; }).join('');
+    return `<div class="${i?'html2pdf__page-break-antes':''}" style="width:760px;padding:12px 18px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff;${i?'page-break-before:always':''}">
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid ${cor};padding-bottom:6px">
+        <div><div style="font-size:19px;font-weight:700">Check list de ${m==='Fechamento do turno'?'fechamento':'abertura'} do turno – Limpeza e organização</div><div style="font-size:10.5px;color:${mut}">Contrato ${esc(contrato.nome)} · ${m==='Fechamento do turno'?'como a área está sendo ENTREGUE ao próximo turno':'como a área foi RECEBIDA do turno anterior'}</div></div>
+        <div style="font-size:22px;font-weight:800;color:${cor}">${t==='Noturno'?'🌙':'☀️'} ${esc(t)}</div></div>
+      <div style="display:flex;gap:18px;font-size:11.5px;margin:10px 0 8px;flex-wrap:wrap"><div>Data: <b>${FT.data?dataBR(FT.data)+' ('+dow+')':lin(110)}</b></div><div>Horário: ${lin(70)}</div><div style="flex:1">Responsável: ${lin(260)}</div></div>
+      <div style="font-size:10px;color:${mut};margin-bottom:6px">Marque <b>C</b> = conforme · <b>NC</b> = não conforme · <b>N/A</b> = não se aplica. <b>Todo item NC precisa de foto</b> (tire no celular) e da descrição do problema na coluna Observação.</div>
+      <table style="width:100%;border-collapse:collapse"><thead><tr>${th('Item verificado')}${th('C',34,1)}${th('NC',34,1)}${th('N/A',34,1)}${th('Observação (o que está errado)',230)}</tr></thead><tbody>${rows}</tbody></table>
+      <table style="width:100%;border-collapse:collapse;margin-top:10px;font-size:11px"><tr>
+        <td style="border:1px solid #b9c0bc;padding:6px;width:33%">Itens C: ${lin(40)}</td><td style="border:1px solid #b9c0bc;padding:6px;width:33%">Itens NC: ${lin(40)}</td>
+        <td style="border:1px solid #b9c0bc;padding:6px">Nota = C ÷ (C + NC) × 100 = ${lin(50)} %</td></tr>
+        <tr><td colspan="3" style="border:1px solid #b9c0bc;padding:6px;font-size:10px;color:${mut}">🟢 ${metaLimpeza()}% ou mais = Bom · 🟠 75 a ${metaLimpeza()-1}% = Atenção · 🔴 abaixo de 75% = Crítico &nbsp;|&nbsp; Fotos gerais da área tiradas? ☐ Sim &nbsp; Quantas: ${lin(30)}</td></tr></table>
+      <div style="font-size:11px;margin-top:10px">Pendências / observações para o próximo turno:</div>
+      <div style="border-bottom:1px solid #44504a;height:20px"></div><div style="border-bottom:1px solid #44504a;height:20px"></div><div style="border-bottom:1px solid #44504a;height:20px"></div>
+      <div style="display:flex;gap:40px;margin-top:26px;font-size:10px;color:${mut}"><div style="flex:1;border-top:1px solid #999;padding-top:3px">Responsável pela verificação</div><div style="flex:1;border-top:1px solid #999;padding-top:3px">Supervisão</div><div style="flex:1;border-top:1px solid #999;padding-top:3px">Lançado no SGC em ___/___ por ________</div></div></div>`; };
+  return { html:`<div>${paginas.map(pagina).join('')}</div>`, n:paginas.length };
+}
+async function gerarFichaTurno(){
+  const FT = est.fichaTn, { html, n } = fichaTurnoHTML(), nome = `Ficha_checklist_turno_${FT.data||'em_branco'}${FT.turno==='Todos'?'':'_'+FT.turno}.pdf`;
+  const caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0'; caixa.innerHTML = html; document.body.appendChild(caixa);
+  carregando(true);
+  try{
+    await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
+    await html2pdf().set({ margin:[6,6,6,6], filename:nome, image:{type:'jpeg',quality:0.95}, html2canvas:{scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}, pagebreak:{mode:['css'], before:'.html2pdf__page-break-antes'} }).from(caixa.firstElementChild).save();
+    toast(`${n} ficha(s) gerada(s): ${nome}`);
+  }catch(e){ console.error(e); const w = window.open('', '_blank'); if(w){ w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${nome}</title><style>@page{size:A4;margin:6mm}</style></head><body>${caixa.innerHTML}</body></html>`); w.document.close(); setTimeout(()=>w.print(), 400); } }
+  finally{ carregando(false); caixa.remove(); }
+}
+function cardFichaTurno(){
+  const FT = est.fichaTn ||= { data:hoje(), turno:'Todos', mom:'Ambos' };
+  return `<div class="card"><div class="filtros"><h2 style="margin:0">🖨️ Ficha do check list de turno (papel)</h2><span style="flex:1"></span>
+    <label style="flex-direction:row;align-items:center;gap:6px">Dia <input type="date" id="ftData" value="${FT.data||''}"></label>
+    <label style="flex-direction:row;align-items:center;gap:6px">Turno <select id="ftTurno">${[['Todos','Diurno e noturno'],['Diurno','Diurno'],['Noturno','Noturno']].map(([v,t])=>`<option value="${v}" ${FT.turno===v?'selected':''}>${t}</option>`).join('')}</select></label>
+    <label style="flex-direction:row;align-items:center;gap:6px">Momento <select id="ftMom">${[['Ambos','Abertura e fechamento'],['Abertura do turno','Só abertura'],['Fechamento do turno','Só fechamento']].map(([v,t])=>`<option value="${v}" ${FT.mom===v?'selected':''}>${t}</option>`).join('')}</select></label>
+    <button class="pri" id="ftPDF">Gerar ficha (PDF)</button></div>
+    <p class="info" style="margin:8px 0 0">Uma folha por turno e momento, com todos os itens, colunas C / NC / N/A, observação, cálculo da nota, pendências e assinaturas. Deixe o dia em branco para imprimir fichas sem data. Depois de preencher no papel, lance abaixo com as fotos.</p></div>`;
+}
+function prepFichaTurno(){
+  const FT = est.fichaTn ||= { data:hoje(), turno:'Todos', mom:'Ambos' };
+  $('#ftData')?.addEventListener('change', e=>{ FT.data = e.target.value; });
+  $('#ftTurno')?.addEventListener('change', e=>{ FT.turno = e.target.value; });
+  $('#ftMom')?.addEventListener('change', e=>{ FT.mom = e.target.value; });
+  $('#ftPDF')?.addEventListener('click', ()=>gerarFichaTurno());
 }
 function prepPainelTurnos(){ prepPeriodoOp('lt', ()=>gerarPdfTurnos()); $('#ltFotos')?.addEventListener('change', e=>{ est.ltFotos = e.target.checked; }); }
 function relTurnosHTML(imgs){
@@ -2012,7 +2064,7 @@ function guiaHTML(imprimir){
 
   <h3>Parte 2 – Rotina diária (cada turno)</h3>
   ${passo('☀', 'Início do turno – imprimir as fichas de papel', `<ul>
-    <li><b>Check list de abertura do turno</b> – limpeza e organização da área recebida, com fotos ${ir('combustivel','Abertura e fechamento de turno')}</li>
+    <li><b>Ficha do check list de turno</b> (abertura e fechamento) e lançamento com fotos ${ir('combustivel','Abertura e fechamento de turno')}</li>
     <li><b>Fichas de prensagem</b> (1 por operador de máquina fixa) ${ir('combustivel','Prensagem – lançamento')}</li>
     <li><b>Fichas de coletores</b> (1 por operador de empilhadeira) ${ir('combustivel','Coletores – lançamento')}</li>
     <li><b>Ficha de manutenção de containers</b> para os Ajudantes gerais – já traz as manutenções em aberto ${ir('containers','Manutenção de container')}</li></ul>`)}
