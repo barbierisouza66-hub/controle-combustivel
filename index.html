@@ -316,7 +316,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '12.8';
+const VERSAO = '12.9';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -834,12 +834,22 @@ function linhasProbs(f){
       <select data-pk="defeito">${DEFEITOS_CONT.map(d=>`<option ${d===nomeDef(p.defeito)?'selected':''}>${esc(d)}</option>`).join('')}</select>
       <select data-pk="fora"><option value="Sim" ${p.fora!=='Não'?'selected':''}>Fora de uso</option><option value="Não" ${p.fora==='Não'?'selected':''}>Pode continuar em uso</option></select>
       <input data-pk="obs" placeholder="Observação (opcional)" value="${esc(p.obs||'')}" style="flex:1;min-width:140px">
-      <button type="button" data-delprob="${i}" title="Remover">✕</button><div class="s" data-desc style="flex-basis:100%;margin:-2px 0 4px;font-size:12px;color:var(--mut,#5f6b65)">${DESC_DEF[p.defeito]?'ℹ️ '+DESC_DEF[p.defeito]:''}</div></div>`).join('') : '<p class="info" style="margin:0">Nenhum container com problema. 👍</p>';
+      <label class="btnarq ${(p.fotos||[]).length||(f._pf?.[p.uid]||[]).length?'ok':''}" title="Fotos do dano (pode escolher várias)">📷 Fotos${(p.fotos||[]).length+(f._pf?.[p.uid]||[]).length?` (${(p.fotos||[]).filter(x=>!f._pfRem?.has(x.path)).length+(f._pf?.[p.uid]||[]).length})`:''}<input type="file" accept="image/*" multiple data-pfoto="${esc(p.uid)}" hidden></label>
+      <button type="button" data-delprob="${i}" title="Remover">✕</button>
+      ${(p.fotos||[]).length||(f._pf?.[p.uid]||[]).length?`<div class="fotosPrev" style="flex-basis:100%;margin:0">${(p.fotos||[]).map(x=>`<div class="ft ${f._pfRem?.has(x.path)?'rem':''}"><img data-pfpath="${esc(x.path)}" alt=""><button type="button" data-pfrem="${esc(x.path)}" title="${f._pfRem?.has(x.path)?'Manter a foto':'Remover a foto'}">${f._pfRem?.has(x.path)?'↺':'✕'}</button></div>`).join('')}${(f._pf?.[p.uid]||[]).map((n,j)=>`<div class="ft nova"><img src="${n.url}" alt=""><button type="button" data-pftirar="${esc(p.uid)}|${j}" title="Tirar da lista">✕</button></div>`).join('')}</div>`:''}
+      <div class="s" data-desc style="flex-basis:100%;margin:-2px 0 4px;font-size:12px;color:var(--mut,#5f6b65)">${DESC_DEF[p.defeito]?'ℹ️ '+DESC_DEF[p.defeito]:''}</div></div>`).join('') : '<p class="info" style="margin:0">Nenhum container com problema. 👍</p>';
   const salvar = () => { h.value = JSON.stringify(l); f.dispatchEvent(new Event('input')); };
+  let mudouUid = false; l.forEach(p=>{ if(!p.uid){ p.uid = 'p'+Math.random().toString(36).slice(2,9); mudouUid = true; } }); if(mudouUid) h.value = JSON.stringify(l);
+  f._pf ||= {}; f._pfRem ||= new Set();
+  const paths = l.flatMap(p=>(p.fotos||[]).map(x=>x.path));
+  if(paths.length) sb.storage.from(BUCKET_DOCS).createSignedUrls(paths, 600).then(({data})=>(data||[]).forEach(d=>{ const im = box.querySelector(`img[data-pfpath="${CSS.escape(d.path)}"]`); if(im && d.signedUrl) im.src = d.signedUrl; }));
+  box.querySelectorAll('[data-pfoto]').forEach(inp=>inp.addEventListener('change', e=>{ e.stopPropagation(); const u = inp.dataset.pfoto; (f._pf[u] ||= []).push(...[...inp.files].map(file=>({ file, url:URL.createObjectURL(file) }))); inp.value=''; linhasProbs(f); f.dispatchEvent(new Event('input')); }));
+  box.querySelectorAll('[data-pfrem]').forEach(b=>b.addEventListener('click', ()=>{ const p = b.dataset.pfrem; f._pfRem.has(p) ? f._pfRem.delete(p) : f._pfRem.add(p); linhasProbs(f); }));
+  box.querySelectorAll('[data-pftirar]').forEach(b=>b.addEventListener('click', ()=>{ const [u,j] = b.dataset.pftirar.split('|'); const [n] = (f._pf[u]||[]).splice(+j,1); if(n) URL.revokeObjectURL(n.url); linhasProbs(f); }));
   box.querySelectorAll('[data-i]').forEach(row=>{ const i = +row.dataset.i; row.querySelectorAll('[data-pk]').forEach(el=>el.addEventListener(el.tagName==='INPUT'?'input':'change', e=>{ e.stopPropagation(); l[i][el.dataset.pk] = el.value; if(el.dataset.pk==='equipId'){ const st = contDe(el.value)?.setor || ''; l[i].setor = st; const ss = row.querySelector('[data-pk="setor"]'); if(ss) ss.value = st; } if(el.dataset.pk==='defeito'){ const d = row.querySelector('[data-desc]'); if(d) d.textContent = DESC_DEF[el.value] ? 'ℹ️ '+DESC_DEF[el.value] : ''; } salvar(); })); });
-  box.querySelectorAll('[data-delprob]').forEach(b=>b.addEventListener('click', ()=>{ l.splice(+b.dataset.delprob,1); salvar(); linhasProbs(f); }));
+  box.querySelectorAll('[data-delprob]').forEach(b=>b.addEventListener('click', ()=>{ const [x] = l.splice(+b.dataset.delprob,1); if(x?.uid && f._pf[x.uid]){ f._pf[x.uid].forEach(n=>URL.revokeObjectURL(n.url)); delete f._pf[x.uid]; } salvar(); linhasProbs(f); }));
   const add = f.querySelector('[data-addprob="problemas"]');
-  if(add && !add.dataset.ok){ add.dataset.ok = 1; add.addEventListener('click', ()=>{ let a = []; try{ a = JSON.parse(h.value||'[]'); }catch(e){} a.push({ equipId:'', defeito:DEFEITOS_CONT[0], fora:'Sim', obs:'' }); h.value = JSON.stringify(a); linhasProbs(f); f.dispatchEvent(new Event('input')); }); }
+  if(add && !add.dataset.ok){ add.dataset.ok = 1; add.addEventListener('click', ()=>{ let a = []; try{ a = JSON.parse(h.value||'[]'); }catch(e){} a.push({ uid:'p'+Math.random().toString(36).slice(2,9), equipId:'', defeito:DEFEITOS_CONT[0], fora:'Sim', obs:'' }); h.value = JSON.stringify(a); linhasProbs(f); f.dispatchEvent(new Event('input')); }); }
 }
 ENT.checklist = { nome:'check list de containers', data:'data', campos:[
     {k:'data',l:'Data',t:'date',req:1},
@@ -856,15 +866,33 @@ ENT.checklist = { nome:'check list de containers', data:'data', campos:[
     const ids = l.map(p=>p.equipId); if(new Set(ids).size!==ids.length) return 'Há container repetido na lista de problemas.';
     if(l.length > v) return 'A quantidade de containers com problema é maior que a de verificados.';
     return ''; },
-  ajustarForm:f=>linhasProbs(f),
+  ajustarForm:f=>{ Object.values(f._pf||{}).flat().forEach(n=>URL.revokeObjectURL(n.url)); f._pf = {}; f._pfRem = new Set(); linhasProbs(f); },
+  preSalvar:async (o, f)=>{
+    const rem = [...(f._pfRem||[])], enviados = [];
+    o.problemas.forEach(p=>{ p.fotos = (p.fotos||[]).filter(x=>!rem.includes(x.path)); });
+    const fila = o.problemas.flatMap(p=>(f._pf?.[p.uid]||[]).map((n,j)=>({ p, n, j })));
+    if(!fila.length) return { novas:[], remover:rem };
+    carregando(true);
+    try{ for(const { p, n, j } of fila){ const arq = await comprimirFoto(n.file), ext = arq===n.file ? ((n.file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg') : 'jpg';
+        const path = `${contrato.id}/checklist/${o.data||hoje()}_${(contDe(p.equipId)?.codigo||'cont').replace(/\W/g,'')}_${Date.now()}_${j}.${ext}`;
+        const { error } = await sb.storage.from(BUCKET_DOCS).upload(path, arq, { upsert:false, contentType: arq.type || 'image/jpeg' }); if(error) throw error;
+        enviados.push(path); p.fotos.push({ path, nome:n.file.name, tam:arq.size }); } }
+    catch(e){ if(enviados.length) sb.storage.from(BUCKET_DOCS).remove(enviados); throw e; }
+    finally{ carregando(false); }
+    Object.values(f._pf).flat().forEach(n=>URL.revokeObjectURL(n.url)); f._pf = {};
+    return { novas:enviados, remover:rem };
+  },
+  falhaSalvar:pre=>{ if(pre?.novas?.length) sb.storage.from(BUCKET_DOCS).remove(pre.novas); },
   extra:f=>{ const o = Object.fromEntries(new FormData(f).entries()); let l = []; try{ l = JSON.parse(o.problemas||'[]'); }catch(e){} const v = +o.verificados||0, tot = containers().length;
     return `${v} de ${tot} containers verificados${tot?` (${num(v/tot*100,0)}%)`:''} · ${l.length} com problema${v?` · ${num((v-l.length)/v*100,0)}% em ordem`:''}`; },
-  posSalvar:async o=>{
+  posSalvar:async (o, pre)=>{
+    if(pre?.remover?.length) sb.storage.from(BUCKET_DOCS).remove(pre.remover);
     if(o.abrirManut==='Não' || !probsDe(o).length) return '';
     let n = 0;
     for(const p of probsDe(o)){
       if(L('mancont').some(m=>m.equipId===p.equipId && m.status!=='Concluída')) continue;
-      await gravar('mancont', { abertura:o.data, equipId:p.equipId, setor:p.setor || contDe(p.equipId)?.setor || '', tipo:'Corretiva', defeito:p.defeito, status:'Aberta', parado:p.fora==='Não'?'Não':'Sim', servico:'', responsavel:'', pecas:'', custo:'', obs:`Aberta pelo check list de ${dataBR(o.data)}${p.setor?' – setor '+p.setor:''}${p.obs?' – '+p.obs:''}`, criadoPor:o.criadoPor||'' });
+      const fotosM = []; for(const [j,x] of (p.fotos||[]).entries()){ const np = `${contrato.id}/containers/${o.data}_${(contDe(p.equipId)?.codigo||'cont').replace(/\W/g,'')}_${Date.now()}_${Math.random().toString(36).slice(2,6)}_${j}.${(x.path.split('.').pop()||'jpg')}`; try{ const { error } = await sb.storage.from(BUCKET_DOCS).copy(x.path, np); if(!error) fotosM.push({ path:np, nome:x.nome, tam:x.tam }); }catch(e){ console.error(e); } }
+      await gravar('mancont', { abertura:o.data, equipId:p.equipId, setor:p.setor || contDe(p.equipId)?.setor || '', tipo:'Corretiva', defeito:p.defeito, status:'Aberta', parado:p.fora==='Não'?'Não':'Sim', servico:'', responsavel:'', pecas:'', custo:'', obs:`Aberta pelo check list de ${dataBR(o.data)}${p.setor?' – setor '+p.setor:''}${p.obs?' – '+p.obs:''}`, criadoPor:o.criadoPor||'' , fotos:fotosM });
       await situacaoContainer(p.equipId); n++;
     }
     return n ? `Salvo! ${n} manutenção(ões) de container aberta(s) automaticamente.` : '';
@@ -872,7 +900,7 @@ ENT.checklist = { nome:'check list de containers', data:'data', campos:[
   cols:[col('Data',r=>dataBR(r.data)),col('Responsável',r=>r.colabId?nomeColabH(r.colabId):'',{html:1}),
     col('Verificados',r=>r.verificados||'',{n:1,tot:l=>num(soma(l,r=>r.verificados),0)}),col('Com problema',r=>probsDe(r).length||'',{n:1,tot:l=>num(soma(l,r=>probsDe(r).length),0)}),
     col('% em ordem',r=>{ if(!+r.verificados) return ''; const p = (+r.verificados-probsDe(r).length)/+r.verificados*100; return tag(num(p,0)+'%', p>=95?'':p>=85?'w':'d'); },{n:1,html:1}),
-    col('Patrimônios com problema',r=>probsDe(r).map(p=>`<b>${esc(contDe(p.equipId)?.codigo||'?')}</b> <span class="s">${p.setor?esc(p.setor)+' · ':''}${esc(p.defeito||'')}${p.fora==='Não'?'':' · fora de uso'}</span>`).join('<br>'),{html:1}),col('Observação',r=>r.obs)] };
+    col('Patrimônios com problema',r=>probsDe(r).map(p=>`<b>${esc(contDe(p.equipId)?.codigo||'?')}</b>${(p.fotos||[]).length?` ${(p.fotos||[]).map(x=>`<a href="#" data-veratest="${esc(x.path)}" title="Ver foto">📷</a>`).join('')}`:''} <span class="s">${p.setor?esc(p.setor)+' · ':''}${esc(p.defeito||'')}${p.fora==='Não'?'':' · fora de uso'}</span>`).join('<br>'),{html:1}),col('Observação',r=>r.obs)] };
 ENT.frequencia = { nome:'frequência', data:'data', campos:[], cols:[] };
 // Ocorrências antigas tinham só "tipo": aqui viram situação/motivo/atestado.
 function situacaoOc(r){
