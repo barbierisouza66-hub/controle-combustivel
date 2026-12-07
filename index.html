@@ -268,7 +268,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '12.2';
+const VERSAO = '12.3';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -379,6 +379,13 @@ let contrato = null;       // contrato aberto
 let db = {};               // registros do contrato aberto, por coleção
 const est = { mod:'geral', aba:0, mes:hoje().slice(0,7) };
 const L = k => db[k] || [];
+/* ===== Desligamentos: tipo e motivos ===== */
+const TIPOS_DESLIG = ['Demissão pela empresa (sem justa causa)','Demissão por justa causa','Término do contrato de experiência','Pedido de demissão (iniciativa do colaborador)','Acordo entre as partes','Transferência para outro contrato'];
+const INIC_DESLIG = t => /pedido de demiss/i.test(t||'') ? 'Colaborador' : /acordo/i.test(t||'') ? 'Acordo' : /transfer/i.test(t||'') ? 'Transferência' : 'Empresa';
+const MOTIVOS_EMP = ['Falta de produtividade / baixo desempenho','Faltas e atrasos frequentes','Descumprimento de normas de segurança','Indisciplina / comportamento','Não se adaptou à função','Reprovado no período de experiência','Redução de quadro / fim do posto','Outro motivo'];
+const MOTIVOS_COL = ['Proposta de outro emprego / salário maior','Distância / transporte até o local','Horário ou escala (12x36, noturno)','Salário e benefícios','Relacionamento com a liderança / equipe','Atividade pesada / condições de trabalho','Motivos pessoais ou familiares','Saúde','Estudos','Mudança de cidade','Outro motivo'];
+const motivosDe = t => INIC_DESLIG(t)==='Colaborador' ? MOTIVOS_COL : INIC_DESLIG(t)==='Empresa' ? MOTIVOS_EMP : [...new Set([...MOTIVOS_EMP, ...MOTIVOS_COL])];
+const desligado = c => sitColab(c)==='Desligado';
 const sitColab = r => !r.ativo ? 'Ativo' : r.ativo==='Inativo' ? 'Desligado' : r.ativo;   // 'Inativo' antigo = Desligado
 const ativoColab = r => sitColab(r) !== 'Desligado';   // afastado continua na lista (RH acompanha)
 const sitEquip = r => r.situacao==='Inativo' ? 'Inativo / Condenada' : (r.situacao || 'Operando');   // 'Inativo' antigo = Inativo / Condenada
@@ -459,11 +466,18 @@ const ENT = {
       {k:'sqEntrada',l:'Seg a Qui – entrada',t:'time',se:o=>o.escala!=='12x36'},{k:'sqSaida',l:'Seg a Qui – saída',t:'time',se:o=>o.escala!=='12x36'},{k:'sqIntervalo',l:'Seg a Qui – intervalo (min)',t:'number',step:'5',def:'60',se:o=>o.escala!=='12x36'},
       {k:'sxEntrada',l:'Sexta – entrada',t:'time',se:o=>o.escala!=='12x36'},{k:'sxSaida',l:'Sexta – saída',t:'time',se:o=>o.escala!=='12x36'},{k:'sxIntervalo',l:'Sexta – intervalo (min)',t:'number',step:'5',def:'60',se:o=>o.escala!=='12x36'},
       {k:'sbEntrada',l:'Sábado – entrada (se trabalha)',t:'time',se:o=>o.escala!=='12x36'},{k:'sbSaida',l:'Sábado – saída',t:'time',se:o=>o.escala!=='12x36'},{k:'sbIntervalo',l:'Sábado – intervalo (min)',t:'number',step:'5',def:'0',se:o=>o.escala!=='12x36'},
-      {k:'horasDia',l:'Jornada diária (h) – calculada pelo horário',t:'number',step:'0.01'},{k:'horasSexta',l:'Jornada de sexta (h) – calculada',t:'number',step:'0.01'},{k:'horasSemana',l:'Jornada semanal (h) – calculada pelo horário',t:'number',step:'0.01'},{k:'salario',l:'Salário mensal (R$)',t:'moeda'},{k:'valorHora',l:'Valor da hora (R$) – só se não houver salário',t:'moeda'},{k:'dependentes',l:'Dependentes para IR',t:'number',step:'1',def:'0'},{k:'ativo',l:'Situação',t:'select',op:['Ativo','Afastado','Desligado']},{k:'dataAfast',l:'Data do afastamento',t:'date',semDef:1,se:o=>o.ativo==='Afastado'}],
-    paraForm:r=>({ ativo:sitColab(r) }),
+      {k:'horasDia',l:'Jornada diária (h) – calculada pelo horário',t:'number',step:'0.01'},{k:'horasSexta',l:'Jornada de sexta (h) – calculada',t:'number',step:'0.01'},{k:'horasSemana',l:'Jornada semanal (h) – calculada pelo horário',t:'number',step:'0.01'},{k:'salario',l:'Salário mensal (R$)',t:'moeda'},{k:'valorHora',l:'Valor da hora (R$) – só se não houver salário',t:'moeda'},{k:'dependentes',l:'Dependentes para IR',t:'number',step:'1',def:'0'},{k:'ativo',l:'Situação',t:'select',op:['Ativo','Afastado','Desligado']},{k:'dataAfast',l:'Data do afastamento',t:'date',semDef:1,se:o=>o.ativo==='Afastado'},
+      {k:'dataDeslig',l:'Data do desligamento',t:'date',semDef:1,se:o=>o.ativo==='Desligado'},{k:'tipoDeslig',l:'Tipo de desligamento',t:'select',vazio:'Selecione…',op:TIPOS_DESLIG,se:o=>o.ativo==='Desligado'},
+      {k:'motivoEmp',l:'Motivo (iniciativa da empresa)',t:'select',vazio:'Selecione o motivo…',op:MOTIVOS_EMP,se:o=>o.ativo==='Desligado' && INIC_DESLIG(o.tipoDeslig)!=='Colaborador'},
+      {k:'motivoCol',l:'Motivo alegado pelo colaborador',t:'select',vazio:'Selecione o motivo…',op:MOTIVOS_COL,se:o=>o.ativo==='Desligado' && INIC_DESLIG(o.tipoDeslig)!=='Empresa'},
+      {k:'recontrata',l:'Recontrataria?',t:'select',op:['Sim','Não','Avaliar'],se:o=>o.ativo==='Desligado'},
+      {k:'obsDeslig',l:'Detalhes do desligamento / entrevista de saída',t:'textarea',se:o=>o.ativo==='Desligado'}],
+    paraForm:r=>({ ativo:sitColab(r), motivoEmp: MOTIVOS_EMP.includes(r.motivoDeslig)?r.motivoDeslig:'', motivoCol: MOTIVOS_COL.includes(r.motivoDeslig)?r.motivoDeslig:'' }),
+    antesSalvar:o=>{ if(o.ativo==='Desligado'){ o.motivoDeslig = (INIC_DESLIG(o.tipoDeslig)==='Colaborador' ? o.motivoCol : o.motivoEmp) || o.motivoCol || o.motivoEmp || ''; } else { ['dataDeslig','tipoDeslig','motivoDeslig','recontrata','obsDeslig'].forEach(k=>delete o[k]); } delete o.motivoEmp; delete o.motivoCol; return o; },
     aoMudar:(f,o)=>jornadaPadraoForm(f, o), ajustarForm:f=>{ f.dataset.autoJornada = ''; const i = $('#avisoJornada'); if(i) i.textContent = ''; },
-    validar:o=>o.ativo==='Afastado' && !o.dataAfast ? 'Informe a data do afastamento.' : '',
+    validar:o=>o.ativo==='Afastado' && !o.dataAfast ? 'Informe a data do afastamento.' : o.ativo==='Desligado' && !o.dataDeslig ? 'Informe a data do desligamento.' : o.ativo==='Desligado' && o.admissao && o.dataDeslig < o.admissao ? 'O desligamento não pode ser antes da admissão.' : '',
     posSalvar:async o=>{
+      if(desligado(o)) return await oferecerReposicao(o);
       if(!ativoColab(o) || vagaDoColab(o.id)) return '';
       const vs = vagasParaColab(o);
       if(!vs.length){ if(!o.admissao && L('vagas').some(v=>vagaAberta(v) && mesmaFuncao(v.nome, o.funcao) && turnoDe(v)===turnoDe(o))) return 'Salvo! Há vaga aberta desta função e turno: informe a data de admissão para baixar a vaga automaticamente.'; return ''; }
@@ -825,7 +839,7 @@ const COLECOES_CONTRATO = ['colaboradores','equipamentos','custos','lli','ladoar
 const MODULOS = [
   { id:'geral', nome:'Visão geral', abas:[ {nome:'Resumo do mês', painel:()=>painelGeral()} ] },
   { id:'combustivel', nome:'Operação', abas:[ {nome:'Produção de fardos', op:'col', painel:()=>telaPrensagem('painel'), depois:()=>prepProdFardos()}, {nome:'Prensagem – lançamento', op:'col', painel:()=>telaPrensagem('lanc'), depois:()=>prepPrensagem()}, {nome:'Retirada de coletores', op:'col', painel:()=>telaRetiradas('painel'), depois:()=>prepPeriodoOp('rt', ()=>gerarRelOp('retiradas'))}, {nome:'Coletores – lançamento', op:'col', painel:()=>telaRetiradas('lanc'), depois:()=>prepRetiradas()}, {nome:'Check list de containers', op:'col', painel:()=>telaChecklist(), depois:()=>{ prepararForm('checklist'); prepPeriodoOp('ck', ()=>gerarPdfChecklist()); }}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>prepararForm('improdutividade')}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
-  { id:'rh', nome:'RH', abas:[ {nome:'Painel', painel:()=>painelRH()}, {nome:'Ocorrências – calendário do mês', painel:()=>telaCalendarioRH(), depois:()=>prepCalendarioRH()}, {nome:'Quadro previsto e vagas', painel:()=>telaQuadroVagas(), depois:()=>{ prepararForm('quadro'); prepararForm('vagas'); prepSugVagas(); }}, {nome:'Histórico de vagas', painel:()=>telaHistVagas(), depois:()=>prepPeriodoOp('hv', ()=>gerarPdfHistVagas())}, {nome:'Equipes', painel:()=>telaEquipes(), depois:()=>prepEquipes()} ] },
+  { id:'rh', nome:'RH', abas:[ {nome:'Painel', painel:()=>painelRH()}, {nome:'Ocorrências – calendário do mês', painel:()=>telaCalendarioRH(), depois:()=>prepCalendarioRH()}, {nome:'Quadro previsto e vagas', painel:()=>telaQuadroVagas(), depois:()=>{ prepararForm('quadro'); prepararForm('vagas'); prepSugVagas(); }}, {nome:'Histórico de vagas', painel:()=>telaHistVagas(), depois:()=>prepPeriodoOp('hv', ()=>gerarPdfHistVagas())}, {nome:'Desligamentos', painel:()=>telaDeslig(), depois:()=>prepDeslig()}, {nome:'Equipes', painel:()=>telaEquipes(), depois:()=>prepEquipes()} ] },
   { id:'equipamentos', nome:'Controle de Equipamentos', abas:[ {nome:'Painel', painel:()=>cardDispDiaria()+painelEquip(), depois:()=>prepDispDiaria()}, {nome:'Manutenções', painel:()=>graficoDispEquip() + telaEntidade('manutencoes'), depois:()=>prepararForm('manutencoes')}, {nome:'Documentos – CRLV e opacidade', painel:()=>telaDocsEquip(), depois:()=>prepDocsEquip()}, {nome:'Custos por equipamento', painel:()=>telaCustosEquip(), depois:()=>prepararForm('custos')}, {nome:'LLI', painel:()=>telaLLI(), depois:()=>prepLLI()} ] },
   { id:'containers', nome:'Manutenção de Containers', abas:[ {nome:'Painel', painel:()=>painelCont(), depois:()=>prepPainelCont()}, {nome:'Manutenção de container', painel:()=>telaMancont(), depois:()=>{ prepararForm('mancont'); prepMancont(); }}, {nome:'Container', painel:()=>telaListaCont()} ] },
   { id:'receita', nome:'Receita / Contrato', abas:[ {nome:'Painel', painel:()=>painelReceita(), depois:()=>prepReceita()}, {nome:'Faturamento e recebimentos', painel:()=>telaEntidade('receitas'), depois:()=>prepReceitas()}, {nome:'Documentos do contrato', painel:()=>telaDocsContrato(), depois:()=>prepDocsContrato()} ] },
@@ -1497,6 +1511,96 @@ async function gerarPdfHistVagas(){
   }catch(e){ console.error(e); const w = window.open('', '_blank'); if(w){ w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${nome}</title><style>@page{size:A4 landscape;margin:6mm}</style></head><body>${caixa.innerHTML}</body></html>`); w.document.close(); setTimeout(()=>w.print(), 600); } else alert('Não foi possível gerar o PDF: '+(e.message||e)); }
   finally{ carregando(false); caixa.remove(); }
 }
+/* ===================== DESLIGAMENTOS ===================== */
+const tempoCasa = c => c.admissao && c.dataDeslig ? diasAte(c.admissao, c.dataDeslig) : null;
+const fmtCasa = d => d===null ? '—' : d < 60 ? d+' dias' : d < 730 ? num(d/30.44,0)+' meses' : num(d/365.25,1)+' anos';
+async function oferecerReposicao(c){
+  if(!c.dataDeslig) return '';
+  const jaTem = L('vagas').some(v=>v.motivo && v.motivo.includes(c.nome) );
+  const noQuadro = L('quadro').some(q=>chaveQ(q)===chaveQ(c));
+  if(jaTem || !noQuadro || !c.funcao) return 'Salvo! Desligamento registrado.';
+  if(!confirm(`Desligamento de ${c.nome} registrado.\n\nAbrir uma vaga de reposição para ${c.funcao} – ${turnoDe(c)}, com abertura em ${dataBR(c.dataDeslig)}?\n\nOK = abrir a vaga · Cancelar = não abrir`)) return 'Salvo! Desligamento registrado.';
+  const nums = L('vagas').map(v=>+String(v.numero).replace(/\D/g,'')).filter(n=>n && n < 1e6), prox = nums.length ? Math.max(...nums)+1 : 1;
+  await gravar('vagas', { numero:String(prox), nome:c.funcao, turno:turnoDe(c), qtd:'1', abertura:c.dataDeslig, status:'Aberta', motivo:`Substituição de ${c.nome}`, obs:'' });
+  return `Salvo! Desligamento registrado e vaga Nº ${prox} aberta (reposição).`;
+}
+function dadosDeslig(){
+  const P = periodoOp('dl'), de = P.de || '0000-01-01', ate = P.ate || '9999-12-31';
+  const l = L('colaboradores').filter(c=>desligado(c) && c.dataDeslig && c.dataDeslig>=de && c.dataDeslig<=ate).sort((a,b)=>String(b.dataDeslig).localeCompare(String(a.dataDeslig)));
+  const semData = L('colaboradores').filter(c=>desligado(c) && !c.dataDeslig);
+  const emp = l.filter(c=>INIC_DESLIG(c.tipoDeslig)==='Empresa'), col = l.filter(c=>INIC_DESLIG(c.tipoDeslig)==='Colaborador');
+  const tc = l.map(tempoCasa).filter(x=>x!==null), ativos = L('colaboradores').filter(ativoColab).length;
+  const exp = l.filter(c=>{ const t = tempoCasa(c); return t!==null && t<=90; });
+  return { P, l, semData, emp, col, tmCasa: tc.length ? soma(tc,x=>x)/tc.length : null, ativos, taxa: ativos ? l.length/ativos*100 : null, exp,
+    porMotEmp: agrupa(emp, c=>c.motivoDeslig||'Não informado', ()=>1), porMotCol: agrupa(col, c=>c.motivoDeslig||'Não informado', ()=>1), porFunc: agrupa(l, c=>c.funcao||'Sem função', ()=>1),
+    porMes: mesesAtras((P.ate||hoje()).slice(0,7), 12).map(m=>({ r:mesBR(m).slice(0,3)+'/'+m.slice(2,4), t:mesBR(m), v:L('colaboradores').filter(c=>desligado(c) && String(c.dataDeslig||'').startsWith(m) && INIC_DESLIG(c.tipoDeslig)==='Empresa').length, v2:L('colaboradores').filter(c=>desligado(c) && String(c.dataDeslig||'').startsWith(m) && INIC_DESLIG(c.tipoDeslig)!=='Empresa').length })) };
+}
+function telaDeslig(){
+  const D = dadosDeslig(), P = D.P, ativos = L('colaboradores').filter(ativoColab).sort((a,b)=>a.nome.localeCompare(b.nome));
+  const FD = est.formDeslig ||= { colabId:'', data:hoje(), tipo:'', motivo:'', recontrata:'Avaliar', obs:'' };
+  const kpis = `<div class="kpis">${kpi('Desligamentos no período', D.l.length, D.taxa===null?'':`${num(D.taxa,1)}% do efetivo ativo (${D.ativos})`)}${kpi('Pela empresa', D.emp.length, D.porMotEmp[0]?'principal: '+esc(D.porMotEmp[0][0]):'')}
+    ${kpi('Pedidos de demissão', D.col.length, D.porMotCol[0]?'principal: '+esc(D.porMotCol[0][0]):'')}${kpi('Tempo médio de casa', D.tmCasa===null?'—':fmtCasa(Math.round(D.tmCasa)), 'admissão → desligamento')}${kpi('Saíram em até 90 dias', D.exp.length, D.l.length?num(D.exp.length/D.l.length*100,0)+'% dos desligamentos':'')}</div>`;
+  const formCard = `<div class="card"><h2>Registrar desligamento</h2>
+    <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px">
+      <label>Colaborador *<select id="dlColab"><option value="">Selecione…</option>${ativos.map(c=>`<option value="${esc(c.id)}" ${FD.colabId===c.id?'selected':''}>${esc(c.nome)} – ${esc(c.funcao||'')}</option>`).join('')}</select></label>
+      <label>Data do desligamento *<input type="date" id="dlData" value="${esc(FD.data)}"></label>
+      <label>Tipo de desligamento *<select id="dlTipo"><option value="">Selecione…</option>${TIPOS_DESLIG.map(t=>`<option ${FD.tipo===t?'selected':''}>${esc(t)}</option>`).join('')}</select></label>
+      <label>${INIC_DESLIG(FD.tipo)==='Colaborador'?'Motivo alegado pelo colaborador':'Motivo'} *<select id="dlMotivo"><option value="">${FD.tipo?'Selecione o motivo…':'Escolha primeiro o tipo'}</option>${FD.tipo?motivosDe(FD.tipo).map(m=>`<option ${FD.motivo===m?'selected':''}>${esc(m)}</option>`).join(''):''}</select></label>
+      <label>Recontrataria?<select id="dlRec">${['Sim','Não','Avaliar'].map(x=>`<option ${FD.recontrata===x?'selected':''}>${x}</option>`).join('')}</select></label></div>
+    <label style="display:block;margin-top:10px">Detalhes / entrevista de saída <textarea id="dlObs" rows="2" style="width:100%" placeholder="Ex.: o que o colaborador relatou, advertências anteriores, sugestões de melhoria…">${esc(FD.obs)}</textarea></label>
+    <div style="margin-top:10px"><button class="pri" id="dlSalvar">Registrar desligamento</button> <span class="s">O colaborador passa para <b>Desligado</b> (sai do quadro real) e o SGC oferece abrir a vaga de reposição.</span></div></div>`;
+  const g = (t, corpo) => `<div class="card" style="margin:0"><h2 style="margin-bottom:6px">${t}</h2>${corpo}</div>`;
+  const hb = (pares, cor) => hbarras(pares.map(([k,v])=>({ n:k, v, cor })), { wv:50 });
+  const graf = D.l.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px;margin-bottom:16px">
+      ${g('Motivos – iniciativa da empresa', D.emp.length?hb(D.porMotEmp,'#b42318'):'<p class="info">Nenhum no período.</p>')}${g('Motivos alegados pelo colaborador', D.col.length?hb(D.porMotCol,'#2563eb'):'<p class="info">Nenhum no período.</p>')}
+      ${g('Desligamentos por função', hb(D.porFunc,'#6b7570'))}${g('Desligamentos por mês (12 meses)', svgBarras(D.porMes, { cor:'#b42318', cor2:'#2563eb', fmt:v=>v+' pela empresa', fmt2:v=>v+' do colaborador/outros', H:170, fmtEixo:v=>num(v,0) }) + legendaG([['Pela empresa','#b42318'],['Pedido do colaborador / acordo / transferência','#2563eb']]))}</div>` : '';
+  const linhas = D.l.map(c=>`<tr><td><b>${esc(c.nome)}</b><div class="s">${esc(c.funcao||'')} · ${esc(turnoDe(c))}</div></td><td>${dataBR(c.admissao)||'<span class="s">—</span>'}</td><td>${dataBR(c.dataDeslig)}</td><td>${fmtCasa(tempoCasa(c))}</td>
+    <td>${tag(INIC_DESLIG(c.tipoDeslig), INIC_DESLIG(c.tipoDeslig)==='Empresa'?'d':INIC_DESLIG(c.tipoDeslig)==='Colaborador'?'w':'n')}<div class="s">${esc(c.tipoDeslig||'tipo não informado')}</div></td><td>${esc(c.motivoDeslig||'—')}</td><td>${c.recontrata?tag(c.recontrata, c.recontrata==='Sim'?'':c.recontrata==='Não'?'d':'w'):''}</td><td>${esc(c.obsDeslig||'')}</td><td><button class="peq" data-editdesl="${esc(c.id)}">Editar</button></td></tr>`).join('');
+  return kpis + formCard + graf + `<div class="card"><div class="filtros"><h2 style="margin:0">Colaboradores desligados</h2><span style="flex:1"></span>${filtroPeriodoHTML('dl', P)}</div>
+    ${D.semData.length?`<p class="info" style="color:var(--warn)">⚠️ ${D.semData.length} colaborador(es) desligado(s) sem data de desligamento (${D.semData.slice(0,6).map(c=>esc(c.nome.split(' ')[0])).join(', ')}${D.semData.length>6?'…':''}) não entram no período. Complete em Cadastros → Colaboradores.</p>`:''}
+    <div class="tabela-wrap"><table><thead><tr><th>Colaborador</th><th>Admissão</th><th>Desligamento</th><th>Tempo de casa</th><th>Iniciativa / tipo</th><th>Motivo</th><th>Recontrataria</th><th>Detalhes</th><th></th></tr></thead><tbody>${linhas||'<tr><td class="vazio" colspan="9">Nenhum desligamento no período.</td></tr>'}</tbody></table></div></div>`;
+}
+function prepDeslig(){
+  prepPeriodoOp('dl', ()=>gerarPdfDeslig());
+  const FD = est.formDeslig;
+  [['dlColab','colabId'],['dlData','data'],['dlRec','recontrata'],['dlObs','obs'],['dlMotivo','motivo']].forEach(([id,k])=>$('#'+id)?.addEventListener('change', e=>{ FD[k] = e.target.value; }));
+  $('#dlObs')?.addEventListener('input', e=>{ FD.obs = e.target.value; });
+  $('#dlTipo')?.addEventListener('change', e=>{ FD.tipo = e.target.value; if(!motivosDe(FD.tipo).includes(FD.motivo)) FD.motivo = ''; renderTudo(); });
+  $('#dlSalvar')?.addEventListener('click', async ()=>{
+    const c = L('colaboradores').find(x=>x.id===FD.colabId);
+    if(!c) return alert('Escolha o colaborador.'); if(!FD.data) return alert('Informe a data do desligamento.'); if(!FD.tipo) return alert('Escolha o tipo de desligamento.'); if(!FD.motivo) return alert('Escolha o motivo.');
+    if(c.admissao && FD.data < c.admissao) return alert('O desligamento não pode ser antes da admissão.');
+    const o = { ...c, ativo:'Desligado', dataDeslig:FD.data, tipoDeslig:FD.tipo, motivoDeslig:FD.motivo, recontrata:FD.recontrata, obsDeslig:FD.obs.trim() };
+    try{ await gravar('colaboradores', o); }catch(err){ return alert('Não foi possível salvar: '+(err.message||err)); }
+    let msg = ''; try{ msg = await oferecerReposicao(o); }catch(e){ console.error(e); }
+    est.formDeslig = { colabId:'', data:hoje(), tipo:'', motivo:'', recontrata:'Avaliar', obs:'' };
+    toast(msg || 'Desligamento registrado.'); renderTudo();
+  });
+  document.querySelectorAll('[data-editdesl]').forEach(b=>b.addEventListener('click', ()=>{ const k = 'colaboradores', id = b.dataset.editdesl; est.mod = 'cadastros'; est.aba = abasDe(modulosDoContrato().find(m=>m.id==='cadastros')).findIndex(a=>/olaborad/.test(a.nome)); renderTudo(); setTimeout(()=>editarForm(k,id), 50); }));
+}
+function relDesligHTML(){
+  const D = dadosDeslig(), P = D.P, verde='#1f6f4a', verm='#b42318', azul='#2563eb', mut='#5f6b65', periodo = `${dataBR(P.de)||'início'} a ${dataBR(P.ate)||'hoje'}`;
+  const box = (t,v,s2,c='#1d2420') => `<td style="width:20%;padding:0 4px"><div style="border:1px solid #dfe4e1;border-radius:6px;padding:8px 10px;height:58px"><div style="font-size:10px;color:${mut}">${t}</div><div style="font-size:19px;font-weight:700;color:${c};margin:2px 0">${v}</div><div style="font-size:9px;color:${mut}">${s2}</div></div></td>`;
+  const th = t => `<th style="background:${verde};color:#fff;text-align:left;padding:4px 6px;font-size:9.5px">${t}</th>`, h2 = (t,c=verde) => `<div style="font-size:13px;font-weight:700;margin:12px 0 6px;color:${c}">${t}</div>`;
+  const bars = (pares, cor) => { const mx = Math.max(1,...pares.map(p=>p[1])), tot = soma(pares,p=>p[1]); return pares.map(([k,v])=>`<tr><td style="font-size:10px;padding:2px 8px 2px 0;white-space:nowrap">${esc(k)}</td><td style="width:170px"><div style="height:11px;background:${cor};border-radius:2px;width:${Math.max(4,Math.round(v/mx*160))}px"></div></td><td style="font-size:10px;padding-left:6px">${v}</td><td style="font-size:9px;color:${mut};padding-left:4px">${tot?num(v/tot*100,0)+'%':''}</td></tr>`).join(''); };
+  const linhas = D.l.map((c,i)=>`<tr style="${i%2?'background:#f7f9f8':''}"><td style="font-weight:700">${esc(c.nome)}<div style="font-weight:400;color:${mut};font-size:8.5px">${esc(c.funcao||'')} · ${esc(turnoDe(c))}</div></td><td>${dataBR(c.admissao)||'—'}</td><td>${dataBR(c.dataDeslig)}</td><td>${fmtCasa(tempoCasa(c))}</td><td style="font-weight:700;color:${INIC_DESLIG(c.tipoDeslig)==='Empresa'?verm:azul}">${INIC_DESLIG(c.tipoDeslig)}<div style="font-weight:400;color:${mut};font-size:8.5px">${esc(c.tipoDeslig||'')}</div></td><td>${esc(c.motivoDeslig||'—')}</td><td>${esc(c.recontrata||'')}</td><td>${esc(c.obsDeslig||'')}</td></tr>`).join('');
+  return `<div id="relDl" style="width:1060px"><style>#relDl td,#relDl th{padding:4px 6px;border-bottom:1px solid #e6e9e7;font-size:9.5px;vertical-align:top;text-transform:none;letter-spacing:0}#relDl table.sl td{border:none}</style><div style="width:1060px;padding:10px 18px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff">
+    <div style="background:linear-gradient(90deg,${verde},#2c8a5f);color:#fff;border-radius:8px;padding:12px 16px"><div style="font-size:11px;letter-spacing:.6px;opacity:.85">RECURSOS HUMANOS</div><div style="font-size:22px;font-weight:700;margin-top:2px">Relatório de Desligamentos</div>
+      <div style="font-size:11.5px;margin-top:4px;opacity:.95">Contrato ${esc(contrato.nome)}${contrato.cliente?' · Cliente '+esc(contrato.cliente):''} · Período: ${periodo} · Emitido em ${dataBR(hoje())}</div></div>
+    <table class="sl" style="width:100%;border-collapse:separate;margin:10px -4px 4px"><tr>${box('Desligamentos', D.l.length, D.taxa===null?'':`${num(D.taxa,1)}% do efetivo ativo (${D.ativos})`, verm)}${box('Pela empresa', D.emp.length, '', verm)}${box('Pedidos de demissão', D.col.length, '', azul)}${box('Tempo médio de casa', D.tmCasa===null?'—':fmtCasa(Math.round(D.tmCasa)), 'admissão → desligamento')}${box('Saíram em até 90 dias', D.exp.length, 'período de experiência')}</tr></table>
+    <table class="sl" style="width:100%"><tr><td style="vertical-align:top;width:50%">${h2('Motivos – iniciativa da empresa', verm)}${D.emp.length?`<table class="sl">${bars(D.porMotEmp, verm)}</table>`:'<p style="font-size:10px;color:'+mut+'">Nenhum.</p>'}</td>
+      <td style="vertical-align:top">${h2('Motivos alegados pelo colaborador', azul)}${D.col.length?`<table class="sl">${bars(D.porMotCol, azul)}</table>`:'<p style="font-size:10px;color:'+mut+'">Nenhum.</p>'}</td></tr></table>
+    ${h2('Colaboradores desligados no período')}<table style="width:100%;border-collapse:collapse"><thead><tr>${th('Colaborador')}${th('Admissão')}${th('Desligamento')}${th('Tempo de casa')}${th('Iniciativa / tipo')}${th('Motivo')}${th('Recontrataria')}${th('Detalhes')}</tr></thead><tbody>${linhas||'<tr><td colspan="8">Nenhum desligamento no período.</td></tr>'}</tbody></table>
+    <p style="font-size:8.5px;color:${mut};margin-top:10px;border-top:1px solid #e6e9e7;padding-top:5px">% do efetivo = desligamentos no período ÷ colaboradores ativos hoje. Gerado pelo SGC em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
+}
+async function gerarPdfDeslig(){
+  const P = periodoOp('dl'), nome = `Desligamentos_${P.de||'inicio'}_a_${P.ate||'hoje'}.pdf`, caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0'; caixa.innerHTML = relDesligHTML(); document.body.appendChild(caixa);
+  carregando(true);
+  try{ await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
+    await html2pdf().set({ margin:[6,6,8,6], filename:nome, image:{type:'jpeg',quality:0.92}, html2canvas:{scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'landscape'}, pagebreak:{mode:['css','legacy'], avoid:['tr']} }).from(caixa.firstElementChild).save(); toast('PDF gerado: '+nome);
+  }catch(e){ console.error(e); const w = window.open('', '_blank'); if(w){ w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${nome}</title><style>@page{size:A4 landscape;margin:6mm}</style></head><body>${caixa.innerHTML}</body></html>`); w.document.close(); setTimeout(()=>w.print(), 600); } else alert('Não foi possível gerar o PDF: '+(e.message||e)); }
+  finally{ carregando(false); caixa.remove(); }
+}
 function painelRH(){
   const r = resumoRH();
   const fs = [...new Set([...L('quadro').map(chaveQ), ...r.ativos.map(chaveQ)])].sort();
@@ -2160,7 +2264,7 @@ async function situacaoColetor(id){
 }
 function periodoCol(){
   const m = est.mes || hoje().slice(0,7), [a,mm] = m.split('-').map(Number), ult = new Date(a, mm, 0).getDate();
-  const P = est.colPer ||= {}; if(P.mes!==est.mes){ P.mes = est.mes; P.de = ch==='hv' ? mesesAtras(m,12)[0]+'-01' : m+'-01'; P.ate = `${m}-${String(ult).padStart(2,'0')}`; }
+  const P = est.colPer ||= {}; if(P.mes!==est.mes){ P.mes = est.mes; P.de = m+'-01'; P.ate = `${m}-${String(ult).padStart(2,'0')}`; }
   return P;
 }
 const mancolPer = () => { const P = periodoCol(); return L('mancol').filter(r=>(!P.de || r.abertura>=P.de) && (!P.ate || r.abertura<=P.ate)).sort((a,b)=>String(a.abertura).localeCompare(String(b.abertura))); };
@@ -2262,7 +2366,7 @@ async function situacaoContainer(id){
 }
 function periodoCont(){
   const m = est.mes || hoje().slice(0,7), [a,mm] = m.split('-').map(Number), ult = new Date(a, mm, 0).getDate();
-  const P = est.contPer ||= {}; if(P.mes!==est.mes){ P.mes = est.mes; P.de = ch==='hv' ? mesesAtras(m,12)[0]+'-01' : m+'-01'; P.ate = `${m}-${String(ult).padStart(2,'0')}`; }
+  const P = est.contPer ||= {}; if(P.mes!==est.mes){ P.mes = est.mes; P.de = m+'-01'; P.ate = `${m}-${String(ult).padStart(2,'0')}`; }
   return P;
 }
 function indicadoresCont(){
@@ -2592,7 +2696,7 @@ function telaChecklist(){
 /* ===================== PRODUÇÃO DE FARDOS – PRENSAGEM ===================== */
 function periodoOp(ch){
   const m = est.mes || hoje().slice(0,7), [a,mm] = m.split('-').map(Number), ult = new Date(a, mm, 0).getDate();
-  const P = (est.perOp ||= {})[ch] ||= {}; if(P.mes!==est.mes){ P.mes = est.mes; P.de = ch==='hv' ? mesesAtras(m,12)[0]+'-01' : m+'-01'; P.ate = `${m}-${String(ult).padStart(2,'0')}`; }
+  const P = (est.perOp ||= {})[ch] ||= {}; if(P.mes!==est.mes){ P.mes = est.mes; P.de = (ch==='hv'||ch==='dl') ? mesesAtras(m,12)[0]+'-01' : m+'-01'; P.ate = `${m}-${String(ult).padStart(2,'0')}`; }
   return P;
 }
 const doPeriodo = (l, P) => l.filter(r=>(!P.de || r.data>=P.de) && (!P.ate || r.data<=P.ate));
