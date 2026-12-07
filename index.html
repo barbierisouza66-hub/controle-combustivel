@@ -267,7 +267,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '11.4';
+const VERSAO = '11.5';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -674,7 +674,22 @@ ENT.mancol = { nome:'manutenção de coletor', data:'abertura', manter:['fotos']
     col('Status',r=>tagMC(r.status),{html:1}),col('Conclusão',r=>dataBR(r.conclusao)),col('Dias',r=>diasReparo(r),{n:1}),col('Fora de uso',r=>r.parado||''),
     col('Custo',r=>r.custo?brl(r.custo):'',{n:1,tot:l=>brl(soma(l,r=>r.custo))}),col('Fotos',r=>(r.fotos||[]).length||'',{n:1,tot:l=>soma(l,r=>(r.fotos||[]).length)}),col('Responsável',r=>r.responsavel)] };
 /* ===== Manutenção de Containers (módulo próprio, fora da Operação) ===== */
-const DEFEITOS_CONT = ['Estrutura danificada','Tampa danificada','Rodízio quebrado','Munhão quebrado'];
+const DESC_DEF = {
+  'Estrutura danificada':'Corpo do container amassado, rachado ou deformado, comprometendo o uso ou a segurança.',
+  'Tampa danificada':'Tampa quebrada, trincada, empenada ou com a dobradiça danificada, sem fechar corretamente.',
+  'Rodízio danificado':'Roda quebrada, travada, gasta ou solta, dificultando a movimentação do container.',
+  'Freio do rodízio danificado':'O rodízio gira, mas não trava. Risco de segurança, principalmente no piso molhado.',
+  'Munhão danificado':'Ponto de pega para basculamento/içamento danificado, impedindo tombar ou levantar o container com segurança.',
+  'Vazamento / furo':'Container furado ou trincado, vazando líquido, chorume ou resíduo. Comum na operação da prensa líquida.',
+  'Necessita higienização':'Container sujo, com odor ou contaminado. Não é um dano, mas fica fora de uso até ser lavado.' };
+const DEFEITOS_CONT = Object.keys(DESC_DEF);
+const DEF_ANTIGO = { 'Rodízio quebrado':'Rodízio danificado', 'Munhão quebrado':'Munhão danificado' };
+const nomeDef = d => DEF_ANTIGO[d] || d;
+function ajudaDefeito(sel){
+  if(!sel) return; let a = sel.parentElement.querySelector('.ajudaDef');
+  if(!a){ a = document.createElement('div'); a.className = 'ajudaDef s'; a.style.cssText = 'margin-top:4px;line-height:1.35;color:var(--mut,#5f6b65);font-size:12px'; sel.insertAdjacentElement('afterend', a); }
+  const d = DESC_DEF[sel.value]; a.textContent = d ? 'ℹ️ '+d : ''; a.style.display = d ? '' : 'none';
+}
 const containers = () => L('equipamentos').filter(e=>ehContainer(e) && ativoEquip(e)).sort((a,b)=>String(a.codigo).localeCompare(String(b.codigo),'pt-BR',{numeric:true}));
 const contDe = id => L('equipamentos').find(e=>e.id===id);
 ENT.mancont = { nome:'manutenção de container', data:'abertura', manter:['fotos'], campos:[
@@ -686,7 +701,9 @@ ENT.mancont = { nome:'manutenção de container', data:'abertura', manter:['foto
     {k:'servico',l:'Serviço executado',t:'textarea'},{k:'obs',l:'Observação',t:'textarea'},{k:'fotos',l:'Fotos (antes e depois)',t:'fotos'}],
   validar:o=>o.status==='Concluída' && o.conclusao && o.conclusao < o.abertura ? 'A conclusão não pode ser antes da abertura.' : '',
   antesSalvar:o=>{ if(o.status==='Concluída' && !o.conclusao) o.conclusao = hoje(); return o; },
-  ajustarForm:f=>fotosDoForm(f),
+  paraForm:r=>({ defeito: nomeDef(r.defeito) }),
+  ajustarForm:f=>{ fotosDoForm(f); f.dataset.defAnt = f.elements.defeito?.value||''; ajudaDefeito(f.elements.defeito); },
+  aoMudar:(f,o)=>{ const sel = f.elements.defeito; ajudaDefeito(sel); if(sel && sel.value!==f.dataset.defAnt){ f.dataset.defAnt = sel.value; const t = f.elements.tipo; if(t){ if(sel.value==='Necessita higienização') t.value = 'Limpeza / higienização'; else if(t.value==='Limpeza / higienização') t.value = 'Corretiva'; } } },
   preSalvar:(o, f)=>enviarFotosAtv(o, f, 'containers', o.abertura), falhaSalvar:pre=>{ if(pre?.novas?.length) sb.storage.from(BUCKET_DOCS).remove(pre.novas); },
   posSalvar:async (o, pre)=>{ if(pre?.remover?.length) sb.storage.from(BUCKET_DOCS).remove(pre.remover); return await situacaoContainer(o.equipId); },
   cols:[col('Abertura',r=>dataBR(r.abertura)),col('Container',r=>contDe(r.equipId)?.codigo||''),col('Dias',r=>r.status!=='Concluída'&&r.parado==='Sim'?tagDias(diasReparo(r)):`<span class="s">${diasReparo(r)}</span>`,{n:1,html:1}),
@@ -716,12 +733,12 @@ function linhasProbs(f){
   const cs = containers(), opC = id => cs.map(c=>`<option value="${esc(c.id)}" ${c.id===id?'selected':''}>${esc(c.codigo)}</option>`).join('');
   box.innerHTML = l.length ? l.map((p,i)=>`<div class="filtros" style="margin:4px 0;gap:6px" data-i="${i}">
       <select data-pk="equipId" style="min-width:120px"><option value="">Patrimônio…</option>${opC(p.equipId)}</select>
-      <select data-pk="defeito">${DEFEITOS_CONT.map(d=>`<option ${d===p.defeito?'selected':''}>${esc(d)}</option>`).join('')}</select>
+      <select data-pk="defeito">${DEFEITOS_CONT.map(d=>`<option ${d===nomeDef(p.defeito)?'selected':''}>${esc(d)}</option>`).join('')}</select>
       <select data-pk="fora"><option value="Sim" ${p.fora!=='Não'?'selected':''}>Fora de uso</option><option value="Não" ${p.fora==='Não'?'selected':''}>Pode continuar em uso</option></select>
       <input data-pk="obs" placeholder="Observação (opcional)" value="${esc(p.obs||'')}" style="flex:1;min-width:140px">
-      <button type="button" data-delprob="${i}" title="Remover">✕</button></div>`).join('') : '<p class="info" style="margin:0">Nenhum container com problema. 👍</p>';
+      <button type="button" data-delprob="${i}" title="Remover">✕</button><div class="s" data-desc style="flex-basis:100%;margin:-2px 0 4px;font-size:12px;color:var(--mut,#5f6b65)">${DESC_DEF[p.defeito]?'ℹ️ '+DESC_DEF[p.defeito]:''}</div></div>`).join('') : '<p class="info" style="margin:0">Nenhum container com problema. 👍</p>';
   const salvar = () => { h.value = JSON.stringify(l); f.dispatchEvent(new Event('input')); };
-  box.querySelectorAll('[data-i]').forEach(row=>{ const i = +row.dataset.i; row.querySelectorAll('[data-pk]').forEach(el=>el.addEventListener(el.tagName==='INPUT'?'input':'change', e=>{ e.stopPropagation(); l[i][el.dataset.pk] = el.value; salvar(); })); });
+  box.querySelectorAll('[data-i]').forEach(row=>{ const i = +row.dataset.i; row.querySelectorAll('[data-pk]').forEach(el=>el.addEventListener(el.tagName==='INPUT'?'input':'change', e=>{ e.stopPropagation(); l[i][el.dataset.pk] = el.value; if(el.dataset.pk==='defeito'){ const d = row.querySelector('[data-desc]'); if(d) d.textContent = DESC_DEF[el.value] ? 'ℹ️ '+DESC_DEF[el.value] : ''; } salvar(); })); });
   box.querySelectorAll('[data-delprob]').forEach(b=>b.addEventListener('click', ()=>{ l.splice(+b.dataset.delprob,1); salvar(); linhasProbs(f); }));
   const add = f.querySelector('[data-addprob="problemas"]');
   if(add && !add.dataset.ok){ add.dataset.ok = 1; add.addEventListener('click', ()=>{ let a = []; try{ a = JSON.parse(h.value||'[]'); }catch(e){} a.push({ equipId:'', defeito:DEFEITOS_CONT[0], fora:'Sim', obs:'' }); h.value = JSON.stringify(a); linhasProbs(f); f.dispatchEvent(new Event('input')); }); }
