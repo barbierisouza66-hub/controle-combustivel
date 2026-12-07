@@ -325,7 +325,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '13.6';
+const VERSAO = '13.7';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1758,7 +1758,9 @@ const ITENS_TURNO = [
   ['🦺 Segurança e meio ambiente','epi','Equipe com EPIs completos e em bom estado',''],
   ['🔄 Passagem de turno','recebida','Área recebida do turno anterior em ordem (sem pendência não comunicada)','A'],
   ['🔄 Passagem de turno','fichas','Fichas de prensagem e de coletores preenchidas e entregues','F'],
-  ['🔄 Passagem de turno','pendF','Pendências do turno registradas e comunicadas ao próximo turno','F'] ];
+  ['🔄 Passagem de turno','pendF','Pendências do turno registradas e comunicadas ao próximo turno','F'],
+  ['🔄 Passagem de turno','tanqueLodo','Troca do tanque de lodo realizada no final do turno (📷 foto obrigatória)','F','foto'] ];
+const exigeFoto = id => ITENS_TURNO.find(i=>i[1]===id)?.[4]==='foto';
 const TIPOS_TURNO = ['Abertura do turno','Fechamento do turno'];
 const itensDoTipo = tipo => ITENS_TURNO.filter(i=>!i[3] || (tipo==='Fechamento do turno' ? i[3]==='F' : i[3]==='A'));
 const textoItem = id => ITENS_TURNO.find(i=>i[1]===id)?.[2] || id;
@@ -1781,7 +1783,10 @@ function linhasAval(f){
   box.innerHTML = `<p class="info" style="margin:0 0 4px">Para cada item marque <b style="color:#15803d">Conforme</b>, <b style="color:#dc2626">Não conforme</b> ou <b>N/A</b> (não se aplica). No item <b>não conforme</b> escreva o que está errado. As fotos são da área como um todo (campo no fim do formulário).</p>` + l.map(x=>{ const it = its.find(i=>i[1]===x.id), cab = it[0]!==g ? `<div class="av5g">${esc(it[0])}</div>` : ''; g = it[0];
     return cab + `<div class="av5 ${x.r||''}" data-it="${esc(x.id)}"><span class="tx">${esc(it[2])}</span>
       <span class="seg">${[['C','✔ Conforme'],['NC','✖ Não conforme'],['NA','N/A']].map(([v,t])=>`<button type="button" data-v="${v}" class="${x.r===v?'on':''}">${t}</button>`).join('')}</span>
-      ${x.r==='NC'?`<input data-aobs placeholder="O que está errado? (ex.: óleo no piso perto da prensa 2)" value="${esc(x.obs||'')}" style="flex-basis:100%">`:''}</div>`; }).join('');
+      ${exigeFoto(x.id)?`<label class="btnarq ${nF(x)?'ok':x.r&&x.r!=='NA'?'falta':''}" title="Foto obrigatória deste item">📷 ${nF(x)?`Fotos (${nF(x)})`:'Foto obrigatória'}<input type="file" accept="image/*" multiple data-afoto="${esc(x.id)}" hidden></label>`:''}
+      ${x.r==='NC'?`<input data-aobs placeholder="O que está errado? (ex.: óleo no piso perto da prensa 2)" value="${esc(x.obs||'')}" style="flex-basis:100%">`:''}
+      ${exigeFoto(x.id) && ((x.fotos||[]).length || (f._af[x.id]||[]).length)?`<div class="fotosPrev" style="flex-basis:100%;margin:0">${(x.fotos||[]).map(y=>`<div class="ft ${f._afRem.has(y.path)?'rem':''}"><img data-afpath="${esc(y.path)}" alt=""><button type="button" data-afrem="${esc(y.path)}" title="${f._afRem.has(y.path)?'Manter a foto':'Remover a foto'}">${f._afRem.has(y.path)?'↺':'✕'}</button></div>`).join('')}${(f._af[x.id]||[]).map((n,j)=>`<div class="ft"><img src="${n.url}" alt=""><button type="button" data-aftirar="${esc(x.id)}|${j}" title="Tirar">✕</button></div>`).join('')}</div>`:''}</div>`; }).join('');
+  { const paths = l.flatMap(x=>(x.fotos||[]).map(y=>y.path)); if(paths.length) sb.storage.from(BUCKET_DOCS).createSignedUrls(paths, 600).then(({data})=>(data||[]).forEach(d=>{ const im = box.querySelector(`img[data-afpath="${CSS.escape(d.path)}"]`); if(im && d.signedUrl) im.src = d.signedUrl; })); }
   const salvar = () => { h.value = JSON.stringify(l); f.dispatchEvent(new Event('input')); };
   box.querySelectorAll('[data-it]').forEach(row=>{ const x = l.find(y=>y.id===row.dataset.it);
     row.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click', e=>{ e.preventDefault(); x.r = x.r===b.dataset.v ? '' : b.dataset.v; salvar(); linhasAval(f); }));
@@ -1798,9 +1803,10 @@ ENT.turnos = { nome:'check list de turno', data:'data', ordem:(a,b)=>String(b.da
     {k:'anexos',l:'📷 Fotos da área como um todo (obrigatório pelo menos 1)',t:'anexos'},
     {k:'obs',l:'Observações / pendências para o próximo turno',t:'textarea'}],
   paraForm:r=>({ itens: JSON.stringify(itensDe(r)) }),
-  antesSalvar:o=>{ let l = []; try{ l = JSON.parse(o.itens||'[]'); }catch(e){} o.itens = l.map(x=>({ id:x.id, r:x.r, obs:x.r==='NC'?(x.obs||''):'', fotos:x.fotos||[] })); o.nota = notaTurno(o); return o; },
+  antesSalvar:o=>{ let l = []; try{ l = JSON.parse(o.itens||'[]'); }catch(e){} o.itens = l.map(x=>({ id:x.id, r:x.r, obs:x.r==='NC'?(x.obs||''):'', fotos:exigeFoto(x.id)?(x.fotos||[]):[] })); o.nota = notaTurno(o); return o; },
   validar:o=>{ let l = []; try{ l = JSON.parse(o.itens||'[]'); }catch(e){} const f = $('#form_turnos');
     const falta = l.filter(x=>!x.r); if(falta.length) return `Faltam ${falta.length} item(ns) sem resposta. Marque Conforme, Não conforme ou N/A em todos – ex.: "${textoItem(falta[0].id)}".`;
+    const semFoto = l.filter(x=>exigeFoto(x.id) && x.r!=='NA' && !((x.fotos||[]).filter(y=>!f?._afRem?.has(y.path)).length + (f?._af?.[x.id]||[]).length)); if(semFoto.length) return `Tire a foto do item: "${textoItem(semFoto[0].id).replace(/ \(📷.*\)/,'')}". Esse item precisa de foto.`;
     const semObs = l.filter(x=>x.r==='NC' && !String(x.obs||'').trim()); if(semObs.length) return `Escreva o que está errado no item não conforme: "${textoItem(semObs[0].id)}".`;
     const ant = o.id ? (L('turnos').find(r=>r.id===o.id)?.anexos||[]) : [], fg = ant.filter(y=>!f?._axRem?.has(y.path)).length + (f?._axNovas||[]).length;
     if(!fg) return 'Anexe pelo menos 1 foto da área (evidência do check list).';
@@ -1832,6 +1838,7 @@ ENT.turnos = { nome:'check list de turno', data:'data', ordem:(a,b)=>String(b.da
   cols:[col('Data',r=>dataBR(r.data)),col('Turno',r=>r.turno),col('Momento',r=>r.tipo==='Fechamento do turno'?'🌙 Fechamento':'☀️ Abertura'),col('Responsável',r=>r.colabId?nomeColabH(r.colabId):'',{html:1}),
     col('Nota',r=>tagNota(notaTurno(r)),{html:1,n:1}),
     col('Não conformidades',r=>ncDe(r).map(x=>`<div>✖ ${esc(textoItem(x.id))}${x.obs?` <span class="s">– ${esc(x.obs)}</span>`:''} ${(x.fotos||[]).map(y=>`<a href="#" data-veratest="${esc(y.path)}" title="Ver foto">📷</a>`).join('')}</div>`).join('') || '<span class="s">nenhuma 👍</span>',{html:1}),
+    col('Tanque de lodo',r=>{ const x = itensDe(r).find(y=>y.id==='tanqueLodo'); return x ? `${x.r==='C'?'✔ trocado':x.r==='NC'?'✖ não trocado':'N/A'} ${(x.fotos||[]).map(y=>`<a href="#" data-veratest="${esc(y.path)}" title="Ver foto">📷</a>`).join('')}` : ''; },{html:1}),
     col('Observações',r=>r.obs), colAnexos(), col('PDF',r=>`<button type="button" class="peq" data-tnpdf="${esc(r.id)}" title="Gerar o PDF deste check list para enviar à contratante">📄 PDF</button>`,{html:1})] };
 function dadosTurnos(){
   const P = periodoOp('lt'), l = doPeriodo(L('turnos'), P), fim = [P.ate||hoje(), hoje()].sort()[0], dias = [];
@@ -1943,6 +1950,7 @@ function relTurnoRegHTML(regs, imgs){
       <div style="font-size:13px;font-weight:700;margin:10px 0 4px;color:${cor}">Itens verificados</div>
       <table style="width:100%;border-collapse:collapse;font-size:10px">${linhas}</table>
       ${ncs.length?`<div style="font-size:13px;font-weight:700;margin:12px 0 4px;color:#dc2626">Não conformidades encontradas</div>${ncs.map(x=>`<div class="av" style="border:1px solid #f3c7c7;background:#fef6f6;border-radius:6px;padding:6px 8px;margin:0 0 6px"><div style="font-size:10.5px"><b>✖ ${esc(textoItem(x.id))}</b>${x.obs?` – ${esc(x.obs)}`:''}</div></div>`).join('')}`:`<div style="margin:10px 0;color:#15803d;font-weight:700;font-size:11px">Nenhuma não conformidade encontrada. 👍</div>`}
+      ${it.filter(x=>exigeFoto(x.id) && (imgs[r.id+'|'+x.id]||[]).length).map(x=>`<div class="av"><div style="font-size:13px;font-weight:700;margin:12px 0 4px;color:${cor}">📷 ${esc(textoItem(x.id).replace(/ \(📷.*\)/,''))}</div><div style="display:flex;gap:6px;flex-wrap:wrap">${fotos(r.id+'|'+x.id)}</div></div>`).join('')}
       ${(imgs[r.id+'|geral']||[]).length?`<div class="av"><div style="font-size:13px;font-weight:700;margin:12px 0 4px;color:${cor}">Fotos da área</div><div style="display:flex;gap:6px;flex-wrap:wrap">${fotos(r.id+'|geral')}</div></div>`:''}
       ${r.obs?`<div class="av" style="margin-top:10px;font-size:10.5px"><b>Observações / pendências para o próximo turno:</b><div style="border:1px solid #dfe4e1;border-radius:6px;padding:6px 8px;margin-top:3px">${esc(r.obs).replace(/\n/g,'<br>')}</div></div>`:''}
       <div class="av" style="display:flex;gap:50px;margin-top:28px;font-size:10px;color:${mut}"><div style="flex:1;border-top:1px solid #999;padding-top:3px">${esc(resp?.nome||'Responsável pela verificação')}</div><div style="flex:1;border-top:1px solid #999;padding-top:3px">Supervisão</div><div style="flex:1;border-top:1px solid #999;padding-top:3px">Recebido pela contratante</div></div>
@@ -1955,7 +1963,7 @@ async function gerarPdfTurnoReg(regs){
   const r0 = regs[0], nome = regs.length===1 ? `Checklist_turno_${r0.data}_${r0.turno}_${r0.tipo==='Fechamento do turno'?'fechamento':'abertura'}.pdf` : `Checklists_turno_${r0.data}.pdf`;
   carregando(true); const imgs = {};
   const baixar = async l => (await Promise.all(l.map(async y=>{ try{ const { data, error } = await sb.storage.from(BUCKET_DOCS).download(y.path); if(error) throw error; return await recortarFoto(data); }catch(e){ return null; } }))).filter(Boolean);
-  try{ await Promise.all(regs.map(async r=>{ imgs[r.id+'|geral'] = await baixar((r.anexos||[]).filter(a=>ehImg(a.nome||a.path, a.tipo)).slice(0,6)); })); }catch(e){}
+  try{ await Promise.all(regs.flatMap(r=>[ (async()=>{ imgs[r.id+'|geral'] = await baixar((r.anexos||[]).filter(a=>ehImg(a.nome||a.path, a.tipo)).slice(0,6)); })(), ...itensDe(r).filter(x=>exigeFoto(x.id) && (x.fotos||[]).length).map(async x=>{ imgs[r.id+'|'+x.id] = await baixar(x.fotos.slice(0,3)); }) ])); }catch(e){}
   const caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0'; caixa.innerHTML = relTurnoRegHTML(regs, imgs); document.body.appendChild(caixa);
   try{
     await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
