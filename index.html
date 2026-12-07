@@ -316,7 +316,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '12.9';
+const VERSAO = '13.0';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -3052,7 +3052,8 @@ function telaPrensagem(modo='lanc'){
       <label style="flex-direction:row;align-items:center;gap:6px">Turno <select id="fiTurno">${[['Todos','Diurno e noturno'],['Diurno','Diurno'],['Noturno','Noturno']].map(([v,t])=>`<option value="${v}" ${FF.turno===v?'selected':''}>${t}</option>`).join('')}</select></label>
       <label style="flex-direction:row;align-items:center;gap:6px">Prensistas <select id="fiSo"><option value="todos" ${FF.so==='todos'?'selected':''}>todos os operadores</option><option value="escala" ${FF.so==='escala'?'selected':''}>só quem está de plantão no dia</option><option value="branco" ${FF.so==='branco'?'selected':''}>1 ficha em branco</option></select></label>
       <button class="pri" id="fiPDF">Gerar fichas</button></div>
-    <p class="info" style="margin:8px 0 0">Uma folha por operador de máquina fixa (${L('colaboradores').filter(c=>ativoColab(c) && ehOpPrensa(c)).length} cadastrados), com o nome e o turno já preenchidos: ele marca um quadradinho a cada fardo, por tipo de resíduo. No fim do turno, some e lance abaixo.</p></div>`;
+    <p class="info" style="margin:8px 0 8px">Uma folha por operador de máquina fixa, com o nome e o turno já preenchidos: ele marca um quadradinho a cada fardo, por tipo de resíduo. Desmarque abaixo quem <b>não</b> deve receber ficha e clique em <b>Gerar fichas</b>.</p>
+    <div id="fiLista">${listaSelFicha('fi', opsCandFicha(), FF)}</div></div>`;
   const kpis = `<div class="kpis">${kpi(modo==='painel'?'Fardos no período':'Fardos no mês', num(tot,0), dias+' dia(s) com produção')}${kpi('Realizado x planejado', pctTot===null?'—':num(pctTot,0)+'%', planTot?`${num(tot,0)} de ${num(planTot,0)} fardos planejados`:`meta de ${meta} fardos por colaborador/dia`)}${kpi('Turno diurno', num(porTurno('Diurno'),0))}${kpi('Turno noturno', num(porTurno('Noturno'),0))}${kpi('Média por dia', dias?num(tot/dias,1):'—')}${kpi('Maior produção', melhor?esc(melhor.c.nome?.split(' ')[0]||'—'):'—', melhor?num(melhor.t,0)+' fardos':'')}</div>`;
   if(modo==='lanc') return cardFicha + `<div class="card"><h2>Prensagem – lançamento</h2><p class="info">Lance por dia, para cada operador de máquina fixa, quantos fardos fez de cada resíduo (somando a ficha de papel). O turno vem do cadastro do operador (pode ajustar). Os resultados ficam no botão <b>Produção de fardos</b>.</p>${kpis}</div>` + telaEntidade('fardos');
   return `<div class="card"><div class="filtros"><h2 style="margin:0">Produção de fardos</h2><span style="flex:1"></span>
@@ -3066,13 +3067,32 @@ function telaPrensagem(modo='lanc'){
     <div class="card"><h2>Produtividade por operador de máquina fixa</h2><div class="tabela-wrap"><table><thead><tr><th>Operador</th><th>Turno</th><th class="num">Realizado</th><th class="num">Dias</th><th class="num">Fardos/dia</th><th class="num">Planejado</th><th class="num">% realizado</th>${RESIDUOS.map(([,l])=>`<th class="num">${l}</th>`).join('')}</tr></thead>
       <tbody>${piv||`<tr><td class="vazio" colspan="${RESIDUOS.length+7}">Nenhum operador de máquina fixa cadastrado.</td></tr>`}</tbody></table></div></div>`;
 }
-function opsDaFicha(){
+// Lista de seleção dos colaboradores antes de gerar as fichas (marcar/desmarcar quem recebe ficha)
+function listaSelFicha(pref, cand, FF){
+  const ex = new Set(FF.excl||[]), reais = cand.filter(Boolean);
+  if(!reais.length) return `<p class="info" style="margin:0">${FF.so==='branco'?'Será gerada 1 ficha em branco (sem nome).':'Nenhum operador encontrado para esse turno/dia.'}</p>`;
+  const sel = reais.filter(c=>!ex.has(c.id)).length;
+  const grupo = t => { const l = reais.filter(c=>turnoDe(c)===t); return l.length ? `<div style="min-width:240px;flex:1"><div class="s" style="font-weight:600;margin-bottom:4px">${t==='Noturno'?'🌙':'☀️'} ${t}</div>${l.map(c=>`<label class="chk" style="display:flex;margin:3px 0"><input type="checkbox" data-${pref}sel="${esc(c.id)}" ${ex.has(c.id)?'':'checked'}> ${nomeEsc(c, c.nome)}${c.equipe&&c.equipe!==ADM_EQ?` <span class="s">· ${esc(c.equipe)}</span>`:''}</label>`).join('')}</div>` : ''; };
+  return `<div class="filtros" style="margin:0 0 6px;gap:8px"><b style="font-size:13px">Quem vai receber ficha: <span data-${pref}cont>${sel} de ${reais.length}</span></b><span style="flex:1"></span><button type="button" class="peq" data-${pref}todos="1">Marcar todos</button><button type="button" class="peq" data-${pref}todos="0">Desmarcar todos</button></div>
+    <div style="display:flex;gap:18px;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:#fff">${grupo('Diurno')}${grupo('Noturno')}</div>`;
+}
+function prepSelFicha(pref, FF, cand){
+  const box = $('#'+pref+'Lista'); if(!box) return;
+  const desenhar = () => { box.innerHTML = listaSelFicha(pref, cand(), FF); ligar(); };
+  const ligar = () => {
+    box.querySelectorAll(`[data-${pref}sel]`).forEach(i=>i.addEventListener('change', ()=>{ const ex = new Set(FF.excl||[]); i.checked ? ex.delete(i.dataset[pref+'sel']) : ex.add(i.dataset[pref+'sel']); FF.excl = [...ex]; const r = cand().filter(Boolean), c = box.querySelector(`[data-${pref}cont]`); if(c) c.textContent = `${r.filter(x=>!ex.has(x.id)).length} de ${r.length}`; }));
+    box.querySelectorAll(`[data-${pref}todos]`).forEach(b=>b.addEventListener('click', ()=>{ FF.excl = b.dataset[pref+'todos']==='1' ? [] : cand().filter(Boolean).map(c=>c.id); desenhar(); }));
+  };
+  ligar(); return desenhar;
+}
+function opsCandFicha(){
   const FF = est.ficha; if(FF.so==='branco') return [null];
   const l = L('colaboradores').filter(c=>ativoColab(c) && ehOpPrensa(c) && (FF.turno==='Todos' || turnoDe(c)===FF.turno) && c.equipe!==ADM_EQ).sort((a,b)=>turnoDe(a).localeCompare(turnoDe(b)) || a.nome.localeCompare(b.nome));
   if(FF.so==='todos') return l.length ? l : [null];
   const doDia = l.filter(c=>!e12x36(c) || !baseDe(c) || plantaoNoDia(c, FF.data));
   return doDia.length ? doDia : (l.length ? l : [null]);
 }
+function opsDaFicha(){ const FF = est.ficha, c = opsCandFicha(); if(c.length===1 && c[0]===null) return c; const ex = new Set(FF.excl||[]); return c.filter(x=>x && !ex.has(x.id)); }
 function fichaPrensaHTML(){
   const FF = est.ficha, ops = opsDaFicha(), verde='#1f6f4a', mut='#5f6b65', N = 50;
   const dow = ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'][new Date(FF.data+'T12:00:00').getDay()];
@@ -3111,10 +3131,11 @@ async function gerarFichasPrensa(){
 function prepPrensagem(){
   prepararForm('fardos');
   const FF = est.ficha;
-  $('#fiData')?.addEventListener('change', e=>{ FF.data = e.target.value || hoje(); });
-  $('#fiTurno')?.addEventListener('change', e=>{ FF.turno = e.target.value; });
-  $('#fiSo')?.addEventListener('change', e=>{ FF.so = e.target.value; });
-  $('#fiPDF')?.addEventListener('click', ()=>gerarFichasPrensa());
+  const redes = prepSelFicha('fi', FF, opsCandFicha);
+  $('#fiData')?.addEventListener('change', e=>{ FF.data = e.target.value || hoje(); redes?.(); });
+  $('#fiTurno')?.addEventListener('change', e=>{ FF.turno = e.target.value; redes?.(); });
+  $('#fiSo')?.addEventListener('change', e=>{ FF.so = e.target.value; redes?.(); });
+  $('#fiPDF')?.addEventListener('click', ()=>{ if(!opsDaFicha().length) return alert('Marque pelo menos um operador para gerar as fichas.'); gerarFichasPrensa(); });
 }
 /* ===================== RETIRADA DE COLETORES – EMPILHADEIRAS ===================== */
 function telaRetiradas(modo='lanc'){
@@ -3132,7 +3153,8 @@ function telaRetiradas(modo='lanc'){
       <label style="flex-direction:row;align-items:center;gap:6px">Turno <select id="rfTurno">${[['Todos','Diurno e noturno'],['Diurno','Diurno'],['Noturno','Noturno']].map(([v,t])=>`<option value="${v}" ${FR.turno===v?'selected':''}>${t}</option>`).join('')}</select></label>
       <label style="flex-direction:row;align-items:center;gap:6px">Operadores <select id="rfSo"><option value="todos" ${FR.so==='todos'?'selected':''}>todos os operadores</option><option value="escala" ${FR.so==='escala'?'selected':''}>só quem está de plantão no dia</option><option value="branco" ${FR.so==='branco'?'selected':''}>1 ficha em branco</option></select></label>
       <button class="pri" id="rfPDF">Gerar fichas</button></div>
-      <p class="info" style="margin:8px 0 0">Uma folha por operador de empilhadeira (${ops.length} cadastrados), com nome e turno preenchidos: a cada coletor retirado ele marca um quadradinho na linha do tipo de resíduo. No fim do turno, some e lance abaixo.</p></div>
+      <p class="info" style="margin:8px 0 8px">Uma folha por operador de empilhadeira, com nome e turno preenchidos: a cada coletor retirado ele marca um quadradinho na linha do tipo de resíduo. Desmarque abaixo quem <b>não</b> deve receber ficha e clique em <b>Gerar fichas</b>.</p>
+      <div id="rfLista">${listaSelFicha('rf', opsCandFichaRt(), FR)}</div></div>
     <div class="card"><h2>Coletores – lançamento</h2><p class="info">Lance por dia, para cada operador de empilhadeira, quantos coletores retirou de cada tipo de resíduo (somando a ficha de papel). Os resultados ficam no botão <b>Retirada de coletores</b>.</p>${kpis}</div>` + telaEntidade('retiradas');
   }
   const totEp = RESIDUOS.map(([k,l])=>[l, soma(rt, r=>+r[k]||0)]);
@@ -3151,13 +3173,14 @@ function telaRetiradas(modo='lanc'){
     <div class="card"><h2>Produtividade por operador de empilhadeira</h2><div class="tabela-wrap"><table><thead><tr><th>Operador</th><th>Turno</th>${cabEp}<th class="num">Total</th><th class="num">Dias</th><th class="num">Coletores/dia</th></tr></thead>
       <tbody>${piv||`<tr><td class="vazio" colspan="${nc+5}">Nenhum operador de empilhadeira cadastrado.</td></tr>`}</tbody></table></div></div>`;
 }
-function opsDaFichaRt(){
+function opsCandFichaRt(){
   const FR = est.fichaRt; if(FR.so==='branco') return [null];
   const l = L('colaboradores').filter(c=>ativoColab(c) && ehOpEmp(c) && (FR.turno==='Todos' || turnoDe(c)===FR.turno) && c.equipe!==ADM_EQ).sort((a,b)=>turnoDe(a).localeCompare(turnoDe(b)) || a.nome.localeCompare(b.nome));
   if(FR.so==='todos') return l.length ? l : [null];
   const doDia = l.filter(c=>!e12x36(c) || !baseDe(c) || plantaoNoDia(c, FR.data));
   return doDia.length ? doDia : (l.length ? l : [null]);
 }
+function opsDaFichaRt(){ const FR = est.fichaRt, c = opsCandFichaRt(); if(c.length===1 && c[0]===null) return c; const ex = new Set(FR.excl||[]); return c.filter(x=>x && !ex.has(x.id)); }
 function fichaRetiradaHTML(){
   const FR = est.fichaRt, ops = opsDaFichaRt(), verde='#1f6f4a', mut='#5f6b65';
   const linhas = RESIDUOS.map(x=>x[1]);
@@ -3198,10 +3221,11 @@ async function gerarFichasRetirada(){
 function prepRetiradas(){
   prepararForm('retiradas');
   const FR = est.fichaRt;
-  $('#rfData')?.addEventListener('change', e=>{ FR.data = e.target.value || hoje(); });
-  $('#rfTurno')?.addEventListener('change', e=>{ FR.turno = e.target.value; });
-  $('#rfSo')?.addEventListener('change', e=>{ FR.so = e.target.value; });
-  $('#rfPDF')?.addEventListener('click', ()=>gerarFichasRetirada());
+  const redes = prepSelFicha('rf', FR, opsCandFichaRt);
+  $('#rfData')?.addEventListener('change', e=>{ FR.data = e.target.value || hoje(); redes?.(); });
+  $('#rfTurno')?.addEventListener('change', e=>{ FR.turno = e.target.value; redes?.(); });
+  $('#rfSo')?.addEventListener('change', e=>{ FR.so = e.target.value; redes?.(); });
+  $('#rfPDF')?.addEventListener('click', ()=>{ if(!opsDaFichaRt().length) return alert('Marque pelo menos um operador para gerar as fichas.'); gerarFichasRetirada(); });
 }
 // Custos por equipamento: combustível (abastecimentos) + manutenções + outros custos lançados à parte
 function telaCustosEquip(){
