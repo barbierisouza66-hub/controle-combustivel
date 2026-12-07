@@ -325,7 +325,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '13.7';
+const VERSAO = '13.8';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1846,21 +1846,23 @@ function dadosTurnos(){
   if(ini) for(let d = ini; d<=fim; d = addDias(d,1)) dias.push(d);
   const ab = l.filter(r=>r.tipo!=='Fechamento do turno'), fe = l.filter(r=>r.tipo==='Fechamento do turno');
   const media = a => { const v = a.map(notaTurno).filter(x=>x!==null); return v.length ? soma(v,x=>x)/v.length : null; };
-  const esperado = dias.length*4, chaves = new Set(l.map(r=>`${r.data}|${r.turno}|${r.tipo}`));
-  const faltam = dias.flatMap(d=>['Diurno','Noturno'].flatMap(t=>TIPOS_TURNO.filter(tp=>!chaves.has(`${d}|${t}|${tp}`) && !(d===hoje() && (tp==='Fechamento do turno' || (t==='Noturno' && new Date().getHours()<18)))).map(tp=>({ d, t, tp }))));
+  // Regra: 1 check list por turno (abertura OU fechamento) → 2 por dia
+  const esperado = dias.length*2, chaves = new Set(l.map(r=>`${r.data}|${r.turno}`));
+  const faltam = dias.flatMap(d=>['Diurno','Noturno'].filter(t=>!chaves.has(`${d}|${t}`) && d!==hoje()).map(t=>({ d, t, tp:'' })));
   const porItem = ITENS_TURNO.map(([g,id,tx])=>{ const r = l.flatMap(x=>itensDe(x).filter(y=>y.id===id && (y.r==='C'||y.r==='NC'))); const nc = r.filter(y=>y.r==='NC').length; return { g, id, tx, n:r.length, nc, pct: r.length ? nc/r.length*100 : 0 }; }).filter(x=>x.nc).sort((a,b)=>b.nc-a.nc || b.pct-a.pct);
   const ncs = l.flatMap(r=>ncDe(r).map(x=>({ ...x, data:r.data, turno:r.turno, tipo:r.tipo, colabId:r.colabId }))).sort((a,b)=>String(b.data).localeCompare(a.data));
   const porDia = dias.map(d=>({ d, a:media(ab.filter(r=>r.data===d)), f:media(fe.filter(r=>r.data===d)) }));
   return { P, l, dias, ab, fe, media, geral:media(l), mAb:media(ab), mFe:media(fe), mDi:media(l.filter(r=>r.turno==='Diurno')), mNo:media(l.filter(r=>r.turno==='Noturno')), esperado, feitos:chaves.size, faltam, porItem, ncs, porDia };
 }
 function kpisTurnos(D){ const pc = D.esperado ? Math.min(100, D.feitos/D.esperado*100) : null, kn = (t, v, s2) => kpi(t, v===null?'—':`<span style="color:${corNota(v)}">${num(v,0)}%</span>`, s2);
-  return `<div class="kpis">${kn('Nota média – limpeza e organização', D.geral, `meta ${metaLimpeza()}% · ${D.l.length} check list(s)`)}${kn('☀️ Abertura de turno', D.mAb, D.ab.length+' lançamento(s)')}${kn('🌙 Fechamento de turno', D.mFe, D.fe.length+' lançamento(s)')}${kn('Turno diurno', D.mDi)}${kn('Turno noturno', D.mNo)}${kpi('Check lists feitos', pc===null?'—':num(pc,0)+'%', `${D.feitos} de ${D.esperado} previstos (2 por turno/dia)`)}${kpi('Não conformidades', D.ncs.length, D.porItem[0]?'mais comum: '+esc(D.porItem[0].tx.split('(')[0].trim()):'')}</div>`; }
+  return `<div class="kpis">${kn('Nota média – limpeza e organização', D.geral, `meta ${metaLimpeza()}% · ${D.l.length} check list(s)`)}${kn('☀️ Abertura de turno', D.mAb, D.ab.length+' lançamento(s)')}${kn('🌙 Fechamento de turno', D.mFe, D.fe.length+' lançamento(s)')}${kn('Turno diurno', D.mDi)}${kn('Turno noturno', D.mNo)}${kpi('Check lists feitos', pc===null?'—':num(pc,0)+'%', `${D.feitos} de ${D.esperado} previstos (1 por turno · 2 por dia)`)}${kpi('Não conformidades', D.ncs.length, D.porItem[0]?'mais comum: '+esc(D.porItem[0].tx.split('(')[0].trim()):'')}</div>`; }
 function telaTurnos(){
   const D = dadosTurnos(), hj = hoje(), feito = (t,tp) => L('turnos').find(r=>r.data===hj && r.turno===t && r.tipo===tp);
   const st = (t,tp) => { const r = feito(t,tp); return r ? `${tagNota(notaTurno(r))}` : '<span class="tag d">pendente</span>'; };
-  const hoje4 = `<div class="card"><h2>Hoje – ${dataBR(hj)}</h2><div class="tabela-wrap"><table><thead><tr><th>Turno</th><th>☀️ Abertura</th><th>🌙 Fechamento</th></tr></thead><tbody>${['Diurno','Noturno'].map(t=>`<tr><td><b>${t}</b></td><td>${st(t,'Abertura do turno')}</td><td>${st(t,'Fechamento do turno')}</td></tr>`).join('')}</tbody></table></div>
-    <div class="filtros" style="margin-top:8px"><label style="flex-direction:row;align-items:center;gap:6px">PDF do dia para a contratante <input type="date" id="tnDiaPDF" value="${hj}"></label><button class="pri" id="tnDiaBtn">📄 Gerar PDF do dia</button><span class="s">junta todos os check lists do dia (abertura e fechamento dos dois turnos) com as fotos</span></div>
-    <p class="info" style="margin:6px 0 0">Faça o check list <b>no começo</b> (como a área foi recebida) e <b>no fim de cada turno</b> (como a área está sendo entregue). Nota = itens conformes ÷ itens verificados (N/A não conta). <b style="color:#15803d">${metaLimpeza()}% ou mais = Bom</b> · <b style="color:#d97706">75 a ${metaLimpeza()-1}% = Atenção</b> · <b style="color:#dc2626">abaixo de 75% = Crítico</b>.</p></div>`;
+  const stT = t => { const l = L('turnos').filter(r=>r.data===hj && r.turno===t); return l.length ? l.map(r=>`${r.tipo==='Fechamento do turno'?'fechamento':'abertura'} ${tagNota(notaTurno(r))}`).join(' · ') : '<span class="tag d">pendente</span>'; };
+  const hoje4 = `<div class="card"><h2>Hoje – ${dataBR(hj)}</h2><div class="tabela-wrap"><table><thead><tr><th>Turno</th><th>Check list do turno</th></tr></thead><tbody>${['Diurno','Noturno'].map(t=>`<tr><td><b>${t==='Noturno'?'🌙':'☀️'} ${t}</b></td><td>${stT(t)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="filtros" style="margin-top:8px"><label style="flex-direction:row;align-items:center;gap:6px">PDF do dia para a contratante <input type="date" id="tnDiaPDF" value="${hj}"></label><button class="pri" id="tnDiaBtn">📄 Gerar PDF do dia</button><span class="s">junta os check lists do dia (diurno e noturno) com as fotos</span></div>
+    <p class="info" style="margin:6px 0 0">Faça <b>1 check list por turno</b> (2 por dia): em <b>Momento</b> escolha <b>Abertura</b> (como a área foi recebida) ou <b>Fechamento</b> (como a área está sendo entregue – é nele que entra a troca do tanque de lodo). Nota = itens conformes ÷ itens verificados (N/A não conta). <b style="color:#15803d">${metaLimpeza()}% ou mais = Bom</b> · <b style="color:#d97706">75 a ${metaLimpeza()-1}% = Atenção</b> · <b style="color:#dc2626">abaixo de 75% = Crítico</b>.</p></div>`;
   return kpisTurnos(D) + hoje4 + `<div class="card"><h2>Novo: check list de abertura / fechamento de turno</h2>${formHTML('turnos')}</div>
     <div class="card"><div class="filtros"><span class="info" style="margin:0">${est.mes?'Mostrando '+mesBR(est.mes):'Mostrando todos os meses'}</span><span style="flex:1"></span><button data-csv="turnos">Exportar CSV</button></div><div class="tabela-wrap">${tabelaEnt('turnos')}</div></div>`;
 }
