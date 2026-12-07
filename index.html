@@ -316,7 +316,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '13.1';
+const VERSAO = '13.2';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -591,19 +591,23 @@ const ENT = {
       {k:'oque',l:'O quê? (ação a ser feita)',req:1},{k:'porque',l:'Por quê? (causa / motivo da ação)',t:'textarea'},
       {k:'onde',l:'Onde? (setor / local)',t:'list',op:()=>locaisPlano()},{k:'quem',l:'Quem? (responsável)',t:'list',op:()=>responsaveisPlano(),req:1},
       {k:'prazo',l:'Quando? (prazo)',t:'date',semDef:1,req:1},{k:'como',l:'Como? (passo a passo)',t:'textarea'},{k:'custo',l:'Quanto custa? (R$)',t:'moeda'},
-      {k:'status',l:'Situação',t:'select',op:['Não iniciado','Em andamento','Concluído','Cancelado'],def:'Não iniciado'},
-      {k:'conclusao',l:'Data de conclusão',t:'date',se:o=>o.status==='Concluído'},
-      {k:'eficaz',l:'A ação resolveu o problema? (eficácia)',t:'opcoes',op:['Sim','Parcialmente','Não'],se:o=>o.status==='Concluído'},
+      {k:'status',l:'Situação',t:'select',op:['Não iniciado','Em andamento','Finalizado','Cancelado'],def:'Não iniciado'},
+      {k:'conclusao',l:'Data de finalização',t:'date',se:o=>o.status==='Finalizado'},
+      {k:'eficaz',l:'A ação resolveu o problema? (eficácia)',t:'opcoes',op:['Sim','Parcialmente','Não'],se:o=>o.status==='Finalizado'},
       {k:'resultado',l:'Resultado / acompanhamento',t:'textarea'},{k:'anexos',l:'Evidências (fotos, PDF ou outros arquivos)',t:'anexos'}],
-    validar:o=>{ if(o.prazo && o.abertura && o.prazo<o.abertura) return 'O prazo não pode ser antes da data de abertura.'; if(o.status==='Concluído' && !o.conclusao) return 'Informe a data de conclusão.'; },
-    antesSalvar:o=>{ if(o.status!=='Concluído'){ o.conclusao=''; o.eficaz=''; } return o; },
+    validar:o=>{ if(o.prazo && o.abertura && o.prazo<o.abertura) return 'O prazo não pode ser antes da data de abertura.'; if(o.status==='Finalizado' && !o.conclusao) return 'Informe a data de finalização.'; },
+    antesSalvar:o=>{ if(o.status!=='Finalizado'){ o.conclusao=''; o.eficaz=''; } return o; },
     ajustarForm:f=>anexosDoForm(f),
-    preSalvar:(o, f)=>enviarAnexos(o, f, 'planos', o.abertura), falhaSalvar:pre=>{ if(pre?.novas?.length) sb.storage.from(BUCKET_DOCS).remove(pre.novas); },
-    posSalvar:async (o, pre)=>{ if(pre?.remover?.length) sb.storage.from(BUCKET_DOCS).remove(pre.remover); return ''; },
+    preSalvar:async (o, f)=>{ const ant = L('planos').find(x=>x.id===o.id); const r = await enviarAnexos(o, f, 'planos', o.abertura); return { ...(r||{}), antStatus: ant ? statusPlano(ant) : '' }; },
+    falhaSalvar:pre=>{ if(pre?.novas?.length) sb.storage.from(BUCKET_DOCS).remove(pre.novas); },
+    posSalvar:async (o, pre)=>{ if(pre?.remover?.length) sb.storage.from(BUCKET_DOCS).remove(pre.remover);
+      if(o.status==='Finalizado' && pre?.antStatus!=='Finalizado'){ if(confirm(`Plano de ação finalizado! ✅\n\nAbrir o e-mail de aviso para ${emailPlanos()}?\n(O e-mail abre pronto no seu Outlook/Gmail – é só clicar em Enviar.)`)) abrirEmailPlano(o); return 'Plano finalizado.'; }
+      return ''; },
+    corLinha:r=>COR_PLANO[statusPlano(r)],
     cols:[col('Nº',r=>r.numero),col('Situação',r=>tagPlano(r),{html:1}),col('Prioridade',r=>r.prioridade?tag(r.prioridade, r.prioridade==='Alta'?'d':r.prioridade==='Média'?'w':'n'):'',{html:1}),col('Origem',r=>r.origem),
       col('O quê?',r=>`<b>${esc(r.oque||'')}</b>${r.problema?`<div class="s">Problema: ${esc(r.problema)}</div>`:''}`,{html:1}),col('Por quê?',r=>r.porque),col('Onde?',r=>r.onde),col('Quem?',r=>r.quem),
-      col('Quando?',r=>{ const st = statusPlano(r), d = r.prazo ? diasPara(r.prazo) : null; return `${dataBR(r.prazo)}${['Concluído','Cancelado'].includes(st)||d===null?'':`<div class="s" style="${d<0?'color:#b42318;font-weight:600':''}">${d<0?`${-d} dia(s) de atraso`:d===0?'vence hoje':`faltam ${d} dia(s)`}</div>`}${r.conclusao?`<div class="s">concluído ${dataBR(r.conclusao)}</div>`:''}`; },{html:1}),
-      col('Como?',r=>r.como),col('Quanto?',r=>+r.custo?brl(r.custo):'',{n:1}),col('Resultado',r=>[r.eficaz?'Eficaz: '+r.eficaz:'',r.resultado].filter(Boolean).join(' · ')),colAnexos()] },
+      col('Quando?',r=>{ const st = statusPlano(r), d = r.prazo ? diasPara(r.prazo) : null; return `${dataBR(r.prazo)}${['Finalizado','Cancelado'].includes(st)||d===null?'':`<div class="s" style="${d<0?'color:#b42318;font-weight:600':''}">${d<0?`${-d} dia(s) de atraso`:d===0?'vence hoje':`faltam ${d} dia(s)`}</div>`}${r.conclusao?`<div class="s">finalizado ${dataBR(r.conclusao)}</div>`:''}`; },{html:1}),
+      col('Como?',r=>r.como),col('Quanto?',r=>+r.custo?brl(r.custo):'',{n:1}),col('Resultado',r=>esc([r.eficaz?'Eficaz: '+r.eficaz:'',r.resultado].filter(Boolean).join(' · '))+(statusPlano(r)==='Finalizado'?`<div><button type="button" class="peq" data-mailplano="${esc(r.id)}">✉️ E-mail de finalização</button></div>`:''),{html:1}),colAnexos()] },
   ocorrencias: { nome:'ocorrência', data:'data', campos:[
       {k:'data',l:'Data',t:'date',req:1},{k:'colabId',l:'Colaborador',t:'ref',ent:'colaboradores',filtro:ativoColab,req:1},
       {k:'situacao',l:'Situação',t:'opcoes',op:[['Presença','Presença (trabalhou normalmente)'],['Ausência','Ausência']]},
@@ -943,7 +947,7 @@ const MODULOS = [
   { id:'equipamentos', nome:'Controle de Equipamentos', abas:[ {nome:'Painel', painel:()=>cardDispDiaria()+painelEquip(), depois:()=>prepDispDiaria()}, {nome:'Manutenções', painel:()=>graficoDispEquip() + telaEntidade('manutencoes'), depois:()=>prepararForm('manutencoes')}, {nome:'Documentos – CRLV e opacidade', painel:()=>telaDocsEquip(), depois:()=>prepDocsEquip()}, {nome:'Custos por equipamento', painel:()=>telaCustosEquip(), depois:()=>prepararForm('custos')}, {nome:'LLI', painel:()=>telaLLI(), depois:()=>prepLLI()} ] },
   { id:'containers', nome:'Manutenção de Containers', abas:[ {nome:'Painel', painel:()=>painelCont(), depois:()=>prepPainelCont()}, {nome:'Manutenção de container', painel:()=>telaMancont(), depois:()=>{ prepararForm('mancont'); prepMancont(); }}, {nome:'Container', painel:()=>telaListaCont()} ] },
   { id:'receita', nome:'Receita / Contrato', abas:[ {nome:'Painel', painel:()=>painelReceita(), depois:()=>prepReceita()}, {nome:'Faturamento e recebimentos', painel:()=>telaEntidade('receitas'), depois:()=>prepReceitas()}, {nome:'Documentos do contrato', painel:()=>telaDocsContrato(), depois:()=>prepDocsContrato()} ] },
-  { id:'plano', nome:'Plano de ação', abas:[ {nome:'Planos de ação (5W2H)', painel:()=>telaPlanos(), depois:()=>prepararForm('planos')}, {nome:'Painel e relatório', painel:()=>painelPlanos(), depois:()=>prepPeriodoOp('pa', ()=>gerarPdfPlanos())} ] },
+  { id:'plano', nome:'Plano de ação', abas:[ {nome:'Planos de ação (5W2H)', painel:()=>telaPlanos(), depois:()=>prepPlanos()}, {nome:'Painel e relatório', painel:()=>painelPlanos(), depois:()=>prepPeriodoOp('pa', ()=>gerarPdfPlanos())} ] },
   { id:'cadastros', nome:'Cadastros', abas:[ {nome:'Colaboradores', ent:'colaboradores'}, {nome:'Equipamentos', ent:'equipamentos'}, {nome:'Acessos de usuários', painel:()=>telaAcessos(), depois:()=>prepAcessos()} ] },
 ];
 // Operação por contrato: Áreas verdes (ABV) e/ou Manutenção de coletores (Nestlé)
@@ -1165,7 +1169,7 @@ function tabelaEnt(k){
   const E = ENT[k], l = listaEnt(k), cab = E.cols, fs = (est.filtros ||= {})[k] ||= [];
   const passa = r => cab.every((c,i)=> !fs[i] || normF(textoCel(c,r)).includes(normF(fs[i])));
   const vis = l.filter(passa).length;
-  const linhas = l.map(r=>`<tr ${passa(r)?'':'hidden'}>${cab.map(c=>`<td class="${c.n?'num':''}">${c.html?c.v(r):esc(c.v(r))}</td>`).join('')}<td><button class="peq" data-editar="${k}|${r.id}">Editar</button> <button class="peq del" data-excluir="${k}|${r.id}">Excluir</button></td></tr>`);
+  const linhas = l.map(r=>{ const cl = E.corLinha?.(r), st = (i, ult) => cl ? ` style="background:color-mix(in srgb, ${cl} ${ult?6:9}%, #fff)${i===0?`;box-shadow:inset 6px 0 0 ${cl}, inset -2px 0 0 #dfe4e1`:''}"` : ''; return `<tr ${passa(r)?'':'hidden'}>${cab.map((c,i)=>`<td class="${c.n?'num':''}"${st(i)}>${c.html?c.v(r):esc(c.v(r))}</td>`).join('')}<td${st(-1,1)}><button class="peq" data-editar="${k}|${r.id}">Editar</button> <button class="peq del" data-excluir="${k}|${r.id}">Excluir</button></td></tr>`; });
   if(l.length && cab.some(c=>c.tot)) linhas.push(`<tr class="total" ${fs.some(Boolean)?'hidden':''}>${cab.map((c,i)=>`<td class="${c.n?'num':''}">${c.tot?esc(c.tot(l)):(i===0?'Total ('+l.length+')':'')}</td>`).join('')}<td></td></tr>`);
   const opc = i => [...new Set(l.map(r=>textoCel(cab[i],r).replace(/\s+/g,' ').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')).slice(0,60);
   const filtros = l.length ? `<tr class="filtro">${cab.map((c,i)=>`<th><input type="search" data-fent="${k}" data-fcol="${i}" placeholder="Filtro" value="${esc(fs[i]||'')}" list="fl_${k}_${i}"><datalist id="fl_${k}_${i}">${opc(i).map(o=>`<option value="${esc(o)}">`).join('')}</datalist></th>`).join('')}
@@ -1728,11 +1732,40 @@ function estadoGuia(){
 }
 const okTag = (ok, sim='feito', nao='pendente') => ok ? `<span class="tag">✔ ${sim}</span>` : `<span class="tag w">${nao}</span>`;
 /* ===================== PLANO DE AÇÃO (5W2H) ===================== */
-const FECHADOS_PLANO = ['Concluído','Cancelado'];
+const FECHADOS_PLANO = ['Finalizado','Cancelado'];
 const diasPara = d => Math.round((new Date(d+'T12:00:00') - new Date(hoje()+'T12:00:00'))/864e5);
-function statusPlano(r){ const s = r.status || 'Não iniciado'; if(FECHADOS_PLANO.includes(s)) return s; return r.prazo && r.prazo < hoje() ? 'Atrasado' : s; }
-const ordPlano = r => ({ 'Atrasado':0, 'Em andamento':1, 'Não iniciado':2, 'Concluído':3, 'Cancelado':4 })[statusPlano(r)] ?? 5;
-const tagPlano = r => { const s = statusPlano(r); return tag(s, s==='Atrasado'?'d':s==='Em andamento'?'w':s==='Não iniciado'?'n':s==='Cancelado'?'n':''); };
+function statusPlano(r){ const s = r.status==='Concluído' ? 'Finalizado' : (r.status || 'Não iniciado'); if(FECHADOS_PLANO.includes(s)) return s; return r.prazo && r.prazo < hoje() ? 'Atrasado' : s; }
+const ordPlano = r => ({ 'Atrasado':0, 'Em andamento':1, 'Não iniciado':2, 'Finalizado':3, 'Cancelado':4 })[statusPlano(r)] ?? 5;
+const COR_PLANO = { 'Não iniciado':'#64748b', 'Em andamento':'#d97706', 'Finalizado':'#15803d', 'Atrasado':'#dc2626', 'Cancelado':'#a1a1aa' };
+const ICO_PLANO = { 'Não iniciado':'⚪', 'Em andamento':'🟡', 'Finalizado':'🟢', 'Atrasado':'🔴', 'Cancelado':'⚫' };
+const tagPlano = r => { const s = typeof r==='string' ? r : statusPlano(r); return `<span class="tag" style="background:${COR_PLANO[s]};color:#fff;font-weight:600;white-space:nowrap">${esc(s)}</span>`; };
+const legendaPlano = () => `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12.5px"><span class="s">Cores:</span>${['Não iniciado','Em andamento','Finalizado','Atrasado','Cancelado'].map(tagPlano).join('')}</div>`;
+// E-mail de aviso quando o responsável finaliza o plano (abre o e-mail pronto no Outlook/Gmail do usuário)
+const emailPlanos = () => contrato?.emailPlanos || 'fabricio.souza@corpus.com.br';
+function textoEmailPlano(r){
+  const noPrazo = r.prazo && r.conclusao ? (r.conclusao<=r.prazo ? 'Sim' : `Não (${diasEntrePlano(r.prazo, r.conclusao)} dia(s) após o prazo)`) : '—';
+  return [`Olá,`, ``, `Informo que o plano de ação abaixo foi FINALIZADO.`, ``,
+    `Contrato: ${contrato.nome}`, `Plano nº: ${r.numero||'—'}  ·  Prioridade: ${r.prioridade||'—'}  ·  Origem: ${r.origem||'—'}`, ``,
+    `Problema: ${r.problema||'—'}`, `O quê: ${r.oque||'—'}`, `Por quê: ${r.porque||'—'}`, `Onde: ${r.onde||'—'}`, `Quem: ${r.quem||'—'}`,
+    `Quando (prazo): ${dataBR(r.prazo)||'—'}  ·  Finalizado em: ${dataBR(r.conclusao)||'—'}  ·  Dentro do prazo: ${noPrazo}`,
+    `Como: ${r.como||'—'}`, `Quanto custou: ${+r.custo?brl(r.custo):'—'}`, ``,
+    `A ação resolveu o problema? ${r.eficaz||'—'}`, `Resultado / acompanhamento: ${r.resultado||'—'}`,
+    (r.anexos||[]).length ? `Evidências: ${(r.anexos||[]).length} arquivo(s) anexado(s) no SGC.` : '', ``,
+    `Detalhes no SGC: ${location.origin}`, ``, `Atenciosamente,`, `${r.quem||''}`].filter(x=>x!==false).join('\n');
+}
+const diasEntrePlano = (a, b) => Math.round((new Date(b+'T12:00:00') - new Date(a+'T12:00:00'))/864e5);
+function abrirEmailPlano(r){
+  const assunto = `Plano de ação ${r.numero||''} finalizado – ${r.oque||''} (${contrato.nome})`;
+  location.href = `mailto:${emailPlanos()}?subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(textoEmailPlano(r))}`;
+}
+function prepPlanos(){
+  prepararForm('planos');
+  document.querySelectorAll('[data-mailplano]').forEach(b=>b.addEventListener('click', ()=>{ const r = L('planos').find(x=>x.id===b.dataset.mailplano); if(r) abrirEmailPlano(r); }));
+  const sel = $('#form_planos')?.elements?.status, pinta = () => { if(!sel) return; const c = COR_PLANO[sel.value]; sel.style.cssText = c ? `background:${c};color:#fff;font-weight:600` : ''; };
+  sel?.addEventListener('change', pinta); pinta();
+  $('#form_planos')?.addEventListener('reset', ()=>setTimeout(pinta));
+  document.querySelectorAll('[data-editar^="planos|"]').forEach(b=>b.addEventListener('click', ()=>setTimeout(pinta, 50)));
+}
 const abertoPlano = r => !FECHADOS_PLANO.includes(statusPlano(r));
 function proxNumPlano(){ const a = hoje().slice(0,4), n = L('planos').map(r=>String(r.numero||'')).filter(x=>x.endsWith('/'+a)).map(x=>parseInt(x)||0); return String((n.length?Math.max(...n):0)+1).padStart(3,'0')+'/'+a; }
 function origensPlano(){ return opsDoContrato().includes('col')
@@ -1743,31 +1776,31 @@ function responsaveisPlano(){ return [...new Set([...L('colaboradores').filter(a
 function dadosPlanos(){
   const l = L('planos'), P = periodoOp('pa'), h = hoje(), dentro = d => d && (!P.de || d>=P.de) && (!P.ate || d<=P.ate);
   const abertos = l.filter(abertoPlano), atras = abertos.filter(r=>statusPlano(r)==='Atrasado'), vence7 = abertos.filter(r=>r.prazo && r.prazo>=h && diasPara(r.prazo)<=7);
-  const concl = l.filter(r=>statusPlano(r)==='Concluído' && dentro(r.conclusao)), noPrazo = concl.filter(r=>!r.prazo || r.conclusao<=r.prazo), novos = l.filter(r=>dentro(r.abertura));
+  const concl = l.filter(r=>statusPlano(r)==='Finalizado' && dentro(r.conclusao)), noPrazo = concl.filter(r=>!r.prazo || r.conclusao<=r.prazo), novos = l.filter(r=>dentro(r.abertura));
   const efic = concl.filter(r=>r.eficaz), eficOk = efic.filter(r=>r.eficaz==='Sim');
   return { l, P, abertos, atras, vence7, concl, novos, pctPrazo: concl.length ? noPrazo.length/concl.length*100 : null, pctEfic: efic.length ? eficOk.length/efic.length*100 : null, custo: soma(abertos,r=>r.custo) };
 }
-function kpisPlanos(D){ return `<div class="kpis">${kpi('Planos em aberto', D.abertos.length, `${D.abertos.filter(r=>r.prioridade==='Alta').length} de prioridade alta`)}${kpi('Atrasados', `<span style="color:${D.atras.length?'#b42318':'inherit'}">${D.atras.length}</span>`, D.atras.length?'prazo vencido sem conclusão':'nenhum atrasado')}${kpi('Vencem em até 7 dias', D.vence7.length)}${kpi('Concluídos no período', D.concl.length, D.pctPrazo===null?'':`${num(D.pctPrazo,0)}% dentro do prazo`)}${kpi('Eficácia', D.pctEfic===null?'—':num(D.pctEfic,0)+'%', 'ações que resolveram o problema')}</div>`; }
+function kpisPlanos(D){ return `<div class="kpis">${kpi('Planos em aberto', D.abertos.length, `${D.abertos.filter(r=>r.prioridade==='Alta').length} de prioridade alta`)}${kpi('Atrasados', `<span style="color:${D.atras.length?'#b42318':'inherit'}">${D.atras.length}</span>`, D.atras.length?'prazo vencido sem conclusão':'nenhum atrasado')}${kpi('Vencem em até 7 dias', D.vence7.length)}${kpi('Finalizados no período', D.concl.length, D.pctPrazo===null?'':`${num(D.pctPrazo,0)}% dentro do prazo`)}${kpi('Eficácia', D.pctEfic===null?'—':num(D.pctEfic,0)+'%', 'ações que resolveram o problema')}</div>`; }
 function telaPlanos(){
   const D = dadosPlanos();
-  return kpisPlanos(D) + `<div class="card"><h2>Novo plano de ação (5W2H)</h2><p class="info" style="margin:0 0 8px">Registre o <b>problema</b> e responda as 7 perguntas: <b>O quê</b> será feito, <b>Por quê</b>, <b>Onde</b>, <b>Quem</b> é o responsável, <b>Quando</b> (prazo), <b>Como</b> e <b>Quanto custa</b>. Depois acompanhe a situação até concluir e diga se a ação foi eficaz. Plano com prazo vencido aparece como <b>Atrasado</b>.</p>${formHTML('planos')}</div>
-    <div class="card"><div class="filtros"><span class="info" style="margin:0">Todos os planos do contrato – atrasados primeiro, depois por prazo</span><span style="flex:1"></span><button data-csv="planos">Exportar CSV</button></div><div class="tabela-wrap">${tabelaEnt('planos')}</div></div>`;
+  return kpisPlanos(D) + `<div class="card"><h2>Novo plano de ação (5W2H)</h2><p class="info" style="margin:0 0 8px">Registre o <b>problema</b> e responda as 7 perguntas: <b>O quê</b> será feito, <b>Por quê</b>, <b>Onde</b>, <b>Quem</b> é o responsável, <b>Quando</b> (prazo), <b>Como</b> e <b>Quanto custa</b>. Depois acompanhe a situação até <b>finalizar</b> e diga se a ação foi eficaz. Plano com prazo vencido aparece como <b>Atrasado</b>. Ao finalizar, o SGC abre o e-mail de aviso para <b>${esc(emailPlanos())}</b>.</p>${formHTML('planos')}</div>
+    <div class="card"><div class="filtros"><span class="info" style="margin:0">Todos os planos do contrato – atrasados primeiro, depois por prazo</span><span style="flex:1"></span>${legendaPlano()}<button data-csv="planos">Exportar CSV</button></div><div class="tabela-wrap">${tabelaEnt('planos')}</div></div>`;
 }
 function painelPlanos(){
   const D = dadosPlanos(), cnt = f => agrupa(D.l.filter(f), r=>r.origem||'Sem origem', ()=>1);
   const porResp = agrupa(D.abertos, r=>r.quem||'Sem responsável', ()=>1), porOrig = cnt(abertoPlano);
   const lista = (t, l, vazio) => `<div class="card"><h2>${t}</h2>${l.length?`<div class="tabela-wrap"><table><thead><tr><th>Nº</th><th>O quê?</th><th>Quem?</th><th>Prazo</th><th>Situação</th></tr></thead><tbody>${l.map(r=>`<tr><td>${esc(r.numero||'')}</td><td><b>${esc(r.oque||'')}</b><div class="s">${esc(r.origem||'')}${r.onde?' · '+esc(r.onde):''}</div></td><td>${esc(r.quem||'')}</td><td>${dataBR(r.prazo)}</td><td>${tagPlano(r)}</td></tr>`).join('')}</tbody></table></div>`:`<p class="info" style="margin:0">${vazio}</p>`}</div>`;
   const ord = l => [...l].sort((a,b)=>String(a.prazo||'9').localeCompare(String(b.prazo||'9')));
-  return `<div class="card"><div class="filtros"><h2 style="margin:0">Plano de ação – acompanhamento</h2><span style="flex:1"></span>${filtroPeriodoHTML('pa', D.P)}</div><p class="info" style="margin:6px 0 0">O período vale para "concluídos" e "novos"; os planos em aberto aparecem sempre, até serem concluídos. O PDF traz os planos em aberto e os concluídos no período, no formato 5W2H.</p></div>`
+  return `<div class="card"><div class="filtros"><h2 style="margin:0">Plano de ação – acompanhamento</h2><span style="flex:1"></span>${filtroPeriodoHTML('pa', D.P)}</div><p class="info" style="margin:6px 0 0">O período vale para "finalizados" e "novos"; os planos em aberto aparecem sempre, até serem finalizados. O PDF traz os planos em aberto e os finalizados no período, no formato 5W2H.</p></div>`
     + kpisPlanos(D)
     + `<div class="grid2"><div class="card"><h2>Em aberto por origem</h2><div class="tabela-wrap">${tabelaBarras(['Origem','Planos'], porOrig, v=>num(v,0))}</div></div><div class="card"><h2>Em aberto por responsável</h2><div class="tabela-wrap">${tabelaBarras(['Responsável','Planos'], porResp, v=>num(v,0))}</div></div></div>`
     + lista('⚠️ Atrasados', ord(D.atras), 'Nenhum plano atrasado. 👍') + lista('⏳ Vencem nos próximos 7 dias', ord(D.vence7), 'Nenhum plano vence nos próximos 7 dias.')
-    + lista('✅ Concluídos no período', D.concl, 'Nenhum plano concluído no período.');
+    + lista('✅ Finalizados no período', D.concl, 'Nenhum plano finalizado no período.');
 }
 function relPlanosHTML(){
   const D = dadosPlanos(), P = D.P, cor = temaRes() ? '#63513D' : '#1f6f4a', mut = '#5f6b65', periodo = `${dataBR(P.de)||'início'} a ${dataBR(P.ate)||'hoje'}`;
   const th = t => `<th style="background:${cor};color:#fff;text-align:left;padding:4px 5px;font-size:9px">${t}</th>`;
-  const stc = r => { const s = statusPlano(r); return `<b style="color:${s==='Atrasado'?'#b42318':s==='Concluído'?'#1f6f4a':s==='Em andamento'?'#b45309':mut}">${s}</b>`; };
+  const stc = r => { const s = statusPlano(r); return `<span style="display:inline-block;background:${COR_PLANO[s]};color:#fff;font-weight:700;border-radius:8px;padding:1px 7px">${s}</span>`; };
   const linhas = l => l.map((r,i)=>`<tr style="${i%2?'background:#f7f9f8':''}"><td><b>${esc(r.numero||'')}</b><div style="color:${mut}">${dataBR(r.abertura)}</div></td><td>${esc(r.problema||'')}<div style="color:${mut}">${esc(r.origem||'')}</div></td><td><b>${esc(r.oque||'')}</b></td><td>${esc(r.porque||'')}</td><td>${esc(r.onde||'')}</td><td>${esc(r.quem||'')}</td><td>${dataBR(r.prazo)}${r.conclusao?`<div style="color:${mut}">concl. ${dataBR(r.conclusao)}</div>`:''}</td><td>${esc(r.como||'')}</td><td style="text-align:right">${+r.custo?brl(r.custo):''}</td><td>${stc(r)}${r.prioridade?`<div style="color:${mut}">prior. ${esc(r.prioridade)}</div>`:''}${r.eficaz?`<div style="color:${mut}">eficaz: ${esc(r.eficaz)}</div>`:''}${r.resultado?`<div style="color:${mut}">${esc(r.resultado)}</div>`:''}</td></tr>`).join('');
   const tab = (t, l) => `<div style="font-size:13px;font-weight:700;margin:14px 0 6px;color:${cor}">${t} (${l.length})</div>` + (l.length ? `<table style="width:100%;border-collapse:collapse"><thead><tr>${th('Nº / abertura')}${th('Problema / origem')}${th('O quê?')}${th('Por quê?')}${th('Onde?')}${th('Quem?')}${th('Quando?')}${th('Como?')}${th('Quanto?')}${th('Situação')}</tr></thead><tbody>${linhas(l)}</tbody></table>` : `<div style="color:${mut};font-size:10px">Nenhum.</div>`);
   const box = (t,v,s2,c='#1d2420') => `<td style="width:20%;padding:0 4px"><div style="border:1px solid #dfe4e1;border-radius:6px;padding:8px 10px"><div style="font-size:10px;color:${mut}">${t}</div><div style="font-size:20px;font-weight:700;color:${c}">${v}</div><div style="font-size:9px;color:${mut}">${s2||''}</div></div></td>`;
@@ -1775,8 +1808,8 @@ function relPlanosHTML(){
   return `<div id="relPa" style="width:1080px"><style>#relPa td,#relPa th{padding:3px 5px;border-bottom:1px solid #e6e9e7;font-size:9px;vertical-align:top;text-transform:none;letter-spacing:0}#relPa table.sl td{border:none}</style><div style="width:1080px;padding:10px 18px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff">
     <div style="background:${cor};color:#fff;border-radius:8px;padding:12px 16px"><div style="font-size:11px;letter-spacing:.6px;opacity:.85">PLANO DE AÇÃO – 5W2H</div><div style="font-size:22px;font-weight:700;margin-top:2px">Acompanhamento dos planos de ação</div>
       <div style="font-size:11.5px;margin-top:4px;opacity:.95">Contrato ${esc(contrato.nome)}${contrato.cliente?' · Cliente '+esc(contrato.cliente):''} · Período: ${periodo} · Emitido em ${dataBR(hoje())}</div></div>
-    <table class="sl" style="width:100%;border-collapse:separate;margin:10px -4px 2px"><tr>${box('Em aberto', D.abertos.length, D.abertos.filter(r=>r.prioridade==='Alta').length+' de prioridade alta')}${box('Atrasados', D.atras.length, 'prazo vencido', D.atras.length?'#b42318':'#1d2420')}${box('Vencem em 7 dias', D.vence7.length)}${box('Concluídos no período', D.concl.length, D.pctPrazo===null?'':num(D.pctPrazo,0)+'% no prazo')}${box('Eficácia', D.pctEfic===null?'—':num(D.pctEfic,0)+'%', 'ações que resolveram')}</tr></table>
-    ${tab('Planos em aberto', ab)}${tab('Planos concluídos no período', D.concl)}
+    <table class="sl" style="width:100%;border-collapse:separate;margin:10px -4px 2px"><tr>${box('Em aberto', D.abertos.length, D.abertos.filter(r=>r.prioridade==='Alta').length+' de prioridade alta')}${box('Atrasados', D.atras.length, 'prazo vencido', D.atras.length?'#b42318':'#1d2420')}${box('Vencem em 7 dias', D.vence7.length)}${box('Finalizados no período', D.concl.length, D.pctPrazo===null?'':num(D.pctPrazo,0)+'% no prazo')}${box('Eficácia', D.pctEfic===null?'—':num(D.pctEfic,0)+'%', 'ações que resolveram')}</tr></table>
+    ${tab('Planos em aberto', ab)}${tab('Planos finalizados no período', D.concl)}
     <div style="margin-top:26px;display:flex;gap:60px;font-size:10px;color:${mut}"><div style="flex:1;border-top:1px solid #999;padding-top:4px">Responsável pelo contrato</div><div style="flex:1;border-top:1px solid #999;padding-top:4px">Gestor / cliente</div></div></div></div>`;
 }
 async function gerarPdfPlanos(){
@@ -1837,7 +1870,7 @@ function guiaHTML(imprimir){
     <li><b>RH</b> – painel de absenteísmo e horas extras ${ir('rh','Painel')}, histórico de vagas ${ir('rh','Histórico de vagas')} e desligamentos ${ir('rh','Desligamentos')}</li>
     <li><b>Documentos</b> – CRLV e opacidade dos veículos ${ir('equipamentos','Documentos – CRLV e opacidade')}</li>
     <li><b>Receita / Contrato</b> – faturamento e recebimentos ${ir('receita','Faturamento e recebimentos')}</li>
-    <li><b>🎯 Plano de ação</b> – atualize a situação de cada plano, registre a eficácia dos concluídos e gere o PDF 5W2H para a reunião de resultados ${ir('plano','Painel e relatório')}</li>
+    <li><b>🎯 Plano de ação</b> – atualize a situação de cada plano, registre a eficácia dos finalizados e gere o PDF 5W2H para a reunião de resultados ${ir('plano','Painel e relatório')}</li>
     <li><b>Visão geral</b> – resumo do mês para a gerência ${ir('geral','Resumo do mês')}</li></ul>`)}
 
   <h3>Parte 5 – Quando acontecer…</h3>
