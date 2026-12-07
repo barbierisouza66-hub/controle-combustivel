@@ -325,7 +325,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '14.0';
+const VERSAO = '14.1';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -593,7 +593,7 @@ const ENT = {
       col('Dias em aberto',r=>num(diasVaga(r),0),{n:1}),
       col('Motivo',r=>r.motivo),col('Observação',r=>r.obs)] },
 
-  planos: { nome:'plano de ação (5W2H)', titulo:r=>`${r.numero?r.numero+' – ':''}${r.oque||''}`, ordem:(a,b)=>ordPlano(a)-ordPlano(b) || String(a.prazo||'9').localeCompare(String(b.prazo||'9')) || String(b.abertura).localeCompare(String(a.abertura)), campos:[
+  planos: { nome:'plano de ação (5W2H)', titulo:r=>`${r.numero?r.numero+' – ':''}${r.oque||''}`, ordem:(a,b)=>chaveNumPlano(a)-chaveNumPlano(b) || String(a.abertura).localeCompare(String(b.abertura)), campos:[
       {k:'numero',l:'Nº do plano',def:()=>proxNumPlano()},{k:'abertura',l:'Data de abertura',t:'date',req:1},
       {k:'origem',l:'Origem (de onde veio o problema)',t:'select',vazio:1,op:()=>origensPlano(),req:1},{k:'prioridade',l:'Prioridade',t:'select',op:['Alta','Média','Baixa'],def:'Média'},
       {k:'problema',l:'Problema identificado',t:'textarea',req:1},
@@ -2026,6 +2026,8 @@ async function gerarPdfTurnos(){
 
 /* ===================== PLANO DE AÇÃO (5W2H) ===================== */
 const FECHADOS_PLANO = ['Finalizado','Cancelado'];
+// Ordem dos planos pelo número (001/2026, 002/2026…): ano e depois o número
+function chaveNumPlano(r){ const m = String(r.numero||'').match(/(\d+)\s*\/\s*(\d{4})/); return m ? (+m[2])*100000 + (+m[1]) : 9e9; }
 const noMesTurnos = () => doMes(L('turnos'),'data');
 const diasPara = d => Math.round((new Date(d+'T12:00:00') - new Date(hoje()+'T12:00:00'))/864e5);
 function statusPlano(r){ const s = r.status==='Concluído' ? 'Finalizado' : (r.status || 'Não iniciado'); if(FECHADOS_PLANO.includes(s)) return s; return r.prazo && r.prazo < hoje() ? 'Atrasado' : s; }
@@ -2078,7 +2080,7 @@ function kpisPlanos(D){ return `<div class="kpis">${kpi('Planos em aberto', D.ab
 function telaPlanos(){
   const D = dadosPlanos();
   return kpisPlanos(D) + `<div class="card"><h2>Novo plano de ação (5W2H)</h2><p class="info" style="margin:0 0 8px">Registre o <b>problema</b> e responda as 7 perguntas: <b>O quê</b> será feito, <b>Por quê</b>, <b>Onde</b>, <b>Quem</b> é o responsável, <b>Quando</b> (prazo), <b>Como</b> e <b>Quanto custa</b>. Depois acompanhe a situação até <b>finalizar</b> e diga se a ação foi eficaz. Plano com prazo vencido aparece como <b>Atrasado</b>. Ao finalizar, o SGC abre o e-mail de aviso para <b>${esc(emailPlanos())}</b>.</p>${formHTML('planos')}</div>
-    <div class="card"><div class="filtros"><span class="info" style="margin:0">Todos os planos do contrato – atrasados primeiro, depois por prazo</span><span style="flex:1"></span>${legendaPlano()}<button data-csv="planos">Exportar CSV</button></div><div class="tabela-wrap">${tabelaEnt('planos')}</div></div>`;
+    <div class="card"><div class="filtros"><span class="info" style="margin:0">Todos os planos do contrato em ordem de número (1, 2, 3…) – a cor mostra a situação</span><span style="flex:1"></span>${legendaPlano()}<button data-csv="planos">Exportar CSV</button></div><div class="tabela-wrap">${tabelaEnt('planos')}</div></div>`;
 }
 function painelPlanos(){
   const D = dadosPlanos(), cnt = f => agrupa(D.l.filter(f), r=>r.origem||'Sem origem', ()=>1);
