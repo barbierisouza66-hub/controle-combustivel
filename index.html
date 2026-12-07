@@ -316,7 +316,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '13.0';
+const VERSAO = '13.1';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -584,6 +584,26 @@ const ENT = {
       col('Dias em aberto',r=>num(diasVaga(r),0),{n:1}),
       col('Motivo',r=>r.motivo),col('Observação',r=>r.obs)] },
 
+  planos: { nome:'plano de ação (5W2H)', titulo:r=>`${r.numero?r.numero+' – ':''}${r.oque||''}`, ordem:(a,b)=>ordPlano(a)-ordPlano(b) || String(a.prazo||'9').localeCompare(String(b.prazo||'9')) || String(b.abertura).localeCompare(String(a.abertura)), campos:[
+      {k:'numero',l:'Nº do plano',def:()=>proxNumPlano()},{k:'abertura',l:'Data de abertura',t:'date',req:1},
+      {k:'origem',l:'Origem (de onde veio o problema)',t:'select',vazio:1,op:()=>origensPlano(),req:1},{k:'prioridade',l:'Prioridade',t:'select',op:['Alta','Média','Baixa'],def:'Média'},
+      {k:'problema',l:'Problema identificado',t:'textarea',req:1},
+      {k:'oque',l:'O quê? (ação a ser feita)',req:1},{k:'porque',l:'Por quê? (causa / motivo da ação)',t:'textarea'},
+      {k:'onde',l:'Onde? (setor / local)',t:'list',op:()=>locaisPlano()},{k:'quem',l:'Quem? (responsável)',t:'list',op:()=>responsaveisPlano(),req:1},
+      {k:'prazo',l:'Quando? (prazo)',t:'date',semDef:1,req:1},{k:'como',l:'Como? (passo a passo)',t:'textarea'},{k:'custo',l:'Quanto custa? (R$)',t:'moeda'},
+      {k:'status',l:'Situação',t:'select',op:['Não iniciado','Em andamento','Concluído','Cancelado'],def:'Não iniciado'},
+      {k:'conclusao',l:'Data de conclusão',t:'date',se:o=>o.status==='Concluído'},
+      {k:'eficaz',l:'A ação resolveu o problema? (eficácia)',t:'opcoes',op:['Sim','Parcialmente','Não'],se:o=>o.status==='Concluído'},
+      {k:'resultado',l:'Resultado / acompanhamento',t:'textarea'},{k:'anexos',l:'Evidências (fotos, PDF ou outros arquivos)',t:'anexos'}],
+    validar:o=>{ if(o.prazo && o.abertura && o.prazo<o.abertura) return 'O prazo não pode ser antes da data de abertura.'; if(o.status==='Concluído' && !o.conclusao) return 'Informe a data de conclusão.'; },
+    antesSalvar:o=>{ if(o.status!=='Concluído'){ o.conclusao=''; o.eficaz=''; } return o; },
+    ajustarForm:f=>anexosDoForm(f),
+    preSalvar:(o, f)=>enviarAnexos(o, f, 'planos', o.abertura), falhaSalvar:pre=>{ if(pre?.novas?.length) sb.storage.from(BUCKET_DOCS).remove(pre.novas); },
+    posSalvar:async (o, pre)=>{ if(pre?.remover?.length) sb.storage.from(BUCKET_DOCS).remove(pre.remover); return ''; },
+    cols:[col('Nº',r=>r.numero),col('Situação',r=>tagPlano(r),{html:1}),col('Prioridade',r=>r.prioridade?tag(r.prioridade, r.prioridade==='Alta'?'d':r.prioridade==='Média'?'w':'n'):'',{html:1}),col('Origem',r=>r.origem),
+      col('O quê?',r=>`<b>${esc(r.oque||'')}</b>${r.problema?`<div class="s">Problema: ${esc(r.problema)}</div>`:''}`,{html:1}),col('Por quê?',r=>r.porque),col('Onde?',r=>r.onde),col('Quem?',r=>r.quem),
+      col('Quando?',r=>{ const st = statusPlano(r), d = r.prazo ? diasPara(r.prazo) : null; return `${dataBR(r.prazo)}${['Concluído','Cancelado'].includes(st)||d===null?'':`<div class="s" style="${d<0?'color:#b42318;font-weight:600':''}">${d<0?`${-d} dia(s) de atraso`:d===0?'vence hoje':`faltam ${d} dia(s)`}</div>`}${r.conclusao?`<div class="s">concluído ${dataBR(r.conclusao)}</div>`:''}`; },{html:1}),
+      col('Como?',r=>r.como),col('Quanto?',r=>+r.custo?brl(r.custo):'',{n:1}),col('Resultado',r=>[r.eficaz?'Eficaz: '+r.eficaz:'',r.resultado].filter(Boolean).join(' · ')),colAnexos()] },
   ocorrencias: { nome:'ocorrência', data:'data', campos:[
       {k:'data',l:'Data',t:'date',req:1},{k:'colabId',l:'Colaborador',t:'ref',ent:'colaboradores',filtro:ativoColab,req:1},
       {k:'situacao',l:'Situação',t:'opcoes',op:[['Presença','Presença (trabalhou normalmente)'],['Ausência','Ausência']]},
@@ -700,7 +720,7 @@ const ENT = {
     posSalvar:o=>sitEquipDaManut(o),
     cols:[col('Abertura',r=>dataBR(r.data)),col('Equipamento',r=>nomeEquip(r.equipId)),col('Situação do equip.',r=>{ const v = r.situacaoEq || 'Em manutenção'; return tag(v, v==='Disponível'?'':v==='Parado'?'d':'w'); },{html:1}),col('Dias parado',r=>!r.data?'':manutParada(r)?tagDias(diasParadoM(r)):`<span class="s">${diasParadoM(r)}</span>`,{n:1,html:1}),col('Tipo',r=>r.tipo),col('Defeito / serviço',r=>r.descricao),col('Status',r=>sitTag(r.status),{html:1}),
       col('Conclusão',r=>dataBR(r.conclusao)),col('Horas parado',r=>r.horasParado?num(r.horasParado):'',{n:1,tot:l=>num(soma(l,r=>r.horasParado))}),
-      col('Custo',r=>r.custo?brl(r.custo):'',{n:1,tot:l=>brl(soma(l,r=>r.custo))}),col('Responsável',r=>r.responsavel)] },
+      col('Custo',r=>+r.custo?brl(r.custo):'',{n:1,tot:l=>brl(soma(l,r=>r.custo))}),col('Responsável',r=>r.responsavel)] },
 
   fardos: { nome:'produção de fardos', data:'data', campos:[
       {k:'data',l:'Data',t:'date',req:1},{k:'colabId',l:'Operador de máquina fixa',t:'ref',ent:'colaboradores',filtro:c=>ativoColab(c) && (ehOpPrensa(c) || !L('colaboradores').some(x=>ativoColab(x) && ehOpPrensa(x))),req:1},
@@ -767,7 +787,7 @@ ENT.mancol = { nome:'manutenção de coletor', data:'abertura', manter:['fotos']
   posSalvar:async (o, pre)=>{ if(pre?.remover?.length) sb.storage.from(BUCKET_DOCS).remove(pre.remover); return await situacaoColetor(o.coletorId); },
   cols:[col('Abertura',r=>dataBR(r.abertura)),col('Coletor',r=>nomeColetor(r.coletorId)),col('Local',r=>coletor(r.coletorId)?.local||''),col('Tipo',r=>r.tipo),col('Defeito / solicitação',r=>r.defeito),
     col('Status',r=>tagMC(r.status),{html:1}),col('Conclusão',r=>dataBR(r.conclusao)),col('Dias',r=>diasReparo(r),{n:1}),col('Fora de uso',r=>r.parado||''),
-    col('Custo',r=>r.custo?brl(r.custo):'',{n:1,tot:l=>brl(soma(l,r=>r.custo))}),col('Fotos',r=>(r.fotos||[]).length||'',{n:1,tot:l=>soma(l,r=>(r.fotos||[]).length)}),col('Responsável',r=>r.responsavel)] };
+    col('Custo',r=>+r.custo?brl(r.custo):'',{n:1,tot:l=>brl(soma(l,r=>r.custo))}),col('Fotos',r=>(r.fotos||[]).length||'',{n:1,tot:l=>soma(l,r=>(r.fotos||[]).length)}),col('Responsável',r=>r.responsavel)] };
 /* ===== Manutenção de Containers (módulo próprio, fora da Operação) ===== */
 const DESC_DEF = {
   'Estrutura danificada':'Corpo do container amassado, rachado ou deformado, comprometendo o uso ou a segurança.',
@@ -805,7 +825,7 @@ ENT.mancont = { nome:'manutenção de container', data:'abertura', manter:['foto
   posSalvar:async (o, pre)=>{ if(pre?.remover?.length) sb.storage.from(BUCKET_DOCS).remove(pre.remover); return await situacaoContainer(o.equipId); },
   cols:[col('Abertura',r=>dataBR(r.abertura)),col('Container',r=>contDe(r.equipId)?.codigo||''),col('Setor',r=>setorMC(r)),col('Dias',r=>r.status!=='Concluída'&&r.parado==='Sim'?tagDias(diasReparo(r)):`<span class="s">${diasReparo(r)}</span>`,{n:1,html:1}),
     col('Tipo',r=>r.tipo),col('Defeito / solicitação',r=>r.defeito),col('Status',r=>tagMC(r.status),{html:1}),col('Conclusão',r=>dataBR(r.conclusao)),col('Fora de uso',r=>r.parado||''),
-    col('Custo',r=>r.custo?brl(r.custo):'',{n:1,tot:l=>brl(soma(l,r=>r.custo))}),col('Fotos',r=>(r.fotos||[]).length||'',{n:1}),col('Responsável',r=>r.responsavel)] };
+    col('Custo',r=>+r.custo?brl(r.custo):'',{n:1,tot:l=>brl(soma(l,r=>r.custo))}),col('Fotos',r=>(r.fotos||[]).length||'',{n:1}),col('Responsável',r=>r.responsavel)] };
 /* ===== Retirada de coletores (operadores de empilhadeira), por tipo de resíduo ===== */
 const ehOpEmp = c => /empilhadeira/.test(normF(c?.funcao));
 const totalColetas = r => soma(RESIDUOS, ([k])=>+r[k]||0) + (+r.qTotal||0);
@@ -913,7 +933,7 @@ function situacaoOc(r){
 const he50Oc = r => (+r.he50||0) + (r.tipo==='Hora extra 50%' ? (+r.horas||0) : 0);
 const he100Oc = r => (+r.he100||0) + (r.tipo==='Hora extra 100%' ? (+r.horas||0) : 0);
 const heOc = r => he50Oc(r) + he100Oc(r);
-const COLECOES_CONTRATO = ['colaboradores','equipamentos','custos','lli','ladoar','ladoterra','quadro','vagas','ocorrencias','abastecimentos','abastposto','receitas','improdutividade','nylon','ordens','manutencoes','fardos','frequencia','atividades','coletores','mancol','mancont','retiradas','checklist'];
+const COLECOES_CONTRATO = ['colaboradores','equipamentos','custos','lli','ladoar','ladoterra','quadro','vagas','ocorrencias','abastecimentos','abastposto','receitas','improdutividade','nylon','ordens','manutencoes','fardos','frequencia','atividades','coletores','mancol','mancont','retiradas','checklist','planos'];
 
 /* ===================== MÓDULOS E ABAS ===================== */
 const MODULOS = [
@@ -923,6 +943,7 @@ const MODULOS = [
   { id:'equipamentos', nome:'Controle de Equipamentos', abas:[ {nome:'Painel', painel:()=>cardDispDiaria()+painelEquip(), depois:()=>prepDispDiaria()}, {nome:'Manutenções', painel:()=>graficoDispEquip() + telaEntidade('manutencoes'), depois:()=>prepararForm('manutencoes')}, {nome:'Documentos – CRLV e opacidade', painel:()=>telaDocsEquip(), depois:()=>prepDocsEquip()}, {nome:'Custos por equipamento', painel:()=>telaCustosEquip(), depois:()=>prepararForm('custos')}, {nome:'LLI', painel:()=>telaLLI(), depois:()=>prepLLI()} ] },
   { id:'containers', nome:'Manutenção de Containers', abas:[ {nome:'Painel', painel:()=>painelCont(), depois:()=>prepPainelCont()}, {nome:'Manutenção de container', painel:()=>telaMancont(), depois:()=>{ prepararForm('mancont'); prepMancont(); }}, {nome:'Container', painel:()=>telaListaCont()} ] },
   { id:'receita', nome:'Receita / Contrato', abas:[ {nome:'Painel', painel:()=>painelReceita(), depois:()=>prepReceita()}, {nome:'Faturamento e recebimentos', painel:()=>telaEntidade('receitas'), depois:()=>prepReceitas()}, {nome:'Documentos do contrato', painel:()=>telaDocsContrato(), depois:()=>prepDocsContrato()} ] },
+  { id:'plano', nome:'Plano de ação', abas:[ {nome:'Planos de ação (5W2H)', painel:()=>telaPlanos(), depois:()=>prepararForm('planos')}, {nome:'Painel e relatório', painel:()=>painelPlanos(), depois:()=>prepPeriodoOp('pa', ()=>gerarPdfPlanos())} ] },
   { id:'cadastros', nome:'Cadastros', abas:[ {nome:'Colaboradores', ent:'colaboradores'}, {nome:'Equipamentos', ent:'equipamentos'}, {nome:'Acessos de usuários', painel:()=>telaAcessos(), depois:()=>prepAcessos()} ] },
 ];
 // Operação por contrato: Áreas verdes (ABV) e/ou Manutenção de coletores (Nestlé)
@@ -938,21 +959,22 @@ const usuarioRestrito = () => contratos.some(c=>acessoDe(c));
 const regraSal = () => (contrato?.ocultarSalario||[]).find(r=>String(r.email||'').trim().toLowerCase()===usuarioAtual());
 const salOculto = c => !!c && !!regraSal()?.colabs?.includes(c.id);
 const semReceita = () => { const a = acessoDe(contrato); return !!a && !(a.modulos||[]).includes('receita'); };
-const MODULOS_ACESSO = [['combustivel','Operação'],['rh','RH'],['equipamentos','Controle de Equipamentos'],['receita','Receita / Contrato'],['cadastros','Cadastros'],['geral','Visão geral']];
-// Ordem de preenchimento (contratos de gerenciamento de resíduos – ex.: Nestlé): Guia → Cadastros → RH → Operação → Containers → Equipamentos → Receita → Visão geral
-const ICONE_MOD = { guia:'📘', geral:'📊', combustivel:'🏭', rh:'👥', equipamentos:'🚛', containers:'🛢️', receita:'💰', cadastros:'🗂️' };
-const ORDEM_MODS_COL = ['guia','cadastros','rh','combustivel','containers','equipamentos','receita','geral'];
+const MODULOS_ACESSO = [['combustivel','Operação'],['rh','RH'],['equipamentos','Controle de Equipamentos'],['receita','Receita / Contrato'],['plano','Plano de ação'],['cadastros','Cadastros'],['geral','Visão geral']];
+// Ordem de preenchimento (contratos de gerenciamento de resíduos – ex.: Nestlé): Guia → Cadastros → RH → Operação → Containers → Equipamentos → Receita → Plano de ação → Visão geral
+const ICONE_MOD = { guia:'📘', geral:'📊', combustivel:'🏭', rh:'👥', equipamentos:'🚛', containers:'🛢️', receita:'💰', plano:'🎯', cadastros:'🗂️' };
+const ORDEM_MODS_COL = ['guia','cadastros','rh','combustivel','containers','equipamentos','receita','plano','geral'];
 const ORDEM_ABAS_COL = {
   cadastros:['Colaboradores','Equipamentos','Acessos de usuários'],
   rh:['Quadro previsto e vagas','Equipes','Ocorrências – calendário do mês','Desligamentos','Histórico de vagas','Painel'],
   combustivel:['Check list de containers','Prensagem – lançamento','Coletores – lançamento','Produção de fardos','Retirada de coletores'],
   containers:['Manutenção de container','Container','Painel'],
   equipamentos:['Manutenções','LLI','Documentos – CRLV e opacidade','Custos por equipamento','Painel'],
-  receita:['Faturamento e recebimentos','Documentos do contrato','Painel'] };
+  receita:['Faturamento e recebimentos','Documentos do contrato','Painel'],
+  plano:['Planos de ação (5W2H)','Painel e relatório'] };
 const ehGuiado = () => opsDoContrato().includes('col');
-const ehConsulta = n => /^Painel$|^Resumo|^Produção de fardos$|^Retirada de coletores$|^Histórico|^Custos|^Container$/.test(n);
+const ehConsulta = n => /^Painel$|^Painel e relatório$|^Resumo|^Produção de fardos$|^Retirada de coletores$|^Histórico|^Custos|^Container$/.test(n);
 const MOD_GUIA = { id:'guia', nome:'Guia de uso', abas:[ {nome:'Passo a passo e rotina', painel:()=>telaGuia(), depois:()=>prepGuia()} ] };
-const modulosDoContrato0 = () => { const ac = acessoDe(contrato); if(ac) return MODULOS.filter(x=>(ac.modulos||[]).includes(x.id)); const m = contrato?.modulos?.length ? contrato.modulos : MODULOS_OPCIONAIS.map(x=>x[0]); return MODULOS.filter(x=>x.id==='geral'||x.id==='cadastros'||x.id==='receita'||m.includes(x.id)); };
+const modulosDoContrato0 = () => { const ac = acessoDe(contrato); if(ac) return MODULOS.filter(x=>(ac.modulos||[]).includes(x.id)); const m = contrato?.modulos?.length ? contrato.modulos : MODULOS_OPCIONAIS.map(x=>x[0]); return MODULOS.filter(x=>x.id==='geral'||x.id==='cadastros'||x.id==='receita'||x.id==='plano'||m.includes(x.id)); };
 const modulosDoContrato = () => { const l = modulosDoContrato0(); if(!contrato || !ehGuiado()) return l; const g = acessoDe(contrato) ? [] : [MOD_GUIA]; return [...g, ...l].sort((a,b)=>ORDEM_MODS_COL.indexOf(a.id)-ORDEM_MODS_COL.indexOf(b.id)); };
 
 /* ===================== BANCO DE DADOS ===================== */
@@ -1100,7 +1122,7 @@ function limparForm(k){
     const el = f.elements[c.k];
     if(c.t==='date' && !c.semDef && el) el.value = hoje();
     if(c.t==='month' && el) el.value = est.mes || hoje().slice(0,7);
-    if(c.def!==undefined && el) el.value = c.def;
+    if(c.def!==undefined && el) el.value = typeof c.def==='function' ? c.def() : c.def;
     if(c.t==='multi') f.querySelectorAll(`[data-multi="${c.k}"] input`).forEach(i=>i.checked=!!c.defTodos);
   });
   const h = f.closest('.card')?.querySelector('h2'); if(h) h.textContent = 'Novo: '+E.nome;
@@ -1705,11 +1727,73 @@ function estadoGuia(){
     quadro: L('quadro').length, equipesBase: !!contrato.equipesBase, checkHoje: L('checklist').some(r=>r.data===hj), fardosHoje: L('fardos').some(r=>r.data===hj), coletasHoje: L('retiradas').some(r=>r.data===hj), ocHoje: L('ocorrencias').some(r=>r.data===hj) };
 }
 const okTag = (ok, sim='feito', nao='pendente') => ok ? `<span class="tag">✔ ${sim}</span>` : `<span class="tag w">${nao}</span>`;
+/* ===================== PLANO DE AÇÃO (5W2H) ===================== */
+const FECHADOS_PLANO = ['Concluído','Cancelado'];
+const diasPara = d => Math.round((new Date(d+'T12:00:00') - new Date(hoje()+'T12:00:00'))/864e5);
+function statusPlano(r){ const s = r.status || 'Não iniciado'; if(FECHADOS_PLANO.includes(s)) return s; return r.prazo && r.prazo < hoje() ? 'Atrasado' : s; }
+const ordPlano = r => ({ 'Atrasado':0, 'Em andamento':1, 'Não iniciado':2, 'Concluído':3, 'Cancelado':4 })[statusPlano(r)] ?? 5;
+const tagPlano = r => { const s = statusPlano(r); return tag(s, s==='Atrasado'?'d':s==='Em andamento'?'w':s==='Não iniciado'?'n':s==='Cancelado'?'n':''); };
+const abertoPlano = r => !FECHADOS_PLANO.includes(statusPlano(r));
+function proxNumPlano(){ const a = hoje().slice(0,4), n = L('planos').map(r=>String(r.numero||'')).filter(x=>x.endsWith('/'+a)).map(x=>parseInt(x)||0); return String((n.length?Math.max(...n):0)+1).padStart(3,'0')+'/'+a; }
+function origensPlano(){ return opsDoContrato().includes('col')
+  ? ['Check list de containers','Manutenção de containers','Produção de fardos','Retirada de coletores','Equipamentos / frota','LLI dos caminhões','RH – absenteísmo / quadro','Segurança do trabalho','Meio ambiente / limpeza','Solicitação da Nestlé','Auditoria / inspeção','Reunião de resultados','Outros']
+  : ['Operação – roçada','Combustível / nylon e faca','Ordens de serviço','Equipamentos / frota','RH – absenteísmo / quadro','Segurança do trabalho','Solicitação do cliente','Auditoria / inspeção','Reunião de resultados','Outros']; }
+function locaisPlano(){ return [...new Set([...(opsDoContrato().includes('col')?SETORES_CONT:[]), ...L('planos').map(r=>r.onde)].filter(Boolean))].sort(ordPt); }
+function responsaveisPlano(){ return [...new Set([...L('colaboradores').filter(ativoColab).map(c=>c.nome), ...L('planos').map(r=>r.quem)].filter(Boolean))].sort(ordPt); }
+function dadosPlanos(){
+  const l = L('planos'), P = periodoOp('pa'), h = hoje(), dentro = d => d && (!P.de || d>=P.de) && (!P.ate || d<=P.ate);
+  const abertos = l.filter(abertoPlano), atras = abertos.filter(r=>statusPlano(r)==='Atrasado'), vence7 = abertos.filter(r=>r.prazo && r.prazo>=h && diasPara(r.prazo)<=7);
+  const concl = l.filter(r=>statusPlano(r)==='Concluído' && dentro(r.conclusao)), noPrazo = concl.filter(r=>!r.prazo || r.conclusao<=r.prazo), novos = l.filter(r=>dentro(r.abertura));
+  const efic = concl.filter(r=>r.eficaz), eficOk = efic.filter(r=>r.eficaz==='Sim');
+  return { l, P, abertos, atras, vence7, concl, novos, pctPrazo: concl.length ? noPrazo.length/concl.length*100 : null, pctEfic: efic.length ? eficOk.length/efic.length*100 : null, custo: soma(abertos,r=>r.custo) };
+}
+function kpisPlanos(D){ return `<div class="kpis">${kpi('Planos em aberto', D.abertos.length, `${D.abertos.filter(r=>r.prioridade==='Alta').length} de prioridade alta`)}${kpi('Atrasados', `<span style="color:${D.atras.length?'#b42318':'inherit'}">${D.atras.length}</span>`, D.atras.length?'prazo vencido sem conclusão':'nenhum atrasado')}${kpi('Vencem em até 7 dias', D.vence7.length)}${kpi('Concluídos no período', D.concl.length, D.pctPrazo===null?'':`${num(D.pctPrazo,0)}% dentro do prazo`)}${kpi('Eficácia', D.pctEfic===null?'—':num(D.pctEfic,0)+'%', 'ações que resolveram o problema')}</div>`; }
+function telaPlanos(){
+  const D = dadosPlanos();
+  return kpisPlanos(D) + `<div class="card"><h2>Novo plano de ação (5W2H)</h2><p class="info" style="margin:0 0 8px">Registre o <b>problema</b> e responda as 7 perguntas: <b>O quê</b> será feito, <b>Por quê</b>, <b>Onde</b>, <b>Quem</b> é o responsável, <b>Quando</b> (prazo), <b>Como</b> e <b>Quanto custa</b>. Depois acompanhe a situação até concluir e diga se a ação foi eficaz. Plano com prazo vencido aparece como <b>Atrasado</b>.</p>${formHTML('planos')}</div>
+    <div class="card"><div class="filtros"><span class="info" style="margin:0">Todos os planos do contrato – atrasados primeiro, depois por prazo</span><span style="flex:1"></span><button data-csv="planos">Exportar CSV</button></div><div class="tabela-wrap">${tabelaEnt('planos')}</div></div>`;
+}
+function painelPlanos(){
+  const D = dadosPlanos(), cnt = f => agrupa(D.l.filter(f), r=>r.origem||'Sem origem', ()=>1);
+  const porResp = agrupa(D.abertos, r=>r.quem||'Sem responsável', ()=>1), porOrig = cnt(abertoPlano);
+  const lista = (t, l, vazio) => `<div class="card"><h2>${t}</h2>${l.length?`<div class="tabela-wrap"><table><thead><tr><th>Nº</th><th>O quê?</th><th>Quem?</th><th>Prazo</th><th>Situação</th></tr></thead><tbody>${l.map(r=>`<tr><td>${esc(r.numero||'')}</td><td><b>${esc(r.oque||'')}</b><div class="s">${esc(r.origem||'')}${r.onde?' · '+esc(r.onde):''}</div></td><td>${esc(r.quem||'')}</td><td>${dataBR(r.prazo)}</td><td>${tagPlano(r)}</td></tr>`).join('')}</tbody></table></div>`:`<p class="info" style="margin:0">${vazio}</p>`}</div>`;
+  const ord = l => [...l].sort((a,b)=>String(a.prazo||'9').localeCompare(String(b.prazo||'9')));
+  return `<div class="card"><div class="filtros"><h2 style="margin:0">Plano de ação – acompanhamento</h2><span style="flex:1"></span>${filtroPeriodoHTML('pa', D.P)}</div><p class="info" style="margin:6px 0 0">O período vale para "concluídos" e "novos"; os planos em aberto aparecem sempre, até serem concluídos. O PDF traz os planos em aberto e os concluídos no período, no formato 5W2H.</p></div>`
+    + kpisPlanos(D)
+    + `<div class="grid2"><div class="card"><h2>Em aberto por origem</h2><div class="tabela-wrap">${tabelaBarras(['Origem','Planos'], porOrig, v=>num(v,0))}</div></div><div class="card"><h2>Em aberto por responsável</h2><div class="tabela-wrap">${tabelaBarras(['Responsável','Planos'], porResp, v=>num(v,0))}</div></div></div>`
+    + lista('⚠️ Atrasados', ord(D.atras), 'Nenhum plano atrasado. 👍') + lista('⏳ Vencem nos próximos 7 dias', ord(D.vence7), 'Nenhum plano vence nos próximos 7 dias.')
+    + lista('✅ Concluídos no período', D.concl, 'Nenhum plano concluído no período.');
+}
+function relPlanosHTML(){
+  const D = dadosPlanos(), P = D.P, cor = temaRes() ? '#63513D' : '#1f6f4a', mut = '#5f6b65', periodo = `${dataBR(P.de)||'início'} a ${dataBR(P.ate)||'hoje'}`;
+  const th = t => `<th style="background:${cor};color:#fff;text-align:left;padding:4px 5px;font-size:9px">${t}</th>`;
+  const stc = r => { const s = statusPlano(r); return `<b style="color:${s==='Atrasado'?'#b42318':s==='Concluído'?'#1f6f4a':s==='Em andamento'?'#b45309':mut}">${s}</b>`; };
+  const linhas = l => l.map((r,i)=>`<tr style="${i%2?'background:#f7f9f8':''}"><td><b>${esc(r.numero||'')}</b><div style="color:${mut}">${dataBR(r.abertura)}</div></td><td>${esc(r.problema||'')}<div style="color:${mut}">${esc(r.origem||'')}</div></td><td><b>${esc(r.oque||'')}</b></td><td>${esc(r.porque||'')}</td><td>${esc(r.onde||'')}</td><td>${esc(r.quem||'')}</td><td>${dataBR(r.prazo)}${r.conclusao?`<div style="color:${mut}">concl. ${dataBR(r.conclusao)}</div>`:''}</td><td>${esc(r.como||'')}</td><td style="text-align:right">${+r.custo?brl(r.custo):''}</td><td>${stc(r)}${r.prioridade?`<div style="color:${mut}">prior. ${esc(r.prioridade)}</div>`:''}${r.eficaz?`<div style="color:${mut}">eficaz: ${esc(r.eficaz)}</div>`:''}${r.resultado?`<div style="color:${mut}">${esc(r.resultado)}</div>`:''}</td></tr>`).join('');
+  const tab = (t, l) => `<div style="font-size:13px;font-weight:700;margin:14px 0 6px;color:${cor}">${t} (${l.length})</div>` + (l.length ? `<table style="width:100%;border-collapse:collapse"><thead><tr>${th('Nº / abertura')}${th('Problema / origem')}${th('O quê?')}${th('Por quê?')}${th('Onde?')}${th('Quem?')}${th('Quando?')}${th('Como?')}${th('Quanto?')}${th('Situação')}</tr></thead><tbody>${linhas(l)}</tbody></table>` : `<div style="color:${mut};font-size:10px">Nenhum.</div>`);
+  const box = (t,v,s2,c='#1d2420') => `<td style="width:20%;padding:0 4px"><div style="border:1px solid #dfe4e1;border-radius:6px;padding:8px 10px"><div style="font-size:10px;color:${mut}">${t}</div><div style="font-size:20px;font-weight:700;color:${c}">${v}</div><div style="font-size:9px;color:${mut}">${s2||''}</div></div></td>`;
+  const ab = [...D.abertos].sort((a,b)=>ordPlano(a)-ordPlano(b) || String(a.prazo||'9').localeCompare(String(b.prazo||'9')));
+  return `<div id="relPa" style="width:1080px"><style>#relPa td,#relPa th{padding:3px 5px;border-bottom:1px solid #e6e9e7;font-size:9px;vertical-align:top;text-transform:none;letter-spacing:0}#relPa table.sl td{border:none}</style><div style="width:1080px;padding:10px 18px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff">
+    <div style="background:${cor};color:#fff;border-radius:8px;padding:12px 16px"><div style="font-size:11px;letter-spacing:.6px;opacity:.85">PLANO DE AÇÃO – 5W2H</div><div style="font-size:22px;font-weight:700;margin-top:2px">Acompanhamento dos planos de ação</div>
+      <div style="font-size:11.5px;margin-top:4px;opacity:.95">Contrato ${esc(contrato.nome)}${contrato.cliente?' · Cliente '+esc(contrato.cliente):''} · Período: ${periodo} · Emitido em ${dataBR(hoje())}</div></div>
+    <table class="sl" style="width:100%;border-collapse:separate;margin:10px -4px 2px"><tr>${box('Em aberto', D.abertos.length, D.abertos.filter(r=>r.prioridade==='Alta').length+' de prioridade alta')}${box('Atrasados', D.atras.length, 'prazo vencido', D.atras.length?'#b42318':'#1d2420')}${box('Vencem em 7 dias', D.vence7.length)}${box('Concluídos no período', D.concl.length, D.pctPrazo===null?'':num(D.pctPrazo,0)+'% no prazo')}${box('Eficácia', D.pctEfic===null?'—':num(D.pctEfic,0)+'%', 'ações que resolveram')}</tr></table>
+    ${tab('Planos em aberto', ab)}${tab('Planos concluídos no período', D.concl)}
+    <div style="margin-top:26px;display:flex;gap:60px;font-size:10px;color:${mut}"><div style="flex:1;border-top:1px solid #999;padding-top:4px">Responsável pelo contrato</div><div style="flex:1;border-top:1px solid #999;padding-top:4px">Gestor / cliente</div></div></div></div>`;
+}
+async function gerarPdfPlanos(){
+  const P = periodoOp('pa'), nome = `Plano_de_acao_${P.de||'inicio'}_a_${P.ate||'hoje'}.pdf`;
+  const caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0'; caixa.innerHTML = relPlanosHTML(); document.body.appendChild(caixa);
+  carregando(true);
+  try{
+    await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
+    await html2pdf().set({ margin:[8,8,10,8], filename:nome, image:{type:'jpeg',quality:0.92}, html2canvas:{scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'landscape'}, pagebreak:{mode:['css','legacy'], avoid:['tr']} }).from(caixa.firstElementChild).save();
+  }catch(e){ const w = window.open('', '_blank'); if(w){ w.document.write(`<html><head><title>${nome}</title></head><body>${relPlanosHTML()}</body></html>`); w.document.close(); w.print(); } else alert('Não foi possível gerar o PDF: '+(e.message||e)); }
+  finally{ caixa.remove(); carregando(false); }
+}
 function guiaHTML(imprimir){
   const E = estadoGuia(), ir = imprimir ? (()=>'') : irBtn;
   const passo = (n, titulo, corpo) => `<div class="passoG"><div class="num">${n}</div><div style="flex:1"><b style="font-size:15px">${titulo}</b>${corpo}</div></div>`;
   return `<div class="guia">
-  <p class="info" style="margin-top:0">Este guia explica <b>o que preencher, em que ordem e quando</b>. Os menus do SGC já estão numerados na ordem de preenchimento (<b class="passo">1</b> a <b class="passo">6</b>). Nas abas, <b>✏️</b> = tela de lançamento/cadastro e <b>📊</b> = consulta e relatórios.</p>
+  <p class="info" style="margin-top:0">Este guia explica <b>o que preencher, em que ordem e quando</b>. Os menus do SGC já estão numerados na ordem de preenchimento (<b class="passo">1</b> a <b class="passo">7</b>). Nas abas, <b>✏️</b> = tela de lançamento/cadastro e <b>📊</b> = consulta e relatórios.</p>
 
   <h3>Parte 1 – Implantação (fazer uma vez e manter atualizado)</h3>
   ${passo(1, '🗂️ Cadastros – a base de tudo', `<ol>
@@ -1740,6 +1824,7 @@ function guiaHTML(imprimir){
     <li><b>LLI</b> ${ir('equipamentos','LLI')}: semana anterior sem LLI fica "Não realizada" – escreva o motivo.</li>
     <li><b>Check list</b> ${ir('combustivel','Check list de containers')}: veja os "dias sem check list" e containers apontados mais de uma vez.</li>
     <li><b>Containers</b> ${ir('containers','Painel')}: manutenções abertas há muitos dias e disponibilidade.</li>
+    <li><b>🎯 Plano de ação</b> ${ir('plano','Painel e relatório')}: cobre os responsáveis pelos planos atrasados e pelos que vencem na semana.</li>
     <li><b>Vagas</b> ${ir('rh','Quadro previsto e vagas')}: atualize a situação das vagas e confira o quadro "Contratações que ainda não baixaram vaga".</li></ul>`)}
 
   <h3>Parte 4 – Fechamento do mês</h3>
@@ -1752,6 +1837,7 @@ function guiaHTML(imprimir){
     <li><b>RH</b> – painel de absenteísmo e horas extras ${ir('rh','Painel')}, histórico de vagas ${ir('rh','Histórico de vagas')} e desligamentos ${ir('rh','Desligamentos')}</li>
     <li><b>Documentos</b> – CRLV e opacidade dos veículos ${ir('equipamentos','Documentos – CRLV e opacidade')}</li>
     <li><b>Receita / Contrato</b> – faturamento e recebimentos ${ir('receita','Faturamento e recebimentos')}</li>
+    <li><b>🎯 Plano de ação</b> – atualize a situação de cada plano, registre a eficácia dos concluídos e gere o PDF 5W2H para a reunião de resultados ${ir('plano','Painel e relatório')}</li>
     <li><b>Visão geral</b> – resumo do mês para a gerência ${ir('geral','Resumo do mês')}</li></ul>`)}
 
   <h3>Parte 5 – Quando acontecer…</h3>
@@ -1759,6 +1845,7 @@ function guiaHTML(imprimir){
     <li><b>Contratação:</b> cadastre o colaborador com função, turno e <b>data de admissão</b> ${ir('cadastros','Colaboradores')} – o SGC pergunta qual vaga ele preenche e baixa com a data de admissão.</li>
     <li><b>Desligamento:</b> RH → Desligamentos ${ir('rh','Desligamentos')}: tipo, motivo e entrevista de saída; o SGC oferece abrir a vaga de reposição.</li>
     <li><b>Container com problema:</b> pelo check list ou direto em Manutenção de container – sempre com patrimônio e setor.</li>
+    <li><b>Problema que se repete ou indicador fora da meta</b> (fardos abaixo de 17, container quebrando de novo, falta de check list, absenteísmo alto, pedido da Nestlé): abra um <b>Plano de ação</b> ${ir('plano','Planos de ação (5W2H)')} com o problema, o que será feito, responsável e prazo.</li>
     <li><b>Container novo:</b> Cadastros → Equipamentos, tipo Container, com cor e setor.</li>
     <li><b>Mudança de escala/equipe:</b> edite o colaborador; para horário temporário use a "observação temporária da escala".</li></ul>`)}
   </div>`;
@@ -3513,6 +3600,7 @@ function painelDiretoria(){
     cardDir('👥', 'Quadro de pessoal', `${at}/${num(pv,0)}`, `${pq===null?'':num(pq,0)+'% do previsto · '}${D.vagas.length} vaga(s) em aberto`, k.quadro[1], pq),
     cardDir('🩺', 'Absenteísmo', RH.abs===null?'—':num(RH.abs,1)+'%', `${num(RH.faltas||0,0)} falta(s) · horas extras ${hhmm(he)}`, k.abs[1], RH.abs===null?null:Math.min(100, RH.abs*10)),
     cardDir('✅', 'Check list de containers', D.ckCob===null?'—':num(D.ckCob,0)+'%', `${D.ckDias} de ${D.dias.length} dia(s) · ${D.ckProb} problema(s) apontado(s)`, k.ck[1], D.ckCob),
+    (()=>{ const PL = L('planos').filter(abertoPlano), at = PL.filter(r=>statusPlano(r)==='Atrasado').length; return L('planos').length ? cardDir('🎯', 'Planos de ação', String(PL.length), `em aberto · ${at} atrasado(s)`, at ? (at>=3?'cr':'at') : 'ok') : ''; })(),
     D.lli ? cardDir('🔧', 'LLI semanal caminhões', D.lli.ader===null?'—':num(D.lli.ader,0)+'%', `${D.lli.ok} semana(s) realizadas · ${D.lli.nao} não realizada(s)`, k.lli[1], D.lli.ader) : '' ].join('');
   const linha = (n, res, meta, st) => `<tr><td>${n}</td><td class="num"><b>${res}</b></td><td class="num">${meta}</td><td><span class="b" style="background:${corSt[st]}"></span>${txtSt[st]}</td></tr>`;
   const farol = `<table class="farol"><thead><tr><th>Indicador</th><th class="num">Resultado</th><th class="num">Meta</th><th>Status</th></tr></thead><tbody>
@@ -3530,6 +3618,7 @@ function painelDiretoria(){
   if(D.vagas.length) aten.push(`${D.vagas.length} vaga(s) em aberto; a mais antiga há ${Math.max(...D.vagas.map(diasVaga))} dias.`); else if(pv) bons.push('Quadro de pessoal sem vagas em aberto.');
   if(k.abs[1]==='ok') bons.push(`Absenteísmo controlado: ${num(RH.abs,1)}%.`); else if(RH.abs!==null) aten.push(`Absenteísmo de ${num(RH.abs,1)}% no mês.`);
   if(D.ckCob!==null){ if(k.ck[1]==='ok') bons.push(`Check list de containers feito em ${D.ckDias} de ${D.dias.length} dias.`); else aten.push(`Check list de containers feito em só ${D.ckDias} de ${D.dias.length} dias.`); }
+  { const at = L('planos').filter(r=>abertoPlano(r) && statusPlano(r)==='Atrasado'); if(at.length) aten.push(`${at.length} plano(s) de ação atrasado(s) – ${at.slice(0,3).map(r=>esc(r.oque||'')).join('; ')}${at.length>3?'…':''}.`); }
   if(D.lli && D.lli.nao) aten.push(`${D.lli.nao} semana(s) de LLI não realizada(s) nos caminhões.`);
   if(D.deslig.length) aten.push(`${D.deslig.length} desligamento(s) no mês.`);
   const g = (t, corpo, extra='') => `<div class="card" style="margin:0"><h2 style="margin-bottom:6px">${t}</h2>${extra}${corpo}</div>`;
@@ -3563,7 +3652,7 @@ function painelGeral(){
   let h = '';
   if(ids.includes('containers')){ const I=indicadoresCont(); if(I.total) h+=`<h3>Manutenção de Containers</h3><div class="kpis">${kpi('Containers disponíveis', `${I.operando} de ${I.total}`, I.disp===null?'':num(I.disp,1)+'% de disponibilidade')}${kpi('Manutenções no mês', I.l.length, `${I.conc.length} concluídas · ${I.parados.length} fora de uso`)}${kpi('Custo de manutenção', brl(I.custo))}</div>`; }
   if(ids.includes('combustivel') && opsDoContrato().includes('col')){ const fd=doMes(L('fardos'),'data'); h+=`<h3>Produção de fardos</h3><div class="kpis">${kpi('Fardos no mês', num(soma(fd,totalFardos),0))}${kpi('Dias com produção', new Set(fd.map(r=>r.data)).size)}</div>`;  const rt=doMes(L('retiradas'),'data'); h+=`<h3>Retirada de coletores</h3><div class="kpis">${kpi('Coletores retirados no mês', num(soma(rt,totalColetas),0))}${kpi('Dias com lançamento', new Set(rt.map(r=>r.data)).size)}</div>`; }
-  if(ids.includes('combustivel') && opsDoContrato().includes('av')){ const r=resumoCombustivel(); h+=`<h3>Operação</h3><div class="kpis">${kpi('Combustível', num(r.lit)+' L', r.custo?brl(r.custo):'')}${kpi('Nylon / Faca', `${num(r.nylon)} / ${num(r.faca,0)}`)}${kpi('Ordens de serviço', r.os.length, num(r.hh)+' homem-hora')}</div>`; }
+  if(ids.includes('combustivel') && opsDoContrato().includes('av')){ const r=resumoCombustivel(); h+=`<h3>Operação</h3><div class="kpis">${kpi('Combustível', num(r.lit)+' L', +r.custo?brl(r.custo):'')}${kpi('Nylon / Faca', `${num(r.nylon)} / ${num(r.faca,0)}`)}${kpi('Ordens de serviço', r.os.length, num(r.hh)+' homem-hora')}</div>`; }
   if(ids.includes('rh')){ const r=resumoRH(); h+=`<h3>RH</h3><div class="kpis">${kpi('Efetivo ativo / previsto', `${r.ativos.length} / ${num(r.previsto,0)}`)}${kpi('Absenteísmo', r.abs===null?'—':num(r.abs,1)+'%')}${kpi('Horas extras', num(r.he50+r.he100)+' h', `50%: ${num(r.he50)} h · 100%: ${num(r.he100)} h`)}</div>`; }
   if(ids.includes('equipamentos')){ const r=resumoEquip(); h+=`<h3>Equipamentos</h3><div class="kpis">${kpi('Operando', `${r.operando} de ${r.eq.length}`)}${kpi('Manutenções abertas', r.abertas)}${kpi('Custo de manutenção', brl(r.custo), num(r.horas)+' h parado')}</div>`; }
   if(ids.includes('fardos')){ const r=resumoFardos(); h+=`<h3>Produção de fardos</h3><div class="kpis">${kpi('Fardos', num(r.q,0))}${kpi('Peso total', num(r.p/1000,2)+' t')}${kpi('Peso médio', r.media?num(r.media,1)+' kg/fardo':'—')}</div>`; }
