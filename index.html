@@ -167,6 +167,8 @@
   table.docs .docdatas input{padding:3px 5px;font-size:12px}
   .btnarq{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;background:#fff}
   .btnarq:hover{border-color:var(--pri)}
+  body.visitante .card:has(form[id^="form_"]),body.visitante [data-editar],body.visitante [data-excluir],body.visitante input[type=file],body.visitante .btnarq,body.visitante #btnBackup,body.visitante [data-salvarac],body.visitante [data-removerac]{display:none!important}
+  body.visitante #barraContrato::after{content:"👁️ Acesso de visitante – somente consulta";display:inline-block;margin-left:12px;padding:3px 10px;border-radius:10px;background:#fff7e6;color:#b45309;font-size:12px;font-weight:600;border:1px solid #f5d29a}
   .av5g{font-weight:700;font-size:13px;margin:12px 0 4px;color:var(--pri)}
   .av5{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;margin:4px 0;background:#fff}
   .av5.C{border-left:5px solid #15803d}.av5.NC{border-left:5px solid #dc2626;background:#fef6f6}.av5.NA{border-left:5px solid #a1a1aa}
@@ -333,7 +335,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '14.3';
+const VERSAO = '14.4';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -357,6 +359,12 @@ const SUPABASE_KEY = 'sb_publishable_n_SJIeAlMHqsSbU01hA-Rg_djL-Utos';
 // Links de convite ou de "esqueci a senha" chegam com type=invite/recovery: nesses casos pedimos para criar a senha.
 let PRECISA_SENHA = /type=(invite|recovery)/.test(location.hash);
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+// Usuário VISITANTE (somente consulta): bloqueia qualquer gravação, exclusão ou envio de arquivo
+const MSG_VISITANTE = 'Acesso de visitante: você pode apenas consultar. Não é possível incluir, alterar ou excluir informações.';
+const ehVisitante = () => typeof contratos!=='undefined' && contratos.some(c=>acessoDe(c)?.visitante);
+{ const _from = sb.from.bind(sb), _sto = sb.storage.from.bind(sb.storage), bloq = () => Promise.reject(new Error(MSG_VISITANTE));
+  sb.from = t => { const q = _from(t); if(ehVisitante()) ['insert','upsert','update','delete'].forEach(m=>{ q[m] = bloq; }); return q; };
+  sb.storage.from = b => { const q = _sto(b); if(ehVisitante()) ['upload','remove','copy','move','update'].forEach(m=>{ q[m] = bloq; }); return q; }; }
 const TABELA = 'registros';
 
 /* ===================== UTILIDADES ===================== */
@@ -1466,12 +1474,13 @@ function telaAcessos(){
   if(acessoDe(contrato) || regraSal()) return '<div class="card"><p class="info" style="margin:0">Somente o administrador gerencia os acessos.</p></div>';
   const ac = contrato.acessos || [];
   const chk = (pref, sel) => MODULOS_ACESSO.map(([id,n])=>`<label class="chk"><input type="checkbox" data-${pref}="${id}" ${sel.includes(id)?'checked':''}> ${n}</label>`).join('');
-  const linhas = ac.map((a,i)=>`<tr><td><b>${esc(a.email)}</b>${a.nome?`<div class="s">${esc(a.nome)}</div>`:''}</td><td><div class="opcoes" data-linha="${i}">${chk('modac', a.modulos||[])}</div></td><td><button class="peq" data-salvarac="${i}">Salvar</button> <button class="peq del" data-removerac="${i}">Remover</button></td></tr>`).join('');
+  const linhas = ac.map((a,i)=>`<tr><td><b>${esc(a.email)}</b>${a.nome?`<div class="s">${esc(a.nome)}</div>`:''}${a.visitante?'<div><span class="tag w">👁️ visitante – só consulta</span></div>':''}</td><td><div class="opcoes" data-linha="${i}">${chk('modac', a.modulos||[])}</div><label class="chk" style="margin-top:6px"><input type="checkbox" data-visac="${i}" ${a.visitante?'checked':''}> <b>👁️ Visitante</b> – só consulta, não pode incluir, alterar nem excluir</label></td><td><button class="peq" data-salvarac="${i}">Salvar</button> <button class="peq del" data-removerac="${i}">Remover</button></td></tr>`).join('');
   return `<div class="card"><h2>Acessos de usuários – ${esc(contrato.nome)}</h2>
     <p class="info">Usuários cadastrados aqui entram no sistema e veem <b>só este contrato e só os módulos marcados</b>. Quem não está nesta lista (como você) continua com acesso completo.
     O login é criado no Supabase (Authentication → convidar usuário); a própria pessoa cria a senha pelo link do convite.</p>
     <div class="grid"><label>E-mail do usuário<input id="acEmail" type="email" placeholder="nome@empresa.com.br"></label><label>Nome<input id="acNome" placeholder="ex.: João Pedro"></label></div>
     <div class="lbl" style="margin-top:8px">Módulos liberados<div class="opcoes">${chk('novomod', ['combustivel'])}</div></div>
+    <label class="chk" style="margin-top:6px"><input type="checkbox" id="acVis"> <b>👁️ Visitante</b> – só consulta (não pode incluir, alterar nem excluir nada)</label>
     <button class="pri" id="acAdd" style="margin-top:10px">+ Adicionar acesso</button></div>
     ${cardOcultarSalario()}
     <div class="card"><h2>Usuários com acesso limitado</h2>${ac.length?`<div class="tabela-wrap"><table><thead><tr><th>Usuário</th><th>Módulos liberados</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div>`:'<p class="info" style="margin:0">Nenhum usuário com acesso limitado.</p>'}</div>`;
@@ -1503,12 +1512,12 @@ function prepAcessos(){
     if(!/^\S+@\S+\.\S+$/.test(email)){ alert('Informe um e-mail válido.'); return; }
     if((contrato.acessos||[]).some(a=>a.email===email)){ alert('Este e-mail já está na lista.'); return; }
     if(!mods.length){ alert('Marque pelo menos um módulo.'); return; }
-    try{ await salvarContrato({ acessos:[...(contrato.acessos||[]), { email, nome:$('#acNome').value.trim(), modulos:mods }] }); toast('Acesso adicionado.'); renderTudo(); }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); }
+    try{ await salvarContrato({ acessos:[...(contrato.acessos||[]), { email, nome:$('#acNome').value.trim(), modulos:mods, visitante:!!$('#acVis')?.checked }] }); toast('Acesso adicionado.'); renderTudo(); }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); }
   });
   document.querySelectorAll('[data-salvarac]').forEach(b=>b.addEventListener('click', async ()=>{
     const i = +b.dataset.salvarac, mods = [...document.querySelectorAll(`[data-linha="${i}"] [data-modac]:checked`)].map(x=>x.dataset.modac);
     if(!mods.length){ alert('Marque pelo menos um módulo (ou use Remover).'); return; }
-    const ac = [...(contrato.acessos||[])]; ac[i] = { ...ac[i], modulos:mods };
+    const ac = [...(contrato.acessos||[])]; ac[i] = { ...ac[i], modulos:mods, visitante:!!document.querySelector(`[data-visac="${i}"]`)?.checked };
     try{ await salvarContrato({ acessos:ac }); toast('Acesso atualizado.'); renderTudo(); }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); }
   }));
   document.querySelectorAll('[data-removerac]').forEach(b=>b.addEventListener('click', async ()=>{
@@ -4712,7 +4721,7 @@ function telaDoContrato(){
   if(aba.ent) prepararForm(aba.ent);
   if(aba.depois) aba.depois();
 }
-function renderTudo(){ document.body.classList.toggle('tema-aero', temaAero()); document.body.classList.toggle('tema-res', temaRes()); if(contrato) telaDoContrato(); else telaContratos(); }
+function renderTudo(){ document.body.classList.toggle('visitante', ehVisitante()); document.body.classList.toggle('tema-aero', temaAero()); document.body.classList.toggle('tema-res', temaRes()); if(contrato) telaDoContrato(); else telaContratos(); }
 
 /* ===================== EVENTOS ===================== */
 document.addEventListener('click', async e=>{
