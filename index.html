@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '16.5';
+const VERSAO = '16.6';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -3164,7 +3164,7 @@ function cicloAtvHTML(F){
   const ks = ['ladoar','ladoterra'].filter(k=>!F.lado || LADOS[k]===F.lado).filter(k=>posicaoLA(k)); if(!ks.length) return '';
   return `<div style="font-weight:600;margin:14px 0 4px">🔄 Posição do ciclo <span class="s" style="font-weight:400">(mesmos números das abas Lado AR e Lado Terra)</span></div>
     <div class="tabela-wrap"><table><thead><tr><th>Lado</th><th>Ciclo</th><th class="num">Executadas</th><th class="num">Em andamento</th><th class="num">Não executadas</th><th class="num">Total do ciclo</th><th class="num">% executado</th></tr></thead><tbody>${ks.map(k=>{ const P = posicaoLA(k);
-      return `<tr><td><b>${LADOS[k]}</b></td><td>${rotuloCicloLA(P.c).split(' (')[0]}</td><td class="num" style="color:#1f6f4a;font-weight:600">${P.exec.length} · ${num(P.mExec,0)} m²</td><td class="num" style="color:#d97706">${P.and.length} · ${num(P.mAnd,0)} m²</td><td class="num" style="color:#b42318">${P.nao.length} · ${num(P.mNao,0)} m²</td><td class="num">${P.l.length} · ${num(P.prev,0)} m²</td><td class="num"><b>${P.prev?num(P.mExec/P.prev*100,1)+'%':'—'}</b></td></tr>`; }).join('')}</tbody></table></div>${areasCicloAtvHTML(ks)}`;
+      return `<tr><td><b>${LADOS[k]}</b></td><td>${rotuloCicloLA(P.c).split(' (')[0]}</td><td class="num" style="color:#1f6f4a;font-weight:600">${P.exec.length} · ${num(P.mExec,0)} m²</td><td class="num" style="color:#d97706">${P.and.length} · ${num(P.mAnd,0)} m²</td><td class="num" style="color:#b42318">${P.nao.length} · ${num(P.mNao,0)} m²</td><td class="num">${P.l.length} · ${num(P.prev,0)} m²</td><td class="num"><b>${P.prev?num(P.mExec/P.prev*100,1)+'%':'—'}</b></td></tr>`; }).join('')}</tbody></table></div>`;
 }
 // Lista das áreas do ciclo por status (padrão: Não executada) – mesmas áreas das abas Lado AR / Lado Terra
 function ultAtvLA(k, r){ const l = L('atividades').filter(x=>x.osArea===`${k}|${r.area}` && x.data>=(r.cicloIni||'') && x.data<=(r.cicloFim||'9999')).map(x=>x.data).sort(); return l.length ? l[l.length-1] : ''; }
