@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '17.3';
+const VERSAO = '17.4';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1118,8 +1118,11 @@ async function excluir(k, id){
     const usos = COLECOES_CONTRATO.reduce((n,c)=>n+L(c).filter(r=>r.id!==id && Object.values(r).some(v=>v===id||(Array.isArray(v)&&v.includes(id)))).length,0);
     if(usos){ alert(`Este cadastro é usado em ${usos} lançamento(s). Marque-o como ${k==='colaboradores'?'Desligado':k==='equipamentos'?'Inativo / Condenada':k==='coletores'?'Baixado':'Inativo'} em vez de excluir.`); return; }
   }
-  if(!confirm('Excluir este registro?')) return;
   const antesExc = k==='atividades' ? L(k).find(x=>x.id===id) : null;
+  let avisoLA = '';
+  if(antesExc?.status==='Finalizado' && antesExc.osArea && antesExc.osArea!=='outro'){ const a = areaLADaAtv(antesExc.osArea, antesExc.data, antesExc.dataFim);
+    if(a && !L('atividades').some(x=>x.id!==id && x.osArea===antesExc.osArea && x.status==='Finalizado' && atvNoCiclo(x, a.r))) avisoLA = `\n\n⚠️ ATENÇÃO: esta é a única atividade FINALIZADA da OS ${a.r.area}. Se excluir, a OS deixa de ficar "Executada" no ${LADOS[a.k]}.\nSe a ideia é só corrigir, use "Editar" em vez de excluir.`; }
+  if(!confirm('Excluir este registro?'+avisoLA)) return;
   carregando(true);
   const { error } = await sb.from(TABELA).delete().eq('id', id);
   carregando(false);
