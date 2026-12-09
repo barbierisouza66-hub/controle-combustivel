@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '17.9';
+const VERSAO = '18.0';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -814,31 +814,36 @@ const minutosAtv = r => { if(!r.hIni || !r.hFim) return 0; const m = t => { cons
   if(r.data && r.dataFim && r.dataFim > r.data){ const dias = Math.round((new Date(r.dataFim+'T12:00:00') - new Date(r.data+'T12:00:00'))/864e5); return Math.max(0, dias*1440 + m(r.hFim) - m(r.hIni)); }
   let d = m(r.hFim) - m(r.hIni); if(d<0) d += 1440; return d; };   // turno noturno pode virar a meia-noite
 // ===== Tempo de execução conforme a ESCALA DO TIME DIURNO (só conta as horas de trabalho: seg–qui e sexta, sem almoço, sem fim de semana) =====
-function escalaDiurno(){
-  const cs = L('colaboradores').filter(c=>ativoColab(c) && (c.turno||'Diurno')==='Diurno' && c.sqEntrada), moda = k => { const n = {}; cs.forEach(c=>{ const v = c[k]; if(v) n[v] = (n[v]||0)+1; }); return Object.entries(n).sort((a,b)=>b[1]-a[1])[0]?.[0]; };
-  return { sqE:moda('sqEntrada')||'07:00', sqS:moda('sqSaida')||'17:00', sqI:+(moda('sqIntervalo')||60), sxE:moda('sxEntrada')||'07:00', sxS:moda('sxSaida')||'16:00', sxI:+(moda('sxIntervalo')||60) };
+function escalaTurno(turno){
+  const not = turno==='Noturno', cs = L('colaboradores').filter(c=>ativoColab(c) && (c.turno||'Diurno')===(not?'Noturno':'Diurno') && c.sqEntrada), moda = k => { const n = {}; cs.forEach(c=>{ const v = c[k]; if(v) n[v] = (n[v]||0)+1; }); return Object.entries(n).sort((a,b)=>b[1]-a[1])[0]?.[0]; };
+  const d = not ? ['21:00','05:56','21:00','05:56'] : ['07:00','17:00','07:00','16:00'];
+  return { turno: not?'Noturno':'Diurno', sqE:moda('sqEntrada')||d[0], sqS:moda('sqSaida')||d[1], sqI:+(moda('sqIntervalo')||60), sxE:moda('sxEntrada')||d[2], sxS:moda('sxSaida')||d[3], sxI:+(moda('sxIntervalo')||60) };
 }
-function minutosEscalaAtv(r, E = escalaDiurno(), info){
-  if(!r?.data) return 0;
+const escalaDiurno = () => escalaTurno('Diurno');
+// Conta só as horas dentro da escala do turno da atividade (diurno: seg–sex de dia; noturno: noites que começam seg–sex), sem o intervalo e sem fim de semana
+function minutosEscalaAtv(r, E, info){
+  if(!r?.data) return 0; E = E || escalaTurno(r.turno);
   const mm = t => { const [h,m] = String(t||'0:0').split(':').map(Number); return h*60+(m||0); };
   const dia = d => new Date(d+'T00:00:00'), d0 = dia(r.data), d1 = dia(r.dataFim || r.data);
   const janela = wd => wd>=1 && wd<=4 ? [E.sqE, E.sqS, E.sqI] : wd===5 ? [E.sxE, E.sxS, E.sxI] : null;
-  const ini = r.hIni ? mm(r.hIni) : mm((janela(d0.getDay())||[E.sqE])[0]);
-  let fimDia = d1, fim = r.hFim ? mm(r.hFim) : mm((janela(d1.getDay())||[0,E.sqS])[1]);
-  if(+d1===+d0 && r.hIni && r.hFim && fim<=ini) fimDia = new Date(+d0 + 864e5);   // virou a meia-noite
+  const jIni = janela(d0.getDay()) || [E.sqE, E.sqS], jFim = janela(d1.getDay()) || [E.sqE, E.sqS];
+  const ini = r.hIni ? mm(r.hIni) : mm(jIni[0]);
+  let fimDia = d1, fim = r.hFim ? mm(r.hFim) : mm(jFim[1]);
+  if(+d1===+d0 && fim<=ini) fimDia = new Date(+d0 + 864e5);   // virou a meia-noite
   const T0 = +d0 + ini*6e4, T1 = +fimDia + fim*6e4; if(T1<=T0) return 0;
+  const ov = (x0,x1) => Math.max(0, Math.min(x1,T1) - Math.max(x0,T0));
   let tot = 0;
-  for(let d = new Date(d0); d <= fimDia; d = new Date(+d + 864e5)){
+  for(let d = new Date(+d0 - 864e5); d <= fimDia; d = new Date(+d + 864e5)){
     const j = janela(d.getDay()); if(!j) continue;
-    const a = +d + mm(j[0])*6e4, b = +d + mm(j[1])*6e4, almA = +d + 12*36e5, almB = almA + j[2]*6e4;
-    const ov = (x0,x1) => Math.max(0, Math.min(x1,T1) - Math.max(x0,T0));
-    const m = ov(a,b) - ov(almA, almB); tot += m; if(info && m>0) info.dias++;
+    const a = +d + mm(j[0])*6e4; let b = +d + mm(j[1])*6e4; if(b<=a) b += 864e5;   // turno que atravessa a meia-noite
+    const almA = mm(j[1]) > mm(j[0]) ? +d + 12*36e5 : +d + 864e5 + 1*36e5, almB = almA + j[2]*6e4;   // intervalo: 12h (diurno) ou 1h da manhã (noturno)
+    const m = ov(a,b) - ov(Math.max(a,almA), Math.min(b,almB)); tot += m; if(info && m>0) info.dias++;
   }
   return Math.round(tot/6e4);
 }
-const diasEscalaAtv = r => { const i = { dias:0 }; minutosEscalaAtv(r, escalaDiurno(), i); return i.dias; };
+const diasEscalaAtv = r => { const i = { dias:0 }; minutosEscalaAtv(r, null, i); return i.dias; };
 const diasTxt = n => n ? `${n} dia${n>1?'s':''} út${n>1?'eis':'il'}` : '';
-const tempoEscalaTxt = r => { const i = { dias:0 }, m = minutosEscalaAtv(r, escalaDiurno(), i); return m ? `${hhmm(m/60)} · ${diasTxt(i.dias)}` : ''; };
+const tempoEscalaTxt = r => { const i = { dias:0 }, m = minutosEscalaAtv(r, null, i); return m ? `${hhmm(m/60)} · ${diasTxt(i.dias)}` : ''; };
 const dataAtvTxt = (r, curta) => { const f = d => curta ? dataBR(d).slice(0,5) : dataBR(d); return r.dataFim && r.dataFim!==r.data ? `${f(r.data)} a ${f(r.dataFim)}` : f(r.data); };   // turno noturno pode virar a meia-noite
 const liberarM2 = f => { const m = f.elements.area; if(m){ m.readOnly = false; m.classList.remove('calc'); m.title = 'Preenchida com a metragem da área; pode ajustar se foi feita só uma parte'; } };
 const horarioAtv = r => r.hIni ? `${r.hIni.replace(':','h')}${r.hFim?' às '+r.hFim.replace(':','h'):''}` : '';
@@ -853,7 +858,7 @@ ENT.atividades = { nome:'atividade diária', data:'data', manter:['fotos'], camp
   aoMudar:(f,o)=>{ ajustarFormOS(f, true); liberarM2(f); }, ajustarForm:f=>{ ajustarFormOS(f, false); liberarM2(f); fotosDoForm(f); },
   preSalvar:async (o, f)=>{ const ant = o.id ? L('atividades').find(x=>x.id===o.id) : null; const r = await enviarFotosAtv(o, f); return { ...(r||{}), ant: ant ? { osArea:ant.osArea, status:ant.status } : null }; }, falhaSalvar:pre=>{ if(pre?.novas?.length) sb.storage.from(BUCKET_DOCS).remove(pre.novas); },
   posSalvar:async (o, pre)=>{ if(pre?.remover?.length) sb.storage.from(BUCKET_DOCS).remove(pre.remover); const msg = await sincronizarLA(o, pre?.ant); const F = filtroAtv(); let troca = ''; if(o.lado && F.lado && F.lado!==o.lado){ F.lado = o.lado; troca = ` Filtro mudado para ${o.lado} para mostrar a OS.`; } est.atvUltimo = o.id; return (msg || 'Salvo!') + troca; },
-  extra:f=>{ const o = {hIni:f.hIni.value, hFim:f.hFim.value, data:f.data.value, dataFim:f.dataFim.value}, m = minutosAtv(o), E = escalaDiurno(), e = tempoEscalaTxt(o); return `Duração (relógio): ${m?hhmm(m/60):'–'}  |  ⏱ Tempo gasto na escala do time diurno: ${e||'–'}  (seg–qui ${E.sqE}–${E.sqS}, sex ${E.sxE}–${E.sxS}, ${E.sqI} min de almoço, sem sábado/domingo)`; },
+  extra:f=>{ const o = {hIni:f.hIni.value, hFim:f.hFim.value, data:f.data.value, dataFim:f.dataFim.value, turno:f.turno?.value}, m = minutosAtv(o), E = escalaTurno(o.turno), e = tempoEscalaTxt(o); return `Duração (relógio): ${m?hhmm(m/60):'–'}  |  ⏱ Tempo gasto na escala do time ${E.turno.toLowerCase()}: ${e||'–'}  (seg–qui ${E.sqE}–${E.sqS}, sex ${E.sxE}–${E.sxS}, ${E.sqI} min de intervalo, sem sábado/domingo)`; },
   cols:[col('Data',r=>dataAtvTxt(r)),col('Turno',r=>r.turno),col('Lado',r=>r.lado||''),col('Área',r=>r.numero||''),col('Localização',r=>r.local),
     col('m²',r=>r.area?num(r.area,0):'',{n:1,tot:l=>num(soma(l,r=>r.area),0)}),col('Horário',r=>horarioAtv(r)),
     col('Status',r=>tag(r.status||'', r.status==='Finalizado'?'':'w'),{html:1}),col('Fotos',r=>(r.fotos||[]).length||'',{n:1,tot:l=>soma(l,r=>(r.fotos||[]).length)}),col('Observação',r=>r.obs)] };
@@ -3239,7 +3244,7 @@ function listaOSAtvHTML(){
     <p class="info" style="margin:6px 0 8px">Todas as ordens de serviço do ciclo, juntas: ${tagSt('Executada')} <b>${cnt('Executada')}</b> · ${tagSt('Em andamento')} <b>${cnt('Em andamento')}</b> · ${tagSt('Não executada')} <b>${cnt('Não executada')}</b>. Cada linha é uma atividade lançada no ciclo; as ordens sem atividade aparecem com "sem atividade no ciclo". Todas podem ser editadas: nas ordens sem atividade, <b>Editar</b> abre o formulário já com a OS escolhida – preencha a data, o status (Em execução / Finalizado) e as fotos e salve; a situação da OS muda na hora.</p>
     <style>#wrapOSAtv{max-height:72vh;overflow:auto}#tabOSAtv{border-collapse:separate;border-spacing:0}#tabOSAtv thead th{position:sticky;top:0;z-index:3;background:#eef2f0}#tabOSAtv td{background:var(--bg,#fff)}
       #tabOSAtv .fz{position:sticky;z-index:2}#tabOSAtv thead th.fz{z-index:4}#tabOSAtv .fz3{box-shadow:3px 0 4px -2px rgba(0,0,0,.18)}</style>
-    <div class="tabela-wrap" id="wrapOSAtv"><table id="tabOSAtv"><thead><tr><th>Lado</th><th>Área (OS)</th><th>Localização</th><th>Situação da OS</th><th>Data</th><th>Turno</th><th>Horário</th><th class="num" style="white-space:nowrap">Tempo gasto (escala diurno)</th><th class="num">Colaboradores</th><th class="num">m²</th><th>Atividade</th><th class="num">Fotos</th><th>Observação</th><th></th></tr></thead>
+    <div class="tabela-wrap" id="wrapOSAtv"><table id="tabOSAtv"><thead><tr><th>Lado</th><th>Área (OS)</th><th>Localização</th><th>Situação da OS</th><th>Data</th><th>Turno</th><th>Horário</th><th class="num" style="white-space:nowrap">Tempo gasto (escala do turno)</th><th class="num">Colaboradores</th><th class="num">m²</th><th>Atividade</th><th class="num">Fotos</th><th>Observação</th><th></th></tr></thead>
     <tbody>${corpo || '<tr><td class="vazio" colspan="14">Nenhuma ordem de serviço neste filtro.</td></tr>'}</tbody></table></div></div>`;
 }
 // Indicadores do ciclo – MESMA conta das abas Lado AR / Lado Terra (soma os dois lados quando "Lado AR + Lado Terra")
