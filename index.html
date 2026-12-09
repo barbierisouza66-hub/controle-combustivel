@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '16.3';
+const VERSAO = '16.4';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -3176,6 +3176,33 @@ function areasCicloAtvHTML(ks){
     ${lin.length ? `<div class="tabela-wrap" style="max-height:420px;overflow:auto"><table><thead><tr><th>Lado</th><th>Área</th><th>Localização</th><th class="num">Metragem prev. (m²)</th><th>Status</th><th>Última atividade</th></tr></thead><tbody>${lin.map(({k,r})=>{ const s0 = r.status||'Não executada', u = ultAtvLA(k, r);
       return `<tr><td>${LADOS[k]}</td><td><b>${esc(r.area)}</b></td><td>${esc(r.localizacao||'')}</td><td class="num">${num(r.metragem,0)}</td><td><span class="tag" style="background:${cor[s0]};color:#fff">${s0}</span></td><td>${u?dataBR(u):'<span class="s">nenhuma</span>'}</td></tr>`; }).join('')}</tbody></table></div>` : `<p class="info" style="margin:0">Nenhuma área com status "${st}" no ciclo.</p>`}`;
 }
+// Lista única do mês: todas as ordens de serviço (áreas) do ciclo – executadas, em andamento e não executadas – com as atividades lançadas
+function listaOSAtvHTML(){
+  const atvs = listaEnt('atividades'), st = est.atvListaSt || 'Todas', lado = est.atvListaLado || '';
+  const cor = { 'Executada':'#1f6f4a', 'Em andamento':'#d97706', 'Não executada':'#b42318' }, ordSt = { 'Executada':0, 'Em andamento':1, 'Não executada':2 };
+  const linhas = [], comAtv = new Set();
+  atvs.forEach(r=>{ const a = r.osArea && r.osArea!=='outro' ? areaLADaAtv(r.osArea, r.data) : null; if(a) comAtv.add(a.k+'|'+a.r.id);
+    const sOS = a ? (a.r.status||'Não executada') : (r.status==='Finalizado' ? 'Executada' : 'Em andamento');
+    linhas.push({ atv:r, lado:r.lado || (a?LADOS[a.k]:''), area:r.numero || (a?a.r.area:'') || r.local || '', loc:a?.r.localizacao || r.local || '', m2prev:a?.r.metragem, sOS, seq:a?.r.seq }); });
+  ['ladoar','ladoterra'].forEach(k=>{ const P = posicaoLA(k); if(!P) return; P.l.forEach(x=>{ if(comAtv.has(k+'|'+x.id)) return; linhas.push({ atv:null, lado:LADOS[k], area:x.area, loc:x.localizacao||'', m2prev:x.metragem, sOS:x.status||'Não executada', seq:x.seq }); }); });
+  const vis = linhas.filter(x=>(st==='Todas' || x.sOS===st) && (!lado || x.lado===lado))
+    .sort((a,b)=>String(a.lado).localeCompare(String(b.lado)) || ordSt[a.sOS]-ordSt[b.sOS] || String(a.area).localeCompare(String(b.area)) || String(a.atv?.data||'').localeCompare(String(b.atv?.data||'')));
+  const os = new Map(); linhas.filter(x=>!lado || x.lado===lado).forEach(x=>os.set(x.lado+'|'+x.area, x.sOS)); const cnt = s => [...os.values()].filter(v=>v===s).length;
+  const tagSt = s => `<span class="tag" style="background:${cor[s]||'#64748b'};color:#fff;white-space:nowrap">${s}</span>`;
+  const sel = (id, ops, v) => `<select id="${id}">${ops.map(([x,t])=>`<option value="${x}" ${x===v?'selected':''}>${t}</option>`).join('')}</select>`;
+  let ant = '';
+  const corpo = vis.map(x=>{ const r = x.atv, chave = x.lado+'|'+x.area, novo = chave!==ant; ant = chave;
+    return `<tr style="${novo?'border-top:2px solid #dfe4e1':''};background:color-mix(in srgb, ${cor[x.sOS]||'#64748b'} 6%, #fff)"><td style="box-shadow:inset 5px 0 0 ${cor[x.sOS]||'#64748b'}">${esc(x.lado)}</td><td><b>${novo?esc(x.area):''}</b></td><td>${novo?esc(x.loc):''}</td><td>${novo?tagSt(x.sOS):''}</td>
+      <td>${r?dataBR(r.data):'<span class="s">sem atividade no mês</span>'}</td><td>${r?esc(r.turno||''):''}</td><td>${r?horarioAtv(r):''}</td><td class="num">${r?(r.area?num(r.area,0):''):(x.m2prev?`<span class="s">${num(x.m2prev,0)} prev.</span>`:'')}</td>
+      <td>${r?tag(r.status||'', r.status==='Finalizado'?'':'w'):''}</td><td class="num">${r?((r.fotos||[]).length||''):''}</td><td>${r?esc(r.obs||''):''}</td>
+      <td style="white-space:nowrap">${r?`<button class="peq" data-editar="atividades|${r.id}">Editar</button> <button class="peq del" data-excluir="atividades|${r.id}">Excluir</button>`:''}</td></tr>`; }).join('');
+  return `<div class="card"><div class="filtros" style="align-items:center"><h2 style="margin:0">Ordens de serviço – ${est.mes?mesBR(est.mes):'todos os meses'}</h2><span style="flex:1"></span>
+      <label style="flex-direction:row;align-items:center;gap:6px">Status ${sel('atvListaSt', [['Todas','Todas'],['Executada','Executadas'],['Em andamento','Em andamento'],['Não executada','Não executadas']], st)}</label>
+      <label style="flex-direction:row;align-items:center;gap:6px">Lado ${sel('atvListaLado', [['','Todos'],['Lado AR','Lado AR'],['Lado Terra','Lado Terra']], lado)}</label><button data-csv="atividades">Exportar CSV</button></div>
+    <p class="info" style="margin:6px 0 8px">Todas as ordens de serviço do ciclo, juntas: ${tagSt('Executada')} <b>${cnt('Executada')}</b> · ${tagSt('Em andamento')} <b>${cnt('Em andamento')}</b> · ${tagSt('Não executada')} <b>${cnt('Não executada')}</b>. Cada linha é uma atividade lançada no mês; as ordens sem atividade aparecem com "sem atividade no mês".</p>
+    <div class="tabela-wrap"><table><thead><tr><th>Lado</th><th>Área (OS)</th><th>Localização</th><th>Situação da OS</th><th>Data</th><th>Turno</th><th>Horário</th><th class="num">m²</th><th>Atividade</th><th class="num">Fotos</th><th>Observação</th><th></th></tr></thead>
+    <tbody>${corpo || '<tr><td class="vazio" colspan="12">Nenhuma ordem de serviço neste filtro.</td></tr>'}</tbody></table></div></div>`;
+}
 function telaAtividades(){
   const F = filtroAtv(), l = atividadesRel(), G = areasAtv(l), fin = G.filter(r=>r.status==='Finalizado'), exe = G.filter(r=>r.status!=='Finalizado');
   const sel = (id, ops, v) => `<select id="${id}">${ops.map(([x,t])=>`<option value="${x}" ${x===v?'selected':''}>${t}</option>`).join('')}</select>`;
@@ -3188,7 +3215,7 @@ function telaAtividades(){
     <div style="font-weight:600;margin:12px 0 4px">📅 No período escolhido <span class="s" style="font-weight:400">(cada área conta uma vez, mesmo se trabalhada em vários dias · ${l.length} lançamento(s))</span></div>
     <div class="kpis">${kpi('Áreas atendidas', G.length, [['Lado AR'],['Lado Terra']].map(([x])=>`${G.filter(r=>r.lado===x).length} ${x}`).join(' · '))}${kpi('Metragem trabalhada', num(soma(G,r=>r.area),0)+' m²')}
       ${kpi('Finalizadas', fin.length, num(soma(fin,r=>r.area),0)+' m²')}${kpi('Em execução', exe.length, num(soma(exe,r=>r.area),0)+' m²')}${kpi('Fotos', soma(l,r=>(r.fotos||[]).length))}</div>${cicloAtvHTML(F)}
-    ${l.length?'':'<p class="info" style="margin:8px 0 0">Nenhuma atividade neste período/filtro.</p>'}</div>` + telaEntidade('atividades');
+    ${l.length?'':'<p class="info" style="margin:8px 0 0">Nenhuma atividade neste período/filtro.</p>'}</div>` + `<div class="card"><h2>Novo: atividade diária</h2>${formHTML('atividades')}</div>` + listaOSAtvHTML();
 }
 function prepAtividades(){
   prepararForm('atividades');
@@ -3196,6 +3223,8 @@ function prepAtividades(){
   [['atvDe','de'],['atvAte','ate'],['atvTurno','turno'],['atvLado','lado']].forEach(([id,k])=>$('#'+id)?.addEventListener('change', e=>{ F[k] = e.target.value; renderTudo(); }));
   $('#atvPDF')?.addEventListener('click', ()=>gerarPdfAtv());
   $('#atvStLA')?.addEventListener('change', e=>{ est.atvStLA = e.target.value; renderTudo(); });
+  $('#atvListaSt')?.addEventListener('change', e=>{ est.atvListaSt = e.target.value; renderTudo(); });
+  $('#atvListaLado')?.addEventListener('change', e=>{ est.atvListaLado = e.target.value; renderTudo(); });
 }
 // Recorta a foto em 4:3 para a grade do PDF
 async function recortarFoto(blob, W=480, H=360){
