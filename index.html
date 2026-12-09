@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '18.4';
+const VERSAO = '18.5';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -3036,9 +3036,14 @@ function relatorioLAHTML(c){
     <table class="semlinha" style="border-collapse:collapse">${barrasG}</table>
     <div style="font-size:9.5px;color:${mut};display:flex;gap:16px;margin-top:4px"><span><b style="color:${verde}">■</b> Executada</span><span><b style="color:${lar}">■</b> Em andamento</span><span><b style="color:${verm}">■</b> Não executada</span></div>
     <div class="html2pdf__page-break"></div>
-    <div style="border-top:3px solid ${verde};padding-top:10px;font-size:14px;font-weight:700;margin-bottom:6px">Detalhamento por área</div>
-    <table style="width:100%;border-collapse:collapse;font-size:9.5px" class="relTab"><thead><tr><th ${th}>Área</th><th ${th}>Localização</th><th ${th}>Prevista (m²)</th><th ${th}>Status</th><th ${th}>Finalizada (m²)</th></tr></thead>
-      <tbody>${linhas}<tr style="background:#f3f5f4;font-weight:700"><td>Total</td><td></td><td style="text-align:right">${brN(prev)}</td><td></td><td style="text-align:right">${brN(mE)}</td></tr></tbody></table>
+    <div style="border-top:3px solid ${verde};padding-top:10px;font-size:14px;font-weight:700;margin-bottom:2px">Detalhamento por área</div>
+    <div style="font-size:9.5px;color:${mut};margin-bottom:4px">${l.length} áreas no ciclo · ${brN(prev)} m² previstos · separadas por situação</div>
+    ${['Executada','Em andamento','Não executada'].map(st=>{ const g = por(st), cor = corSt[st], ex = st==='Executada', mt = r => ex ? (+r.metragemFinal||+r.metragem) : +r.metragem;
+      const thc = `style="background:${cor};color:#fff;text-align:left;padding:4px 6px;font-size:10px"`;
+      return `<div class="av" style="margin:12px 0 4px;border-left:5px solid ${cor};padding-left:8px;font-size:12.5px;font-weight:700;color:${cor}">${ex?'Executadas':st==='Em andamento'?'Em andamento':'Não executadas'} – ${g.length} área(s) · ${brN(soma(g,mt))} m² (${pc(soma(g,mt))})</div>
+        ${g.length ? `<table style="width:100%;border-collapse:collapse;font-size:9.5px" class="relTab"><thead><tr><th ${thc}>Área</th><th ${thc}>Localização</th><th ${thc}>Prevista (m²)</th>${ex?`<th ${thc}>Finalizada (m²)</th><th ${thc}>Conclusão</th>`:''}<th ${thc}>Última atividade</th></tr></thead>
+          <tbody>${g.map(r=>{ const u = ultAtvLA(ladoLA, r); return `<tr><td style="font-weight:700">${esc(r.area)}</td><td>${esc(r.localizacao||'')}</td><td style="text-align:right">${r.metragem?brN(r.metragem):'—'}</td>${ex?`<td style="text-align:right">${brN(mt(r))}</td><td>${dataBR(r.dataConclusao)}</td>`:''}<td>${u?dataBR(u):'—'}</td></tr>`; }).join('')}
+          <tr style="background:${fundo[st]};font-weight:700"><td>Total (${g.length})</td><td></td><td style="text-align:right">${brN(soma(g,r=>r.metragem))}</td>${ex?`<td style="text-align:right">${brN(soma(g,mt))}</td><td></td>`:''}<td></td></tr></tbody></table>` : `<p style="font-size:10px;color:${mut};margin:0">Nenhuma.</p>`}`; }).join('')}
     ${semM.length?`<p style="font-size:9.5px;color:${mut}">Observação: ${semM.join(', ')} sem metragem informada (não entra nos percentuais).</p>`:''}
     <p style="font-size:9px;color:${mut};margin-top:10px">Gerado pelo sistema em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
 }
