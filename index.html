@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '15.8';
+const VERSAO = '15.9';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -3137,7 +3137,7 @@ function telaAtividades(){
     <div class="filtros"><label style="flex-direction:row;align-items:center;gap:6px">De <input type="date" id="atvDe" value="${F.de}"></label><label style="flex-direction:row;align-items:center;gap:6px">Até <input type="date" id="atvAte" value="${F.ate}"></label>
       <label style="flex-direction:row;align-items:center;gap:6px">Turno ${sel('atvTurno', [['','Todos'],['Noturno','Noturno'],['Diurno','Diurno']], F.turno)}</label>
       <label style="flex-direction:row;align-items:center;gap:6px">Lado ${sel('atvLado', [['','Todos'],['Lado AR','Lado AR'],['Lado Terra','Lado Terra']], F.lado)}</label>
-      <span style="flex:1"></span><button class="pri" id="atvPDF" ${l.length?'':'disabled'}>📄 Gerar PDF</button></div>
+      <span style="flex:1"></span><label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="atvFotos" checked> Incluir fotos</label><button class="pri" id="atvPDF" ${l.length?'':'disabled'}>📄 Gerar PDF</button></div>
     <div class="kpis" style="margin-top:10px">${kpi('Áreas atendidas', l.length, [['Lado AR'],['Lado Terra']].map(([x])=>`${l.filter(r=>r.lado===x).length} ${x}`).join(' · '))}${kpi('Metragem trabalhada', num(soma(l,r=>r.area),0)+' m²')}
       ${kpi('Finalizadas', fin.length, num(soma(fin,r=>r.area),0)+' m²')}${kpi('Em execução', exe.length, num(soma(exe,r=>r.area),0)+' m²')}${kpi('Fotos', soma(l,r=>(r.fotos||[]).length))}</div>
     ${l.length?'':'<p class="info" style="margin:8px 0 0">Nenhuma atividade neste período/filtro.</p>'}</div>` + telaEntidade('atividades');
@@ -3193,24 +3193,55 @@ function relatorioAtvHTML(l, imgs){
     ${blocos}
     <p style="font-size:9px;color:${mut};margin-top:10px">Gerado pelo sistema em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
 }
+// Baixa as fotos com no máximo 6 downloads ao mesmo tempo (mais rápido e estável com muitas fotos)
+async function baixarFotosAtv(l, aviso){
+  const tarefas = l.flatMap(r=>(r.fotos||[]).map((x,i)=>({ r, x, i }))), imgs = {}; let feitas = 0, falhas = 0, pos = 0;
+  l.forEach(r=>imgs[r.id] = []);
+  const trabalhador = async () => { while(pos < tarefas.length){ const t = tarefas[pos++];
+    try{ const { data, error } = await sb.storage.from(BUCKET_DOCS).download(t.x.path); if(error) throw error; imgs[t.r.id][t.i] = await recortarFoto(data); }catch(e){ falhas++; }
+    feitas++; aviso?.(`Preparando o PDF… fotos ${feitas} de ${tarefas.length}`); } };
+  await Promise.all(Array.from({ length:Math.min(6, tarefas.length) }, trabalhador));
+  Object.keys(imgs).forEach(k=>imgs[k] = imgs[k].filter(Boolean));
+  return { imgs, falhas, total:tarefas.length };
+}
+// Divide o relatório em partes (resumo + grupos de fotos) para não estourar o limite de tamanho de imagem do navegador
+function partesRelAtv(raiz){
+  const estilo = raiz.querySelector('style')?.outerHTML || '', interno = raiz.children[1] || raiz.lastElementChild, est0 = interno.getAttribute('style') || '';
+  const nova = () => { const d = document.createElement('div'); d.id = 'relAtv'; d.style.width = '760px'; d.innerHTML = estilo + `<div style="${est0}"></div>`; return d; };
+  // fotos: cada parte = 1 folha A4 (≈ 1090 px úteis) – as fotos nunca são cortadas e não sobra folha quase vazia
+  const partes = []; let atual = nova(), y = 0, fotos = false; const PAG = 1050;
+  const fecha = () => { if(atual.lastElementChild.children.length) partes.push(atual); atual = nova(); y = 0; };
+  [...interno.children].forEach(el=>{
+    if(el.classList.contains('html2pdf__page-break')){ fecha(); fotos = true; return; }
+    const h = el.offsetHeight + (parseFloat(getComputedStyle(el).marginBottom)||0) + (parseFloat(getComputedStyle(el).marginTop)||0);
+    if(el.classList.contains('html2pdf__page-break') === false && fotos && y && y + h > PAG) fecha();
+    if(el.classList.contains('av')) fotos = true;
+    atual.lastElementChild.appendChild(el.cloneNode(true)); y += h;
+  });
+  fecha(); return partes;
+}
 async function gerarPdfAtv(){
   const l = atividadesRel(); if(!l.length){ alert('Nenhuma atividade no período escolhido.'); return; }
   const F = filtroAtv(), nome = `Atividades_diarias_${F.de||'inicio'}_a_${F.ate||'hoje'}${F.turno?'_'+F.turno:''}${F.lado?'_'+F.lado.replace(' ','_'):''}.pdf`;
-  carregando(true);
-  const imgs = {}; let falhas = 0;
-  await Promise.all(l.map(async r=>{ imgs[r.id] = (await Promise.all((r.fotos||[]).map(async x=>{
-    try{ const { data, error } = await sb.storage.from(BUCKET_DOCS).download(x.path); if(error) throw error; return await recortarFoto(data); }catch(e){ falhas++; return null; } }))).filter(Boolean); }));
-  const caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-10000px;top:0'; caixa.innerHTML = relatorioAtvHTML(l, imgs); document.body.appendChild(caixa);
+  const btn = $('#atvPDF'), txt0 = btn?.textContent, aviso = m => { if(btn) btn.textContent = '⏳ '+m.replace('Preparando o PDF… ',''); };
+  if(btn) btn.disabled = true; carregando(true); toast('Gerando o PDF… aguarde, pode levar alguns segundos.');
+  const comFotos = $('#atvFotos') ? $('#atvFotos').checked : true;
+  const { imgs, falhas } = comFotos ? await baixarFotosAtv(l, aviso) : { imgs:{}, falhas:0 };
+  aviso('montando páginas…');
+  const caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0'; caixa.innerHTML = relatorioAtvHTML(l, imgs); document.body.appendChild(caixa);
+  const area = document.createElement('div'); area.style.cssText = 'position:fixed;left:-12000px;top:0'; document.body.appendChild(area);
   try{
     await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
-    const op = { margin:[8,8,10,8], filename:nome, image:{type:'jpeg',quality:0.9}, html2canvas:{scrollX:0,scrollY:0,scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}, pagebreak:{mode:['css','legacy'], avoid:['tr','.av']} };
-    await html2pdf().set(op).from(caixa.firstElementChild).save();
+    const partes = partesRelAtv(caixa.firstElementChild); partes.forEach(p=>area.appendChild(p)); caixa.remove();
+    const op = { margin:[8,8,10,8], filename:nome, image:{type:'jpeg',quality:0.88}, html2canvas:{scrollX:0,scrollY:0,scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}, pagebreak:{mode:['css','legacy'], avoid:['tr','.av']} };
+    let w = html2pdf().set(op).from(partes[0]).toPdf();
+    for(let i=1; i<partes.length; i++){ const p = partes[i]; w = w.get('pdf').then(pdf=>{ pdf.addPage(); aviso(`montando páginas… parte ${i+1} de ${partes.length}`); }).from(p).toContainer().toCanvas().toPdf(); }
+    await w.save();
     toast('PDF gerado: '+nome+(falhas?` (${falhas} foto(s) não puderam ser carregadas)`:''));
   }catch(e){
     console.error(e);
-    const w = window.open('', '_blank'); if(w){ w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${nome}</title><style>@page{size:A4;margin:10mm} .html2pdf__page-break{page-break-before:always} .av{page-break-inside:avoid}</style></head><body>${caixa.innerHTML}</body></html>`); w.document.close(); setTimeout(()=>w.print(), 700); }
-    else alert('Não foi possível gerar o PDF: '+(e.message||e));
-  }finally{ carregando(false); caixa.remove(); }
+    alert('Não foi possível gerar o PDF: '+(e?.message||e)+'\n\nTente um período menor ou desmarque "Incluir fotos".');
+  }finally{ carregando(false); caixa.remove(); area.remove(); if(btn){ btn.disabled = false; btn.textContent = txt0; } }
 }
 /* ===================== MANUTENÇÃO DE COLETORES ===================== */
 // Situação automática: manutenção aberta com o coletor fora de uso → "Em manutenção"; quando todas fecham → "Em operação"
