@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '15.9';
+const VERSAO = '16.0';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -765,17 +765,17 @@ const ENT = {
       col('Homem-hora',r=>num(horasEntre(r.inicio,r.fim)*(+r.qtdColab||0)),{n:1,tot:l=>num(soma(l,r=>horasEntre(r.inicio,r.fim)*(+r.qtdColab||0)))}),
       col('Equipe',r=>{ const n=(r.colabs||[]).map(nomeColab).join(', '); return n.length>40?n.slice(0,40)+'…':n; })] },
 
-  ladoar: { nome:'área do Lado AR', titulo:r=>r.area, filtroLista:r=>cicloLA(r)===cicloAtualLA('ladoar'), ordem:(a,b)=>(+a.seq||0)-(+b.seq||0) || String(a.area).localeCompare(String(b.area)), campos:[
+  ladoar: { nome:'área do Lado AR', semAcoes:1, titulo:r=>r.area, filtroLista:r=>cicloLA(r)===cicloAtualLA('ladoar'), ordem:(a,b)=>(+a.seq||0)-(+b.seq||0) || String(a.area).localeCompare(String(b.area)), campos:[
       {k:'area',l:'Equipamento / área (código)',req:1},{k:'localizacao',l:'Localização'},
       {k:'cicloIni',l:'Ciclo – início',t:'date',req:1},{k:'cicloFim',l:'Ciclo – fim',t:'date',req:1},
-      {k:'metragem',l:'Metragem prevista (m²)',t:'number',step:'0.01'},{k:'status',l:'Status',t:'select',op:STATUS_LA},
-      {k:'metragemFinal',l:'Metragem finalizada (m²)',t:'number',step:'0.01'},{k:'dataConclusao',l:'Data de conclusão',t:'date',semDef:1,se:o=>o.status==='Executada'},
+      {k:'metragem',l:'Metragem prevista (m²)',t:'number',step:'0.01'},{k:'status',l:'Status',t:'select',op:STATUS_LA,se:()=>false},
+      {k:'metragemFinal',l:'Metragem finalizada (m²)',t:'number',step:'0.01',se:()=>false},{k:'dataConclusao',l:'Data de conclusão',t:'date',semDef:1,se:()=>false},
       {k:'obs',l:'Observação'}],
     antesSalvar:o=>ajustarLA(o),
     validar:o=>o.cicloIni && o.cicloFim && o.cicloFim < o.cicloIni ? 'O fim do ciclo não pode ser antes do início.' : '',
     cols:[col('Área',r=>r.area),col('Localização',r=>r.localizacao),col('Ciclo',r=>`${dataBR(r.cicloIni).slice(0,5)} a ${dataBR(r.cicloFim).slice(0,5)}`),col('Metragem prev. (m²)',r=>num(r.metragem,0),{n:1,tot:l=>num(soma(l,r=>r.metragem),0)}),
       col('Status',r=>tag(r.status||'Não executada', CLS_LA[r.status||'Não executada']),{html:1}),col('Metragem finalizada (m²)',r=>r.metragemFinal?num(r.metragemFinal,0):'',{n:1,tot:l=>num(soma(l,r=>r.metragemFinal),0)}),
-      col('Conclusão',r=>dataBR(r.dataConclusao)),col('Receita (R$)',r=>{ const v = semReceita() ? 0 : valorAreaLA(r); return v ? (r.status==='Executada' ? `<b style="color:#1f6f4a">${brl(v)}</b>` : `<span class="s">${brl(v)}</span>`) : ''; },{n:1,html:1,tot:l=>semReceita()?'':brl(soma(l.filter(r=>r.status==='Executada'),r=>valorAreaLA(r)))+' executado'}),col('Atualizar status',r=>`<select class="lastatus" data-lastatus="${r.id}">${STATUS_LA.map(s=>`<option ${s===(r.status||'Não executada')?'selected':''}>${s}</option>`).join('')}</select>`,{html:1}),col('Observação',r=>r.obs)] },
+      col('Conclusão',r=>dataBR(r.dataConclusao)),col('Receita (R$)',r=>{ const v = semReceita() ? 0 : valorAreaLA(r); return v ? (r.status==='Executada' ? `<b style="color:#1f6f4a">${brl(v)}</b>` : `<span class="s">${brl(v)}</span>`) : ''; },{n:1,html:1,tot:l=>semReceita()?'':brl(soma(l.filter(r=>r.status==='Executada'),r=>valorAreaLA(r)))+' executado'}),col('Atividades diárias',r=>{ const k = String(r.area||'') && (L('ladoar').includes(r)?'ladoar':'ladoterra'), l = L('atividades').filter(x=>x.osArea===`${k}|${r.area}` && x.data>=(r.cicloIni||'') && x.data<=(r.cicloFim||'9999')); return l.length ? `${l.length} lançamento(s)<div class="s">último: ${dataBR(l.map(x=>x.data).sort().pop())}</div>` : '<span class="s">nenhuma</span>'; },{html:1}),col('Observação',r=>r.obs)] },
 
   custos: { nome:'custo do equipamento', data:'data', campos:[
       {k:'data',l:'Data',t:'date',req:1},{k:'equipId',l:'Equipamento',t:'ref',ent:'equipamentos',filtro:()=>true,req:1},
@@ -818,13 +818,12 @@ ENT.atividades = { nome:'atividade diária', data:'data', manter:['fotos'], camp
     {k:'osArea',l:'Área (Lado AR / Lado Terra)',t:'selectf',ph:'Selecione a área…',op:()=>opcoesOS(),req:1},{k:'localOutro',l:'Área / local (quando for outro)',se:o=>o.osArea==='outro'},
     {k:'area',l:'Metragem (m²)',t:'number'},{k:'hIni',l:'Horário de início',t:'time'},{k:'hFim',l:'Horário de fim',t:'time'},
     {k:'status',l:'Status',t:'select',op:STATUS_ATV},{k:'qtdColab',l:'Qtd. de colaboradores',t:'number',step:'1'},
-    {k:'syncLA',l:'Atualizar o status da área no Lado AR / Terra',t:'select',op:['Sim','Não'],se:o=>!!o.osArea && o.osArea!=='outro'},
     {k:'obs',l:'Observação',t:'textarea'},{k:'fotos',l:'Fotos da atividade',t:'fotos'}],
   validar:o=>o.osArea==='outro' && !String(o.localOutro||'').trim() ? 'Informe a área / local.' : '',
   antesSalvar:o=>{ const a = areaDaOS(o.osArea); if(a){ o.numero = a.area; o.local = a.localizacao || ''; o.lado = LADOS[a._lado]; if(+a.metragem && !+o.area) o.area = a.metragem; } else { o.numero = ''; o.local = o.localOutro || ''; delete o.lado; } return o; },
   aoMudar:(f,o)=>{ ajustarFormOS(f, true); liberarM2(f); }, ajustarForm:f=>{ ajustarFormOS(f, false); liberarM2(f); fotosDoForm(f); },
-  preSalvar:(o, f)=>enviarFotosAtv(o, f), falhaSalvar:pre=>{ if(pre?.novas?.length) sb.storage.from(BUCKET_DOCS).remove(pre.novas); },
-  posSalvar:async (o, pre)=>{ if(pre?.remover?.length) sb.storage.from(BUCKET_DOCS).remove(pre.remover); return await sincronizarLA(o); },
+  preSalvar:async (o, f)=>{ const ant = o.id ? L('atividades').find(x=>x.id===o.id) : null; const r = await enviarFotosAtv(o, f); return { ...(r||{}), ant: ant ? { osArea:ant.osArea, status:ant.status } : null }; }, falhaSalvar:pre=>{ if(pre?.novas?.length) sb.storage.from(BUCKET_DOCS).remove(pre.novas); },
+  posSalvar:async (o, pre)=>{ if(pre?.remover?.length) sb.storage.from(BUCKET_DOCS).remove(pre.remover); return await sincronizarLA(o, pre?.ant); },
   extra:f=>{ const m = minutosAtv({hIni:f.hIni.value, hFim:f.hFim.value}); return `Duração: ${m?hhmm(m/60):'–'}`; },
   cols:[col('Data',r=>dataBR(r.data)),col('Turno',r=>r.turno),col('Lado',r=>r.lado||''),col('Área',r=>r.numero||''),col('Localização',r=>r.local),
     col('m²',r=>r.area?num(r.area,0):'',{n:1,tot:l=>num(soma(l,r=>r.area),0)}),col('Horário',r=>horarioAtv(r)),
@@ -1117,6 +1116,7 @@ async function excluir(k, id){
     if(usos){ alert(`Este cadastro é usado em ${usos} lançamento(s). Marque-o como ${k==='colaboradores'?'Desligado':k==='equipamentos'?'Inativo / Condenada':k==='coletores'?'Baixado':'Inativo'} em vez de excluir.`); return; }
   }
   if(!confirm('Excluir este registro?')) return;
+  const antesExc = k==='atividades' ? L(k).find(x=>x.id===id) : null;
   carregando(true);
   const { error } = await sb.from(TABELA).delete().eq('id', id);
   carregando(false);
@@ -1124,7 +1124,8 @@ async function excluir(k, id){
   const fotosRem = (k==='contratos' ? [] : (L(k).find(x=>x.id===id)?.fotos||[])).map(x=>x.path).filter(Boolean);
   if(fotosRem.length) sb.storage.from(BUCKET_DOCS).remove(fotosRem);
   if(k==='contratos') contratos = contratos.filter(x=>x.id!==id); else db[k] = L(k).filter(x=>x.id!==id);
-  toast('Excluído.'); renderTudo();
+  let msgLA = ''; if(antesExc?.osArea && antesExc.osArea!=='outro'){ try{ msgLA = await recalcularLA(antesExc.osArea, antesExc.data, true); }catch(e){ console.error(e); } }
+  toast('Excluído.'+(msgLA?' '+msgLA:'')); renderTudo();
 }
 
 /* ===================== FORMULÁRIOS GENÉRICOS ===================== */
@@ -1260,7 +1261,7 @@ function tabelaEnt(k){
   const E = ENT[k], l = E.mostrar ? listaEnt(k).filter(E.mostrar) : listaEnt(k), cab = E.cols, fs = (est.filtros ||= {})[k] ||= [];
   const passa = r => cab.every((c,i)=> !fs[i] || normF(textoCel(c,r)).includes(normF(fs[i])));
   const vis = l.filter(passa).length;
-  const linhas = l.map(r=>{ const cl = E.corLinha?.(r), st = (i, ult) => cl ? ` style="background:color-mix(in srgb, ${cl} ${ult?6:9}%, #fff)${i===0?`;box-shadow:inset 6px 0 0 ${cl}, inset -2px 0 0 #dfe4e1`:''}"` : ''; return `<tr ${passa(r)?'':'hidden'}>${cab.map((c,i)=>`<td class="${c.n?'num':''}"${st(i)}>${c.html?c.v(r):esc(c.v(r))}</td>`).join('')}<td${st(-1,1)}><button class="peq" data-editar="${k}|${r.id}">Editar</button> <button class="peq del" data-excluir="${k}|${r.id}">Excluir</button></td></tr>`; });
+  const linhas = l.map(r=>{ const cl = E.corLinha?.(r), st = (i, ult) => cl ? ` style="background:color-mix(in srgb, ${cl} ${ult?6:9}%, #fff)${i===0?`;box-shadow:inset 6px 0 0 ${cl}, inset -2px 0 0 #dfe4e1`:''}"` : ''; return `<tr ${passa(r)?'':'hidden'}>${cab.map((c,i)=>`<td class="${c.n?'num':''}"${st(i)}>${c.html?c.v(r):esc(c.v(r))}</td>`).join('')}<td${st(-1,1)}>${E.semAcoes?'':`<button class="peq" data-editar="${k}|${r.id}">Editar</button> <button class="peq del" data-excluir="${k}|${r.id}">Excluir</button>`}</td></tr>`; });
   if(l.length && cab.some(c=>c.tot)) linhas.push(`<tr class="total" ${fs.some(Boolean)?'hidden':''}>${cab.map((c,i)=>`<td class="${c.n?'num':''}">${c.tot?esc(c.tot(l)):(i===0?'Total ('+l.length+')':'')}</td>`).join('')}<td></td></tr>`);
   const opc = i => [...new Set(l.map(r=>textoCel(cab[i],r).replace(/\s+/g,' ').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')).slice(0,60);
   const filtros = l.length ? `<tr class="filtro">${cab.map((c,i)=>`<th><input type="search" data-fent="${k}" data-fcol="${i}" placeholder="Filtro" value="${esc(fs[i]||'')}" list="fl_${k}_${i}"><datalist id="fl_${k}_${i}">${opc(i).map(o=>`<option value="${esc(o)}">`).join('')}</datalist></th>`).join('')}
@@ -2933,7 +2934,10 @@ function telaLadoAr(k='ladoar'){
     <div class="faixas" style="margin-bottom:10px">${STATUS_LA.slice().reverse().map(s=>`<div><i style="background:${COR_LA[s]}"></i>${s}: <b>${porSt(s).length}</b> área(s) · ${num(m2(s),0)} m²</div>`).join('')}</div>` : '';
   return `<div class="card"><div class="filtros"><h2 style="margin:0">${LADOS[ladoLA]} – andamento do ciclo</h2><span style="flex:1"></span>
       ${opcoes?`<label style="flex-direction:row;align-items:center;gap:6px">Ciclo <select id="laCiclo">${opcoes}</select></label><button id="laNovoCiclo" title="Copia as áreas deste ciclo para o próximo mês, todas como Não executada">+ Novo ciclo</button><button class="pri" id="laPDF" title="Gera o relatório gerencial deste ciclo em PDF">📄 Gerar PDF</button>`:''}</div>
-    ${c ? kpis + barra + graficoLA(l, ini, fim) : '<p class="info">Cadastre as áreas do ciclo no formulário abaixo.</p>'}</div>` + telaEntidade(ladoLA);
+    ${c ? kpis + barra + graficoLA(l, ini, fim) : '<p class="info">Nenhuma área cadastrada no ciclo.</p>'}</div>
+    <div class="card"><div class="filtros"><span class="info" style="margin:0">🔒 <b>Somente consulta.</b> O status e a metragem de cada área são atualizados <b>automaticamente pelas Atividades diárias</b> (Operação → Atividades diárias): atividade <b>Finalizada</b> → área <b>Executada</b>; <b>Em execução</b> → <b>Em andamento</b>. Para corrigir, edite ou exclua a atividade diária.</span><span style="flex:1"></span><button data-csv="${ladoLA}">Exportar CSV</button></div>
+    <div class="tabela-wrap">${tabelaEnt(ladoLA)}</div></div>
+    ${!usuarioRestrito() ? `<details class="card"><summary style="cursor:pointer;font-weight:600">➕ Cadastrar nova área no ciclo (somente administrador)</summary><div style="margin-top:10px">${formHTML(ladoLA)}</div></details>` : ''}`;
 }
 // ===== Relatório gerencial do Lado AR em PDF (gerado no navegador) =====
 const brN = (v, d=0) => Number(v||0).toLocaleString('pt-BR',{minimumFractionDigits:d, maximumFractionDigits:d});
@@ -3112,16 +3116,32 @@ async function enviarAnexos(o, f, pasta, dataRef, k='anexos'){
   return { novas:enviados, remover:rem };
 }
 function colAnexos(k='anexos'){ return col('Evidências', r=>(r[k]||[]).map(x=>`<a href="#" data-veratest="${esc(x.path)}" title="${esc(x.nome||'')}">${icoArq(x.nome||x.path)}</a>`).join(' ') + ((r[k]||[]).length>1?` <span class="s">${r[k].length}</span>`:''), {html:1}); }
-// Finalizado → área "Executada"; Em execução → "Em andamento" (nunca rebaixa uma área já executada)
-async function sincronizarLA(o){
-  if(o.syncLA!=='Sim') return '';
-  const [k, cod] = String(o.osArea||'').split('|'); if(!LADOS[k]) return '';
-  const l = L(k).filter(x=>x.area===cod), r = l.find(x=>x.cicloIni<=o.data && o.data<=x.cicloFim) || l.find(x=>cicloLA(x)===cicloAtualLA(k)) || l[l.length-1]; if(!r) return '';
-  const novo = o.status==='Finalizado' ? 'Executada' : 'Em andamento', atual = r.status || 'Não executada';
-  if(atual===novo || (atual==='Executada' && novo==='Em andamento')) return '';
-  const x = { ...r, status:novo }; if(novo==='Executada' && !x.dataConclusao) x.dataConclusao = o.data;
+// Lado AR / Lado Terra são atualizados SOMENTE pelas Atividades diárias:
+// alguma atividade Finalizada no ciclo → "Executada"; só "Em execução" → "Em andamento"; sem atividade → "Não executada"
+const RANK_LA = { 'Não executada':0, 'Em andamento':1, 'Executada':2 };
+function areaLADaAtv(osArea, data){
+  const [k, cod] = String(osArea||'').split('|'); if(!LADOS[k]) return null;
+  const l = L(k).filter(x=>x.area===cod), r = l.find(x=>x.cicloIni<=data && data<=x.cicloFim) || l.find(x=>cicloLA(x)===cicloAtualLA(k)) || l[l.length-1];
+  return r ? { k, r } : null;
+}
+// completo = recalcula do zero (edição que tirou o "Finalizado", troca de área ou exclusão); senão só avança o status
+async function recalcularLA(osArea, data, completo){
+  const a = areaLADaAtv(osArea, data); if(!a) return ''; const { k, r } = a;
+  const atvs = L('atividades').filter(x=>x.osArea===osArea && x.data>=(r.cicloIni||'') && x.data<=(r.cicloFim||'9999')), fin = atvs.filter(x=>x.status==='Finalizado');
+  const novo = fin.length ? 'Executada' : atvs.length ? 'Em andamento' : 'Não executada', atual = r.status || 'Não executada';
+  if(!completo && RANK_LA[novo] <= RANK_LA[atual]) return '';
+  const dc = fin.length ? fin.map(x=>x.data).sort()[0] : '';
+  if(novo===atual && (novo!=='Executada' || r.dataConclusao===dc)) return '';
+  const x = { ...r, status:novo }; if(novo==='Executada'){ x.dataConclusao = dc; } else { x.metragemFinal = ''; }
   await gravar(k, ajustarLA(x));
-  return `Salvo! ${r.area} marcada como "${novo}" no ${LADOS[k]}.`;
+  return `${r.area} agora está "${novo}" no ${LADOS[k]}.`;
+}
+async function sincronizarLA(o, ant){
+  const msgs = [];
+  if(ant && ant.osArea && ant.osArea!==o.osArea) msgs.push(await recalcularLA(ant.osArea, o.data, true));
+  const tirouFinal = ant && ant.osArea===o.osArea && ant.status==='Finalizado' && o.status!=='Finalizado';
+  if(o.osArea && o.osArea!=='outro') msgs.push(await recalcularLA(o.osArea, o.data, tirouFinal));
+  const m = msgs.filter(Boolean); return m.length ? 'Salvo! '+m.join(' ') : '';
 }
 function filtroAtv(){ return est.atv ||= { de:addDias(hoje(),-1), ate:hoje(), turno:'', lado:'' }; }
 const ordemAtv = r => `${r.data}|${r.turno==='Noturno' && (r.hIni||'') < '12:00' ? '1' : '0'}${r.hIni||''}`;
