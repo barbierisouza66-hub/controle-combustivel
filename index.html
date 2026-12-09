@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '15.6';
+const VERSAO = '15.7';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1029,7 +1029,7 @@ const salOculto = c => !!c && !!regraSal()?.colabs?.includes(c.id);
 const semReceita = () => { const a = acessoDe(contrato); return !!a && !(a.modulos||[]).includes('receita'); };
 const MODULOS_ACESSO = [['combustivel','Operação'],['chamados','Chamados (Áreas verdes)'],['rh','RH'],['equipamentos','Controle de Equipamentos'],['receita','Receita / Contrato'],['plano','Plano de ação'],['cadastros','Cadastros'],['geral','Visão geral']];
 // Ordem de preenchimento (contratos de gerenciamento de resíduos – ex.: Nestlé): Guia → Cadastros → RH → Operação → Containers → Equipamentos → Receita → Plano de ação → Visão geral
-const ICONE_MOD = { guia:'📘', geral:'📊', combustivel:'🏭', rh:'👥', equipamentos:'🚛', containers:'🛢️', receita:'💰', plano:'🎯', cadastros:'🗂️', chamados:'🌿' };
+const ICONE_MOD = { guia:'📘', geral:'📊', combustivel:'🏭', rh:'👥', equipamentos:'🚛', containers:'🛢️', receita:'💰', plano:'🎯', cadastros:'🗂️', chamados:'📋' };
 // Ordem por relevância / preenchimento no contrato de Áreas verdes (ABV): Cadastros → Operação → Chamados → RH → Equipamentos → Receita → Plano de ação → Visão geral
 const ORDEM_MODS_AV = ['cadastros','combustivel','chamados','rh','equipamentos','containers','receita','plano','geral'];
 const ORDEM_MODS_COL = ['guia','cadastros','rh','combustivel','containers','equipamentos','receita','plano','geral'];
@@ -2294,7 +2294,7 @@ function telaChamados(){
   const D = dadosChamados(), legenda = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12.5px"><span class="s">Cores:</span>${['Aberto','Em atendimento','Aguardando contratante','Atrasado','Concluído','Cancelado'].map(tagCham).join('')}</div>`;
   const F = est.chFiltro || 'abertos';
   const kp = `<div class="kpis">${kpi('Chamados em aberto', D.abertos.length, `${D.abertos.filter(r=>/Urgente|Alta/.test(r.prioridade||'')).length} urgente(s) / alta`)}${kpi('Atrasados', `<span style="color:${D.atras.length?'#b42318':'inherit'}">${D.atras.length}</span>`, D.atras.length?'prazo vencido sem conclusão':'nenhum atrasado')}${kpi('Abertos no mês', D.novos.length, mesBR(D.m))}${kpi('Concluídos no mês', D.concl.length, D.pctPrazo===null?'':`${num(D.pctPrazo,0)}% dentro do prazo`)}${kpi('Tempo médio de atendimento', D.tm===null?'—':tempoTxt(D.tm), 'da abertura à conclusão')}</div>`;
-  return kp + `<div class="card"><h2>🌿 Novo chamado da contratante</h2><p class="info" style="margin:0 0 8px">Lance aqui cada chamado aberto pela contratante, com o <b>número do chamado</b> que ela informou. Acompanhe a situação: <b>Aberto</b> → <b>Em atendimento</b> → <b>Concluído</b>. Se o prazo passar sem conclusão, o chamado aparece como <b>Atrasado</b> (vermelho). Ao concluir, informe a data/hora, o que foi feito e anexe as fotos de antes e depois. Para atualizar um chamado, clique em <b>Editar</b> na lista abaixo.</p>${formHTML('chamados')}</div>
+  return kp + `<div class="card"><h2>📋 Novo chamado da contratante</h2><p class="info" style="margin:0 0 8px">Lance aqui cada chamado aberto pela contratante, com o <b>número do chamado</b> que ela informou. Acompanhe a situação: <b>Aberto</b> → <b>Em atendimento</b> → <b>Concluído</b>. Se o prazo passar sem conclusão, o chamado aparece como <b>Atrasado</b> (vermelho). Ao concluir, informe a data/hora, o que foi feito e anexe as fotos de antes e depois. Para atualizar um chamado, clique em <b>Editar</b> na lista abaixo.</p>${formHTML('chamados')}</div>
     <div class="card"><div class="filtros"><label style="flex-direction:row;align-items:center;gap:6px">Mostrar <select id="chFiltro"><option value="abertos" ${F==='abertos'?'selected':''}>Em aberto (${D.abertos.length})</option><option value="concluidos" ${F==='concluidos'?'selected':''}>Concluídos / cancelados (${D.l.length-D.abertos.length})</option><option value="todos" ${F==='todos'?'selected':''}>Todos (${D.l.length})</option></select></label><span style="flex:1"></span>${legenda}<button data-csv="chamados">Exportar CSV</button></div>
     <div class="tabela-wrap">${tabelaEnt('chamados')}</div></div>`;
 }
