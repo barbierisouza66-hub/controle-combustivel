@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '16.0';
+const VERSAO = '16.1';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -3149,8 +3149,14 @@ function atividadesRel(){
   const F = filtroAtv();
   return L('atividades').filter(r=>(!F.de || r.data>=F.de) && (!F.ate || r.data<=F.ate) && (!F.turno || r.turno===F.turno) && (!F.lado || r.lado===F.lado)).sort((a,b)=>ordemAtv(a).localeCompare(ordemAtv(b)));
 }
+function cicloAtvHTML(F){
+  const ks = ['ladoar','ladoterra'].filter(k=>!F.lado || LADOS[k]===F.lado).filter(k=>posicaoLA(k)); if(!ks.length) return '';
+  return `<div style="font-weight:600;margin:14px 0 4px">🔄 Posição do ciclo <span class="s" style="font-weight:400">(mesmos números das abas Lado AR e Lado Terra)</span></div>
+    <div class="tabela-wrap"><table><thead><tr><th>Lado</th><th>Ciclo</th><th class="num">Executadas</th><th class="num">Em andamento</th><th class="num">Não executadas</th><th class="num">Total do ciclo</th><th class="num">% executado</th></tr></thead><tbody>${ks.map(k=>{ const P = posicaoLA(k);
+      return `<tr><td><b>${LADOS[k]}</b></td><td>${rotuloCicloLA(P.c).split(' (')[0]}</td><td class="num" style="color:#1f6f4a;font-weight:600">${P.exec.length} · ${num(P.mExec,0)} m²</td><td class="num" style="color:#d97706">${P.and.length} · ${num(P.mAnd,0)} m²</td><td class="num" style="color:#b42318">${P.nao.length} · ${num(P.mNao,0)} m²</td><td class="num">${P.l.length} · ${num(P.prev,0)} m²</td><td class="num"><b>${P.prev?num(P.mExec/P.prev*100,1)+'%':'—'}</b></td></tr>`; }).join('')}</tbody></table></div>`;
+}
 function telaAtividades(){
-  const F = filtroAtv(), l = atividadesRel(), fin = l.filter(r=>r.status==='Finalizado'), exe = l.filter(r=>r.status!=='Finalizado');
+  const F = filtroAtv(), l = atividadesRel(), G = areasAtv(l), fin = G.filter(r=>r.status==='Finalizado'), exe = G.filter(r=>r.status!=='Finalizado');
   const sel = (id, ops, v) => `<select id="${id}">${ops.map(([x,t])=>`<option value="${x}" ${x===v?'selected':''}>${t}</option>`).join('')}</select>`;
   return `<div class="card"><h2>Relatório gerencial – Atividades diárias</h2>
     <p class="info">Lance abaixo cada área trabalhada no dia/noite (com horário, status e fotos). Depois escolha o período e clique em <b>Gerar PDF</b> para enviar ao contratante.</p>
@@ -3158,8 +3164,9 @@ function telaAtividades(){
       <label style="flex-direction:row;align-items:center;gap:6px">Turno ${sel('atvTurno', [['','Todos'],['Noturno','Noturno'],['Diurno','Diurno']], F.turno)}</label>
       <label style="flex-direction:row;align-items:center;gap:6px">Lado ${sel('atvLado', [['','Todos'],['Lado AR','Lado AR'],['Lado Terra','Lado Terra']], F.lado)}</label>
       <span style="flex:1"></span><label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="atvFotos" checked> Incluir fotos</label><button class="pri" id="atvPDF" ${l.length?'':'disabled'}>📄 Gerar PDF</button></div>
-    <div class="kpis" style="margin-top:10px">${kpi('Áreas atendidas', l.length, [['Lado AR'],['Lado Terra']].map(([x])=>`${l.filter(r=>r.lado===x).length} ${x}`).join(' · '))}${kpi('Metragem trabalhada', num(soma(l,r=>r.area),0)+' m²')}
-      ${kpi('Finalizadas', fin.length, num(soma(fin,r=>r.area),0)+' m²')}${kpi('Em execução', exe.length, num(soma(exe,r=>r.area),0)+' m²')}${kpi('Fotos', soma(l,r=>(r.fotos||[]).length))}</div>
+    <div style="font-weight:600;margin:12px 0 4px">📅 No período escolhido <span class="s" style="font-weight:400">(cada área conta uma vez, mesmo se trabalhada em vários dias · ${l.length} lançamento(s))</span></div>
+    <div class="kpis">${kpi('Áreas atendidas', G.length, [['Lado AR'],['Lado Terra']].map(([x])=>`${G.filter(r=>r.lado===x).length} ${x}`).join(' · '))}${kpi('Metragem trabalhada', num(soma(G,r=>r.area),0)+' m²')}
+      ${kpi('Finalizadas', fin.length, num(soma(fin,r=>r.area),0)+' m²')}${kpi('Em execução', exe.length, num(soma(exe,r=>r.area),0)+' m²')}${kpi('Fotos', soma(l,r=>(r.fotos||[]).length))}</div>${cicloAtvHTML(F)}
     ${l.length?'':'<p class="info" style="margin:8px 0 0">Nenhuma atividade neste período/filtro.</p>'}</div>` + telaEntidade('atividades');
 }
 function prepAtividades(){
@@ -3176,17 +3183,30 @@ async function recortarFoto(blob, W=480, H=360){
   cv.getContext('2d').drawImage(bmp, (bmp.width-sw)/2, (bmp.height-sh)/2, sw, sh, 0, 0, W, H); bmp.close?.();
   return cv.toDataURL('image/jpeg', 0.8);
 }
+// Cada área conta UMA vez no período (mesmo trabalhada em vários dias): Finalizada se teve alguma atividade "Finalizado"
+function areasAtv(l){
+  const m = new Map();
+  l.forEach(r=>{ const k = r.osArea && r.osArea!=='outro' ? r.osArea : (r.numero || r.local || r.id); const g = m.get(k) || { lado:r.lado, numero:r.numero, area:0, status:'Em execução' };
+    g.area = Math.max(+g.area||0, +r.area||0); if(r.status==='Finalizado') g.status = 'Finalizado'; m.set(k, g); });
+  return [...m.values()];
+}
+// Posição do ciclo – MESMA conta das abas Lado AR / Lado Terra
+function posicaoLA(k){
+  const c = cicloAtualLA(k); if(!c) return null; const l = L(k).filter(r=>cicloLA(r)===c), por = s => l.filter(r=>(r.status||'Não executada')===s);
+  const exec = por('Executada'), and = por('Em andamento'), nao = por('Não executada');
+  return { c, l, exec, and, nao, prev:soma(l,r=>r.metragem), mExec:soma(exec,r=>+r.metragemFinal||+r.metragem), mAnd:soma(and,r=>r.metragem), mNao:soma(nao,r=>r.metragem) };
+}
 function relatorioAtvHTML(l, imgs){
   const F = filtroAtv(), verde='#1f6f4a', lar='#d97706', mut='#5f6b65';
   const periodo = !F.de && !F.ate ? 'todo o período' : F.de===F.ate ? dataBR(F.de) : `${dataBR(F.de)||'início'} a ${dataBR(F.ate)||'hoje'}`;
-  const fin = l.filter(r=>r.status==='Finalizado'), exe = l.filter(r=>r.status!=='Finalizado'), m2 = x => soma(x, r=>r.area), min = soma(l, minutosAtv), hh = soma(l, r=>minutosAtv(r)/60*(+r.qtdColab||0));
+  const G = areasAtv(l), fin = G.filter(r=>r.status==='Finalizado'), exe = G.filter(r=>r.status!=='Finalizado'), m2 = x => soma(x, r=>r.area), min = soma(l, minutosAtv), hh = soma(l, r=>minutosAtv(r)/60*(+r.qtdColab||0));
   const box = (t,v,s,cor='#1d2420') => `<td style="width:25%;padding:0 4px"><div style="border:1px solid #dfe4e1;border-radius:6px;padding:7px 9px"><div style="font-size:10px;color:${mut}">${t}</div><div style="font-size:19px;font-weight:700;color:${cor};margin:2px 0">${v}</div><div style="font-size:9.5px;color:${mut}">${s}</div></div></td>`;
   const th = `style="background:${verde};color:#fff;text-align:left;padding:4px 6px;font-size:10px"`;
   const stTag = st => `<span style="color:${st==='Finalizado'?verde:lar};font-weight:700">${esc(st||'')}</span>`;
-  const lados = ['Lado AR','Lado Terra','Outros'].map(x=>[x, l.filter(r=>(r.lado||'Outros')===x)]).filter(([,v])=>v.length);
+  const lados = ['Lado AR','Lado Terra','Outros'].map(x=>[x, G.filter(r=>(r.lado||'Outros')===x)]).filter(([,v])=>v.length);
   const resumoLado = lados.map(([x,v])=>`<tr><td><b>${x}</b></td><td style="text-align:right">${v.length}</td><td style="text-align:right">${brN(m2(v))}</td><td style="text-align:right">${v.filter(r=>r.status==='Finalizado').length}</td><td style="text-align:right">${v.filter(r=>r.status!=='Finalizado').length}</td></tr>`).join('');
-  const ciclo = ['ladoar','ladoterra'].map(k=>{ const c = cicloAtualLA(k); if(!c) return ''; const a = L(k).filter(r=>cicloLA(r)===c), prev = soma(a,r=>r.metragem), ex = a.filter(r=>r.status==='Executada'), mE = soma(ex,r=>+r.metragemFinal||+r.metragem);
-    return `<tr><td><b>${LADOS[k]}</b></td><td>${rotuloCicloLA(c).split(' (')[0]}</td><td style="text-align:right">${ex.length} de ${a.length}</td><td style="text-align:right">${brN(mE)} de ${brN(prev)} m²</td><td style="text-align:right;font-weight:700;color:${verde}">${prev?brN(mE/prev*100,1)+'%':'—'}</td></tr>`; }).join('');
+  const ciclo = ['ladoar','ladoterra'].filter(k=>!F.lado || LADOS[k]===F.lado).map(k=>{ const P = posicaoLA(k); if(!P) return '';
+    return `<tr><td><b>${LADOS[k]}</b></td><td>${rotuloCicloLA(P.c).split(' (')[0]}</td><td style="text-align:right;color:${verde};font-weight:700">${P.exec.length} · ${brN(P.mExec)} m²</td><td style="text-align:right;color:${lar}">${P.and.length} · ${brN(P.mAnd)} m²</td><td style="text-align:right;color:#b42318">${P.nao.length} · ${brN(P.mNao)} m²</td><td style="text-align:right">${P.l.length} · ${brN(P.prev)} m²</td><td style="text-align:right;font-weight:700;color:${verde}">${P.prev?brN(P.mExec/P.prev*100,1)+'%':'—'}</td></tr>`; }).join('');
   const linhas = l.map(r=>`<tr><td>${dataBR(r.data).slice(0,5)}</td><td>${esc(r.turno||'')}</td><td>${esc(r.lado||'')}</td><td style="font-weight:700">${esc(r.numero||'')}</td><td>${esc(r.local||'')}</td><td style="text-align:right">${r.area?brN(r.area):''}</td><td style="white-space:nowrap">${horarioAtv(r)}</td><td>${stTag(r.status)}</td></tr>`).join('');
   const blocos = l.map(r=>{ const fs = imgs[r.id]||[], titulo = [r.numero, r.local].filter(Boolean).join(' – ') || 'Atividade';
     const cab = (cont) => `<div style="font-size:11.5px;font-weight:700;margin-bottom:5px">${esc(titulo)}${cont?' <span style="color:'+mut+';font-weight:400">(continuação)</span>':''}</div>
@@ -3200,14 +3220,14 @@ function relatorioAtvHTML(l, imgs){
   return `<div id="relAtv" style="width:760px;"><style>#relAtv td,#relAtv th{padding:3px 6px;text-transform:none;letter-spacing:0;font-weight:inherit;vertical-align:middle;border-bottom:1px solid #e6e9e7}#relAtv table.semlinha td{border:none}#relAtv .relTab td{font-size:9.5px}#relAtv .relTab th{font-weight:700}</style><div style="width:760px;box-sizing:border-box;padding:10px 18px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff">
     <div style="border-top:3px solid ${verde};padding-top:10px"><div style="font-size:22px;font-weight:700">Relatório Gerencial – Atividades Diárias</div>
     <div style="font-size:11.5px;color:${mut};margin-top:3px">Contrato ${esc(contrato.nome)} · Período: ${periodo}${F.turno?' · Turno '+F.turno.toLowerCase():''}${F.lado?' · '+F.lado:''} · Emitido em ${dataBR(hoje())}</div></div>
-    <table class="semlinha" style="width:100%;border-collapse:separate;margin:12px -4px 8px"><tr>${box('Áreas atendidas', l.length, lados2)}${box('Metragem trabalhada', brN(m2(l))+' m²', min?'Tempo de serviço: '+hhmm(min/60):'')}${box('Finalizadas', fin.length, brN(m2(fin))+' m²', verde)}${box('Em execução', exe.length, brN(m2(exe))+' m²', lar)}</tr></table>
+    <table class="semlinha" style="width:100%;border-collapse:separate;margin:12px -4px 8px"><tr>${box('Áreas atendidas', G.length, lados2)}${box('Metragem trabalhada', brN(m2(G))+' m²', min?'Tempo de serviço: '+hhmm(min/60):'')}${box('Finalizadas', fin.length, brN(m2(fin))+' m²', verde)}${box('Em execução', exe.length, brN(m2(exe))+' m²', lar)}</tr></table>
     <div style="font-size:14px;font-weight:700;margin:12px 0 4px">Resumo</div>
-    <p style="font-size:11.5px;line-height:1.5;margin:0">No período de ${periodo}${F.turno?', turno '+F.turno.toLowerCase():''}, ${l.length===1?'foi atendida <b>1 área</b>':`foram atendidas <b>${l.length} áreas</b>`} (${lados2}), somando <b>${brN(m2(l))} m²</b>. ${fin.length===1?'<b>1 foi finalizada</b>':`<b>${fin.length} foram finalizadas</b>`} (${brN(m2(fin))} m²)${exe.length?` e ${exe.length===1?'<b>1 segue em execução</b>':`<b>${exe.length} seguem em execução</b>`} (${brN(m2(exe))} m²)`:''}.${min?` O tempo total de serviço registrado foi de ${hhmm(min/60)}${hh?`, com ${brN(hh,1)} homem-hora`:''}.`:''}</p>
+    <p style="font-size:11.5px;line-height:1.5;margin:0">No período de ${periodo}${F.turno?', turno '+F.turno.toLowerCase():''}, ${G.length===1?'foi atendida <b>1 área</b>':`foram atendidas <b>${G.length} áreas</b>`} (${lados2}), somando <b>${brN(m2(G))} m²</b>. ${fin.length===1?'<b>1 foi finalizada</b>':`<b>${fin.length} foram finalizadas</b>`} (${brN(m2(fin))} m²)${exe.length?` e ${exe.length===1?'<b>1 segue em execução</b>':`<b>${exe.length} seguem em execução</b>`} (${brN(m2(exe))} m²)`:''}.${min?` O tempo total de serviço registrado foi de ${hhmm(min/60)}${hh?`, com ${brN(hh,1)} homem-hora`:''}.`:''}</p>
     ${lados.length>1?`<table class="relTab" style="border-collapse:collapse;margin-top:8px;font-size:9.5px"><thead><tr><th ${th}>Lado</th><th ${th}>Áreas</th><th ${th}>m²</th><th ${th}>Finalizadas</th><th ${th}>Em execução</th></tr></thead><tbody>${resumoLado}</tbody></table>`:''}
-    ${ciclo?`<div style="font-size:14px;font-weight:700;margin:14px 0 4px">Posição do ciclo de roçada</div><table class="relTab" style="border-collapse:collapse;font-size:9.5px"><thead><tr><th ${th}>Lado</th><th ${th}>Ciclo</th><th ${th}>Áreas executadas</th><th ${th}>Metragem executada</th><th ${th}>% do ciclo</th></tr></thead><tbody>${ciclo}</tbody></table>`:''}
+    ${ciclo?`<div style="font-size:14px;font-weight:700;margin:14px 0 4px">Posição do ciclo de roçada</div><table class="relTab" style="border-collapse:collapse;font-size:9.5px"><thead><tr><th ${th}>Lado</th><th ${th}>Ciclo</th><th ${th}>Executadas</th><th ${th}>Em andamento</th><th ${th}>Não executadas</th><th ${th}>Total do ciclo</th><th ${th}>% executado</th></tr></thead><tbody>${ciclo}</tbody></table>`:''}
     <div style="font-size:14px;font-weight:700;margin:14px 0 4px">Atividades realizadas</div>
     <table style="width:100%;border-collapse:collapse;font-size:9.5px" class="relTab"><thead><tr><th ${th}>Data</th><th ${th}>Turno</th><th ${th}>Lado</th><th ${th}>Área</th><th ${th}>Localização</th><th ${th}>m²</th><th ${th}>Horário</th><th ${th}>Status</th></tr></thead>
-      <tbody>${linhas}<tr style="background:#f3f5f4;font-weight:700"><td>Total</td><td></td><td></td><td></td><td></td><td style="text-align:right">${brN(m2(l))}</td><td>${min?hhmm(min/60):''}</td><td></td></tr></tbody></table>
+      <tbody>${linhas}<tr style="background:#f3f5f4;font-weight:700"><td>Total</td><td></td><td></td><td></td><td></td><td style="text-align:right">${brN(m2(G))}</td><td>${min?hhmm(min/60):''}</td><td></td></tr></tbody></table>
     <div class="html2pdf__page-break"></div>
     <div style="border-top:3px solid ${verde};padding-top:10px;font-size:14px;font-weight:700;margin-bottom:8px">Registro fotográfico</div>
     ${blocos}
