@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '15.7';
+const VERSAO = '15.8';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -413,6 +413,7 @@ const vencidaRec = r => valRec(r)>0 && r.status==='Faturada' && r.vencimento && 
 const MOTIVOS_IMP = ['Mau tempo / chuva','Falta de equipamento','Equipamento quebrado / em manutenção','Outro'];
 const PERIODOS_IMP = ['Dia inteiro','Meio período','Parcial (informar horas)'];
 const motivoEquip = o => /equipamento/i.test(o.motivo||'');
+function horasIniFim(a, b){ if(!a || !b) return 0; const m = x => { const [h, mi] = String(x).split(':').map(Number); return h*60+(mi||0); }; let d = m(b)-m(a); if(d<0) d += 1440; return d/60; }
 const horasImp = r => r.periodo==='Parcial (informar horas)' ? (+r.horas||0) : r.periodo==='Meio período' ? jornada()/2 : jornada();
 const DESTINOS_POSTO = ['Estoque (galões das roçadeiras)','Direto no veículo'];
 const OPT_COMB = ['Gasolina','Mistura 2T','Diesel S10','Diesel S500','Etanol','GLP','Elétrico','Não se aplica'];
@@ -729,12 +730,16 @@ const ENT = {
 
   improdutividade: { nome:'dia de improdutividade', data:'data', ordem:(a,b)=>String(b.data).localeCompare(String(a.data)), campos:[
       {k:'data',l:'Data',t:'date',req:1},{k:'motivo',l:'Motivo da parada',t:'select',op:MOTIVOS_IMP},{k:'periodo',l:'Período parado',t:'select',op:PERIODOS_IMP},
-      {k:'horas',l:'Horas paradas',t:'number',step:'0.25',se:o=>o.periodo==='Parcial (informar horas)'},
+      {k:'horaIni',l:'Hora que parou (início)',t:'time'},{k:'horaFim',l:'Hora que voltou (fim)',t:'time'},
+      {k:'horas',l:'Horas paradas (calcula sozinho pelo início e fim)',t:'number',step:'0.01',se:o=>o.periodo==='Parcial (informar horas)'},
       {k:'equipId',l:'Equipamento',t:'ref',ent:'equipamentos',filtro:()=>true,se:o=>motivoEquip(o)},
       {k:'lado',l:'Frente afetada',t:'select',op:['Lado AR','Lado Terra','Lado AR e Lado Terra']},{k:'qtdColab',l:'Colaboradores parados',t:'number',step:'1'},
       {k:'obs',l:'Descrição (o que aconteceu)',t:'textarea'}],
-    validar:o=>o.periodo==='Parcial (informar horas)' && !(+o.horas>0) ? 'Informe quantas horas ficaram parados.' : '',
-    cols:[col('Data',r=>dataBR(r.data)),col('Dia',r=>r.data?['dom','seg','ter','qua','qui','sex','sáb'][new Date(r.data+'T12:00:00').getDay()]:''),col('Motivo',r=>tag(r.motivo||'', /chuva/i.test(r.motivo)?'n':motivoEquip(r)?'d':'w'),{html:1}),col('Período',r=>r.periodo),
+    validar:o=>{ if(!!o.horaIni !== !!o.horaFim) return 'Informe a hora de início e a hora de fim da parada (as duas).'; if(o.horaIni && o.horaIni===o.horaFim) return 'A hora de fim deve ser diferente da hora de início.'; return o.periodo==='Parcial (informar horas)' && !(+o.horas>0) && !o.horaIni ? 'Informe quantas horas ficaram parados (ou o início e o fim da parada).' : ''; },
+    antesSalvar:o=>{ const h = horasIniFim(o.horaIni, o.horaFim); if(h){ o.horas = String(Math.round(h*100)/100); if(o.periodo!=='Parcial (informar horas)') o.periodo = 'Parcial (informar horas)'; } return o; },
+    aoMudar:f=>{ const e = f.elements, h = horasIniFim(e.horaIni?.value, e.horaFim?.value); if(h){ if(e.periodo && e.periodo.value!=='Parcial (informar horas)'){ e.periodo.value='Parcial (informar horas)'; e.periodo.dispatchEvent(new Event('change',{bubbles:true})); } if(e.horas) e.horas.value = String(Math.round(h*100)/100); } },
+    extra:f=>{ const h = horasIniFim(f.horaIni?.value, f.horaFim?.value); return h ? `Tempo parado: ${hhmm(h)}${f.horaFim.value<f.horaIni.value?' (passou da meia-noite)':''}` : ''; },
+    cols:[col('Data',r=>dataBR(r.data)),col('Dia',r=>r.data?['dom','seg','ter','qua','qui','sex','sáb'][new Date(r.data+'T12:00:00').getDay()]:''),col('Motivo',r=>tag(r.motivo||'', /chuva/i.test(r.motivo)?'n':motivoEquip(r)?'d':'w'),{html:1}),col('Período',r=>r.periodo),col('Início – fim',r=>r.horaIni&&r.horaFim?`${r.horaIni} às ${r.horaFim}`:''),
       col('Horas paradas',r=>hhmm(horasImp(r)),{n:1,tot:l=>hhmm(soma(l,horasImp))}),col('Frente',r=>r.lado),col('Equipamento',r=>r.equipId?nomeEquip(r.equipId):''),
       col('Colab. parados',r=>r.qtdColab||'',{n:1}),col('Homem-hora perdido',r=>+r.qtdColab?num(horasImp(r)*r.qtdColab):'',{n:1,tot:l=>num(soma(l,r=>horasImp(r)*(+r.qtdColab||0)))})] },
 
@@ -2280,7 +2285,7 @@ const agoraDT = () => { const d = new Date(); d.setMinutes(d.getMinutes()-d.getT
 function statusCham(r){ const s = r.status || 'Aberto'; if(FECH_CHAMADO.includes(s)) return s; return r.prazo && new Date(r.prazo) < new Date() ? 'Atrasado' : s; }
 const ordCham = r => ({ 'Atrasado':0, 'Aberto':1, 'Em atendimento':2, 'Aguardando contratante':3, 'Concluído':4, 'Cancelado':5 })[statusCham(r)] ?? 6;
 const tagCham = r => { const s = typeof r==='string' ? r : statusCham(r); return `<span class="tag" style="background:${COR_CHAMADO[s]};color:#fff;font-weight:600;white-space:nowrap">${esc(s)}</span>`; };
-const tempoTxt = h => { if(!(h>0)) return '0 h'; if(h<24) return hhmm(h)+' h'; const d = Math.floor(h/24), r = Math.round(h-d*24); return `${d} dia${d>1?'s':''}${r?` e ${r} h`:''}`; };
+const tempoTxt = h => { if(!(h>0)) return '0 h'; if(h<24) return hhmm(h); const d = Math.floor(h/24), r = Math.round(h-d*24); return `${d} dia${d>1?'s':''}${r?` e ${r} h`:''}`; };
 const uniqCh = k => [...new Set(L('chamados').map(r=>String(r[k]||'').trim()).filter(Boolean))].sort();
 function locaisCham(){ const l = []; ['ladoar','ladoterra'].forEach(k=>L(k).forEach(r=>{ if(r.area) l.push(`${r.area}${r.localizacao?' – '+r.localizacao:''}`); })); return [...new Set([...uniqCh('local'), ...l])]; }
 function dadosChamados(){
