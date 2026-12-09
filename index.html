@@ -345,7 +345,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '18.9';
+const VERSAO = '19.0';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -2454,81 +2454,122 @@ function guiaABVHTML(imprimir){
   const dica = t => `<div class="dicaG">💡 ${t}</div>`, aviso = t => `<div class="dicaG at">⚠️ ${t}</div>`;
   const tela = (ic, titulo, mod, aba, quem, quando, corpo) => `<details class="telaG" ${imprimir?'open':''}><summary>${ic} <b>${titulo}</b> <span class="s">· ${quem} · ${quando}</span></summary><div class="corpoG">${imprimir?'':`<div style="margin:2px 0 6px">${ir(mod, aba, 'Abrir esta tela →')}</div>`}${corpo}</div></details>`;
   const campos = l => `<table class="camposG"><thead><tr><th>Campo</th><th>O que colocar</th></tr></thead><tbody>${l.map(([c,t])=>`<tr><td><b>${c}</b></td><td>${t}</td></tr>`).join('')}</tbody></table>`;
-  const PT = posicaoLA('ladoterra'), PA = posicaoLA('ladoar'), hj = hoje(), atvHoje = L('atividades').filter(r=>r.data<=hj && (r.dataFim||r.data)>=hj).length;
+  const comoFazer = l => `<p style="margin:6px 0 2px"><b>Passo a passo:</b></p><ol>${l.map(x=>`<li>${x}</li>`).join('')}</ol>`;
+  const hj = hoje(), atvHoje = L('atividades').filter(r=>r.data<=hj && (r.dataFim||r.data)>=hj).length;
   const chAbertos = L('chamados').filter(r=>!FECH_CHAMADO.includes(statusCham(r))).length;
   return `<div class="guia">
-  <p class="info" style="margin-top:0">Este guia explica <b>o que preencher, em que ordem e como preencher cada tela</b> no contrato <b>${esc(contrato.nome)}</b> (roçada e áreas verdes). Se você nunca usou o sistema, leia a <b>Parte 1</b> e depois siga a rotina das Partes 2 a 4. A <b>Parte 5</b> explica cada tela campo por campo${imprimir?'':' (clique no título para abrir)'} e a <b>Parte 6</b> responde as dúvidas mais comuns.</p>
+  <p class="info" style="margin-top:0">Este guia explica <b>o que preencher, em que ordem e como preencher cada tela</b> no contrato <b>${esc(contrato.nome)}</b> (roçada e áreas verdes). Foi feito para que <b>qualquer pessoa, mesmo sem nunca ter usado o sistema</b>, consiga lançar as informações corretamente. Leia a <b>Parte 1</b> com calma, siga a <b>rotina das Partes 3 e 4</b> e use a <b>Parte 5</b> como consulta: ela explica cada tela campo por campo${imprimir?'':' (clique no título para abrir)'}. A <b>Parte 6</b> responde as dúvidas mais comuns.</p>
   <div class="legG">
     <div><b class="passo">1</b>, <b class="passo">2</b>, <b class="passo">3</b>… no menu de cima = ordem de preenchimento</div>
-    <div>Campo com <b>*</b> = obrigatório · <b>Mês</b> no topo = mês que as telas mostram</div>
-    <div><b>Atualizar</b> (botão no topo) = traz o que outras pessoas lançaram</div>
-    <div>As abas da <b>Operação</b> estão separadas por grupo: 📊 Acompanhamento · 🌿 Roçada · ⛽ Combustível e insumos · ⛔ Paradas</div>
+    <div>Campo com <b>*</b> = obrigatório (sem ele o sistema não salva)</div>
+    <div><b>Mês</b> no topo = mês que as telas mostram · <b>Atualizar</b> = traz o que outras pessoas lançaram</div>
+    <div>Abas da <b>Operação</b> em grupos: 📊 Acompanhamento · 🌿 Roçada · ⛽ Combustível e insumos · ⛔ Paradas</div>
   </div>
-  ${imprimir?'':`<div class="kpis" style="margin:8px 0">${kpi('Lado Terra – executadas', PT?`${PT.exec.length} de ${PT.l.length}`:'—', PT?num(PT.mExec,0)+' m²':'')}${kpi('Lado AR – executadas', PA?`${PA.exec.length} de ${PA.l.length}`:'—', PA?num(PA.mExec,0)+' m²':'')}${kpi('Atividades lançadas hoje', atvHoje, atvHoje?'':'lance o que foi feito hoje')}${kpi('Chamados em aberto', chAbertos)}</div>`}
+  ${imprimir?'':`<div class="kpis" style="margin:8px 0">${kpi('Atividades lançadas hoje', atvHoje, atvHoje?'continue lançando o que for feito':'lance o que foi feito hoje')}${kpi('Chamados em aberto', chAbertos, chAbertos?'acompanhe até concluir':'nenhum pendente')}</div>`}
 
-  <h3>Parte 1 – Primeiros passos</h3>
-  ${passo('A', 'Entrar e escolher o contrato', `<ol><li>Abra <b>${esc(location.origin)}</b> no navegador (computador ou celular) e entre com seu e-mail e senha.</li><li>Clique no contrato <b>${esc(contrato.nome)}</b>.</li><li>No topo escolha o <b>Mês</b> que quer ver. Marque <b>todos os meses</b> para ver tudo.</li></ol>`)}
-  ${passo('B', 'Como salvar, corrigir e excluir', `<ul><li>Preencha o formulário e clique em <b>Salvar</b>. O registro aparece na lista logo abaixo.</li><li>Para corrigir, clique em <b>Editar</b> na linha, ajuste e salve de novo.</li><li><b>Excluir</b> apaga de vez. Se for só corrigir, use sempre <b>Editar</b>.</li><li>Se outra pessoa lançou algo, clique em <b>Atualizar</b> no topo.</li></ul>`)}
+  <h3>Parte 1 – Primeiros passos (leia antes de começar)</h3>
+  ${passo('A', 'Entrar no sistema e escolher o contrato', `<ol>
+    <li>Abra o navegador (Chrome, Edge ou o navegador do celular) e acesse <b>${esc(location.origin)}</b>. Dica: salve o endereço nos favoritos ou crie um atalho na tela do celular.</li>
+    <li>Digite o <b>e-mail</b> e a <b>senha</b> que você recebeu e clique em <b>Entrar</b>. Se esqueceu a senha, peça ao administrador (Fabricio).</li>
+    <li>Na lista de contratos, clique em <b>${esc(contrato.nome)}</b>. Para trocar de contrato depois, use o botão <b>← Contratos</b> no topo.</li>
+    <li>No canto direito, o campo <b>Mês</b> define o mês que as telas mostram (listas, totais e painéis). Para ver todos os meses juntos, marque <b>todos os meses</b>.</li></ol>`)}
+  ${passo('B', 'Entender a tela', `<ul>
+    <li><b>Menu de cima</b> (com números): são os módulos do contrato, na ordem em que devem ser preenchidos. Clique para trocar de módulo.</li>
+    <li><b>Abas</b> (logo abaixo): cada módulo tem várias telas. Na Operação elas estão separadas em quadros por assunto.</li>
+    <li><b>Quadros com números</b> (indicadores): mostram o resumo da tela e mudam sozinhos conforme você lança.</li>
+    <li><b>Formulário "Novo"</b>: é onde você lança. <b>Lista</b>: fica embaixo do formulário, com tudo que já foi lançado.</li></ul>`)}
+  ${passo('C', 'Salvar, corrigir e excluir', `<ul>
+    <li><b>Salvar:</b> preencha os campos e clique em <b>Salvar</b>. Aparece a mensagem "Salvo!" e o registro entra na lista. Se faltar um campo obrigatório, o sistema avisa qual é.</li>
+    <li><b>Corrigir:</b> na lista, clique em <b>Editar</b> na linha. O formulário sobe preenchido; ajuste e clique em <b>Salvar</b>. Não crie um lançamento novo para corrigir – isso gera duplicidade.</li>
+    <li><b>Limpar / novo:</b> se começou a editar e desistiu, clique em <b>Limpar / novo</b> para voltar a um formulário em branco.</li>
+    <li><b>Excluir:</b> apaga de vez e não tem como desfazer. Use só para lançamentos feitos por engano ou repetidos.</li>
+    <li><b>Filtros da lista:</b> a linha "Filtro" embaixo do título de cada coluna filtra a lista (ex.: digite o número da OS).</li></ul>`)}
+  ${passo('D', 'Trabalho em equipe e no celular', `<ul>
+    <li>Várias pessoas podem lançar ao mesmo tempo. Para ver o que os outros lançaram, clique em <b>Atualizar</b> no topo.</li>
+    <li>Se você tentar salvar um registro que outra pessoa alterou depois que você abriu a tela, o sistema avisa e pergunta o que fazer.</li>
+    <li>No celular, o campo de <b>fotos</b> abre a câmera direto. As fotos são reduzidas antes de enviar, para não gastar internet.</li></ul>`)}
+  ${dica('Na dúvida, prefira <b>Editar</b> a <b>Excluir</b>. E sempre confira o <b>Mês</b> no topo quando um lançamento "sumir" da lista.')}
 
   <h3>Parte 2 – Ordem de preenchimento (menu de cima)</h3>
-  ${passo(1, '🗂️ Cadastros – só o administrador', `<p>Colaboradores (com turno e horário) e equipamentos (roçadeiras, tratores, giro zero, caminhões, torre de iluminação…). É a base de todas as outras telas. ${ir('cadastros','Colaboradores')}</p>`)}
-  ${passo(2, '🏭 Operação – todo dia', `<p>Atividades diárias (as áreas trabalhadas), abastecimentos, nylon e faca, improdutividade e relatório diário. É a tela mais usada. ${ir('combustivel','Atividades diárias')}</p>`)}
-  ${passo(3, '📋 Chamados – quando a contratante abrir', `<p>Cada chamado da contratante com o número dela, até concluir. ${ir('chamados','')}</p>`)}
-  ${passo(4, '👥 RH – todo dia', `<p>Presenças, faltas, atestados e horas extras no calendário do mês. ${ir('rh','Ocorrências – calendário do mês')}</p>`)}
-  ${passo(5, '🚛 Controle de Equipamentos – quando acontecer', `<p>Manutenções, LLI, documentos e custos dos equipamentos. ${ir('equipamentos','Manutenções')}</p>`)}
-  ${passo(6, '💰 Receita / Contrato – mensal', `<p>Faturamento, recebimentos e documentos do contrato.</p>`)}
-  ${passo(7, '🎯 Plano de ação – quando houver problema', `<p>Plano 5W2H para cada problema, até finalizar. ${ir('plano','Planos de ação (5W2H)')}</p>`)}
-  ${dica('<b>📊 Visão geral</b> é só consulta: resume o mês do contrato.')}
+  ${passo(1, '🗂️ Cadastros – base do sistema (somente administrador)', `<p><b>Colaboradores:</b> nome, função, turno (diurno/noturno), horário de trabalho e chapa. O horário cadastrado é usado para calcular o "tempo gasto" das atividades e o efetivo do relatório diário. <b>Equipamentos:</b> frota, tipo (roçadeira, trator, giro zero, caminhão, torre de iluminação…), modelo, combustível e situação. Sem o cadastro, o equipamento ou colaborador não aparece nas outras telas. ${ir('cadastros','Colaboradores')}</p>`)}
+  ${passo(2, '🏭 Operação – lançamentos do dia a dia', `<p>É a tela mais usada. Aqui entram as <b>atividades diárias</b> (cada área trabalhada), os <b>abastecimentos</b>, o <b>nylon e faca</b>, as <b>paradas</b> (improdutividade) e o <b>relatório diário</b>. As abas Lado AR e Lado Terra mostram o andamento do ciclo de roçada. ${ir('combustivel','Atividades diárias')}</p>`)}
+  ${passo(3, '📋 Chamados – solicitações da contratante', `<p>Cada pedido que a contratante fizer (por e-mail, telefone, WhatsApp ou sistema dela) vira um chamado com o <b>número que ela informou</b>, prazo e situação, até ser concluído. ${ir('chamados','')}</p>`)}
+  ${passo(4, '👥 RH – presença e ocorrências', `<p>Presenças, faltas, atestados, atrasos e horas extras de cada colaborador, no calendário do mês. É daqui que sai o efetivo do relatório diário e o absenteísmo da Visão geral. ${ir('rh','Ocorrências – calendário do mês')}</p>`)}
+  ${passo(5, '🚛 Controle de Equipamentos – manutenção e documentos', `<p>Manutenções (preventivas e corretivas), LLI, documentos (CRLV e opacidade) e custos por equipamento. A situação do equipamento (operando, em manutenção, parado) aparece na Visão geral. ${ir('equipamentos','Manutenções')}</p>`)}
+  ${passo(6, '💰 Receita / Contrato – faturamento (mensal)', `<p>Faturamento, recebimentos, glosas e documentos do contrato. A receita da roçada é calculada pelas áreas executadas no Lado AR e no Lado Terra.</p>`)}
+  ${passo(7, '🎯 Plano de ação – tratar problemas', `<p>Para cada problema (atraso no ciclo, reclamação da contratante, quebra recorrente…), um plano 5W2H com responsável e prazo, acompanhado até finalizar. ${ir('plano','Planos de ação (5W2H)')}</p>`)}
+  ${dica('<b>📊 Visão geral</b> (último botão) é só consulta: mostra os pontos de atenção e os indicadores principais do contrato no mês.')}
 
-  <h3>Parte 3 – Rotina do dia</h3>
-  <ol>
-    <li><b>Início do turno:</b> lance os abastecimentos das roçadeiras (Operação → ⛽ Abastecimento de equipamento) e do posto (⛽ Abastecimento posto).</li>
-    <li><b>Durante o dia:</b> a cada área trabalhada, lance em <b>Operação → 🌿 Atividades diárias</b> com data inicial e final, horário, status (<b>Em execução</b> ou <b>Finalizado</b>), metragem e fotos.</li>
-    <li><b>Se parar</b> (chuva, quebra, falta de material): lance em <b>⛔ Improdutividade diária</b> com a hora que parou e a que voltou.</li>
-    <li><b>Fim do dia:</b> lance nylon e faca usados e as presenças no RH.</li>
-    <li><b>Relatório para a contratante:</b> em Atividades diárias, escolha o <b>Dia</b> e clique em <b>📄 PDF do dia</b>.</li>
-  </ol>
-  ${aviso('O <b>Lado AR</b> e o <b>Lado Terra</b> são só consulta: a situação de cada área (OS) muda sozinha pelas Atividades diárias. Para corrigir, edite a atividade.')}
+  <h3>Parte 3 – Rotina do dia (passo a passo)</h3>
+  ${passo('☀️', 'Início do turno', `<ol>
+    <li><b>Abastecimento das roçadeiras:</b> Operação → ⛽ <b>Abastecimento de equipamento</b>. Um lançamento por roçadeira abastecida (data, turno, roçadeira, operador, litros).</li>
+    <li><b>Abastecimento no posto</b> (veículos e galões): Operação → ⛽ <b>Abastecimento posto</b>, com o cupom fiscal em mãos e o <b>km/horímetro</b> do veículo.</li>
+    <li>Confira em <b>📋 Chamados</b> se a contratante abriu algum pedido novo e planeje a equipe.</li></ol>`)}
+  ${passo('🌿', 'Durante o turno', `<ol>
+    <li>Cada vez que uma área (OS) for trabalhada, lance em Operação → 🌿 <b>Atividades diárias</b>: área, data, horário de início e fim, status e fotos.</li>
+    <li>Se a área <b>não terminou</b>, lance com status <b>Em execução</b>. Quando <b>terminar</b>, lance (ou edite) com status <b>Finalizado</b>.</li>
+    <li>Se a equipe <b>parar</b> (chuva, quebra, falta de material, liberação da contratante), lance em ⛔ <b>Improdutividade diária</b> com a hora que parou e a hora que voltou.</li></ol>`)}
+  ${passo('🌙', 'Fim do turno', `<ol>
+    <li>Lance o <b>nylon e faca</b> usados (Operação → 🧵 Consumo de nylon e faca).</li>
+    <li>Confira se todas as áreas trabalhadas estão lançadas e com fotos.</li>
+    <li>Lance as <b>presenças e ocorrências</b> no RH (ou avise quem lança).</li>
+    <li>Gere o relatório para a contratante: Atividades diárias → escolha o <b>Dia</b> → <b>📄 PDF do dia</b>.</li></ol>`)}
+  ${aviso('O <b>Lado AR</b> e o <b>Lado Terra</b> são somente consulta: a situação de cada OS (Executada, Em andamento, Não executada) muda <b>sozinha</b> pelas Atividades diárias. Para corrigir uma OS, edite a atividade dela.')}
 
   <h3>Parte 4 – Rotina da semana e do mês</h3>
   <ul>
-    <li><b>Toda semana:</b> confira em Lado AR / Lado Terra as áreas <b>Não executadas</b> e programe a equipe; confira os <b>Chamados</b> atrasados (vermelho).</li>
-    <li><b>Novo ciclo (todo mês):</b> no Lado AR e no Lado Terra clique em <b>+ Novo ciclo</b> – as áreas são copiadas como "Não executada".</li>
-    <li><b>Fechamento do mês:</b> gere o PDF do Lado AR e do Lado Terra, confira a Improdutividade (pode marcar vários meses) e o Abastecimento posto (média de consumo por veículo).</li>
+    <li><b>Toda semana:</b> abra a <b>Visão geral</b> e veja os pontos de atenção (ritmo do ciclo, áreas não executadas, chamados atrasados, equipamentos parados). Em Atividades diárias, filtre a lista por <b>Não executadas</b> para programar a equipe.</li>
+    <li><b>Conferência de km:</b> em Abastecimento posto, veja se algum veículo aparece com ⚠ (leitura de km/horímetro fora da sequência) e corrija o lançamento.</li>
+    <li><b>Início de um novo ciclo (todo mês):</b> no Lado AR e no Lado Terra clique em <b>+ Novo ciclo</b>. As áreas do ciclo anterior são copiadas para o novo, todas como "Não executada".</li>
+    <li><b>Fechamento do mês:</b> gere o <b>PDF do Lado AR</b> e do <b>Lado Terra</b>, confira a <b>Improdutividade</b> (pode marcar vários meses para comparar), o <b>consumo por veículo</b> e o <b>faturamento</b> em Receita.</li>
   </ul>
 
   <h3>Parte 5 – Cada tela, campo por campo</h3>
   <h4>🏭 Operação – 📊 Acompanhamento</h4>
-  ${tela('📊','Painel','combustivel','Painel','gestor','consulta',`<p>Resumo do mês: combustível, nylon/faca e ordens de serviço por colaborador. Clique no nome para ver só aquele colaborador.</p>`)}
-  ${tela('🗓️','Relatório diário','combustivel','Relatório diário','gestor','todo dia',`<p>Resumo do dia (efetivo, equipamentos, produção). Escolha o dia e clique em <b>📄 Gerar PDF</b>. O efetivo depende das presenças lançadas no RH.</p>`)}
+  ${tela('📈','Painel','combustivel','Painel','gestor / encarregado','consulta diária',`<p>Mostra o resumo do mês da operação: combustível usado (por tipo de equipamento), nylon e faca, e as ordens de serviço. A tabela <b>Resumo por colaborador</b> mostra quanto cada pessoa abasteceu, usou de nylon/faca e em quantas OS trabalhou. Clique no nome para ver o painel só daquele colaborador e em <b>Ver todos</b> para voltar.</p>`)}
+  ${tela('🗓️','Relatório diário','combustivel','Relatório diário','gestor','todo dia',`<p>Relatório gerencial de um dia: efetivo presente (vem do RH), equipamentos disponíveis, produção e ocorrências.</p>${comoFazer(['Escolha o dia no campo <b>Dia</b> (ou use ◀ ▶ para andar entre os dias).','Confira os números. Se o efetivo aparecer zerado, faltam as presenças do dia no RH.','Clique em <b>📄 Gerar PDF</b> para baixar.'])}`)}
   <h4>🏭 Operação – 🌿 Roçada</h4>
-  ${tela('🌿','Atividades diárias (tela principal)','combustivel','Atividades diárias','encarregado','todo dia',`
-    <p>No topo: filtro <b>Lado</b> (Lado Terra / Lado AR / os dois) e <b>Ciclo</b>, com os mesmos números das abas Lado AR e Lado Terra. Embaixo, a lista de todas as ordens de serviço do ciclo (executadas, em andamento e não executadas), com as colunas Lado, Área e Localização fixas.</p>
-    ${campos([['Data inicial *','Dia em que começou o serviço na área.'],['Data final','Dia em que terminou (deixe vazio se foi no mesmo dia).'],['Turno','Diurno ou Noturno – define a escala usada no "tempo gasto".'],['Área (Lado AR / Lado Terra) *','Escolha a OS (ex.: VETE0147). A metragem vem sozinha.'],['Metragem (m²)','Ajuste se só uma parte da área foi feita.'],['Horário de início / fim','Horário do serviço. O sistema calcula a duração e o tempo gasto na escala (horas e dias).'],['Status','<b>Em execução</b> → OS fica "Em andamento"; <b>Finalizado</b> → OS fica "Executada".'],['Qtd. de colaboradores','Quantas pessoas trabalharam (não sai no PDF da contratante).'],['Observação','Algo importante sobre o serviço.'],['Fotos','Antes, durante e depois – saem no PDF.']])}
-    ${dica('Na lista, <b>Editar</b> em uma OS sem atividade já abre o formulário com a OS escolhida. Depois de salvar, a linha fica destacada em laranja.')}
-    ${dica('<b>📄 PDF do dia</b> = relatório diário para a contratante. <b>📄 Gerar PDF</b> = relatório do período escolhido.')}`)}
-  ${tela('🛫','Lado AR / 🛬 Lado Terra','combustivel','Lado Terra','gestor','consulta',`<p>Andamento do ciclo: áreas executadas, em andamento e não executadas, gráfico e receita. As áreas aparecem separadas por situação. <b>+ Novo ciclo</b> abre o mês seguinte e <b>📄 Gerar PDF</b> gera o relatório do lado (também separado por situação).</p>${aviso('Não há editar/excluir aqui: tudo vem das Atividades diárias.')}`)}
-  ${tela('📝','Ordens de Serviço','combustivel','Ordens de Serviço','encarregado','quando houver',`${campos([['Local / Área *','Área do Lado AR/Terra ou outro local.'],['Tipo de serviço','Roçada costal ou de trator.'],['Início / Fim *','Data e hora.'],['Qtd. de colaboradores *','Quantos trabalharam (marcar os nomes preenche sozinho).'],['Área (m²)','Metragem feita.']])}`)}
+  ${tela('✅','Atividades diárias (tela principal da roçada)','combustivel','Atividades diárias','encarregado','todo dia, a cada área trabalhada',`
+    <p>É aqui que se registra <b>cada área (ordem de serviço) trabalhada</b>. Tudo o que for lançado aqui atualiza automaticamente o Lado AR e o Lado Terra, a Visão geral e os relatórios.</p>
+    <p><b>Topo da tela:</b> filtro <b>Lado</b> (Lado Terra, Lado AR ou os dois) e <b>Ciclo</b>. Os quadros mostram as áreas executadas, a metragem, as em andamento e as não executadas – os mesmos números das abas Lado AR e Lado Terra. A faixa verde <b>📅 Relatório do dia</b> gera o PDF diário para a contratante.</p>
+    ${campos([['Data inicial *','Dia em que o serviço começou na área.'],['Data final','Dia em que terminou. Deixe vazio se foi no mesmo dia. Use quando o serviço levou vários dias ou o turno da noite passou da meia-noite.'],['Turno','<b>Diurno</b> ou <b>Noturno</b>. Define a escala usada para calcular o tempo gasto (diurno: seg–qui 07h–17h e sex 07h–16h; noturno: 21h–05h56).'],['Área (Lado AR / Lado Terra) *','Escolha a OS na lista (ex.: VETE0147 – Setor Violeta). A metragem prevista da área é preenchida sozinha.'],['Metragem (m²)','Já vem com a metragem da área. Ajuste somente se foi feita uma parte.'],['Horário de início / fim','Hora em que começou e terminou o serviço. O sistema mostra embaixo a duração e o <b>tempo gasto na escala</b> (horas e dias).'],['Status','<b>Em execução</b> = a área foi iniciada mas não terminou (a OS fica "Em andamento"). <b>Finalizado</b> = área concluída (a OS fica "Executada", com data de conclusão).'],['Qtd. de colaboradores','Quantas pessoas trabalharam na área. Fica só para controle interno – não sai no PDF da contratante.'],['Observação','Qualquer informação importante (ex.: área com obstáculo, pedido da contratante).'],['Fotos','Fotos de antes, durante e depois. Saem no PDF com a identificação da área.']])}
+    ${comoFazer(['Escolha a área, preencha datas, horários e status.','Anexe as fotos e clique em <b>Salvar</b>.','A linha salva aparece destacada em laranja na lista <b>Ordens de serviço</b> (embaixo) e a OS muda de situação na hora.','Para completar ou corrigir depois, clique em <b>Editar</b> na linha da atividade.'])}
+    <p><b>Lista "Ordens de serviço":</b> mostra <b>todas</b> as OS do ciclo – executadas, em andamento e não executadas – com as colunas Lado, Área e Localização fixas. Use o filtro <b>Status</b> para ver só um tipo. Nas OS sem atividade, o botão <b>Editar</b> já abre o formulário com a OS escolhida.</p>
+    ${dica('<b>📄 PDF do dia</b> = relatório diário da contratante (atividades do dia, situação de todas as áreas e fotos). <b>📄 Gerar PDF</b> (no topo) = relatório do período escolhido em "De / Até". Desmarque <b>Incluir fotos</b> se quiser um PDF mais leve.')}
+    ${aviso('Excluir a única atividade <b>Finalizada</b> de uma OS faz ela deixar de ser "Executada". O sistema avisa antes – se for só corrigir, use <b>Editar</b>.')}`)}
+  ${tela('🛬','Lado Terra / 🛫 Lado AR','combustivel','Lado Terra','gestor','consulta semanal e no fechamento do ciclo',`
+    <p>Mostram o <b>andamento do ciclo de roçada</b> de cada lado: indicadores, barra de situação, gráfico de evolução (executado x meta) e a receita do ciclo. Embaixo, as áreas aparecem separadas em <b>Executadas</b>, <b>Em andamento</b> e <b>Não executadas</b>, com a data de conclusão e a última atividade de cada uma.</p>
+    <ul><li><b>Ciclo:</b> escolha qual ciclo quer ver (os anteriores ficam guardados).</li><li><b>+ Novo ciclo:</b> abre o próximo ciclo copiando as áreas, todas como "Não executada". Faça isso uma vez por mês.</li><li><b>📄 Gerar PDF:</b> relatório gerencial do lado, com resumo, gráfico, situação por setor e o detalhamento das áreas separado por situação.</li></ul>
+    ${aviso('Aqui não tem editar nem excluir: a situação das áreas vem das Atividades diárias. Somente o administrador pode cadastrar uma área nova no ciclo (quadro no fim da tela).')}`)}
+  ${tela('📝','Ordens de Serviço','combustivel','Ordens de Serviço','encarregado','quando houver serviço avulso',`<p>Registro de serviços com equipe e horas (homem-hora), por exemplo roçadas extras ou serviços fora das áreas do ciclo.</p>${campos([['Local / Área *','Escolha a área do Lado AR/Terra ou "Outro local" e digite o local.'],['Tipo de serviço','Roçada costal ou roçada de trator.'],['Início / Fim *','Data e hora do começo e do fim. O sistema calcula as horas.'],['Qtd. de colaboradores *','Quantos trabalharam. Marcar os nomes em "Colaboradores que realizaram" preenche a quantidade sozinho.'],['Área (m²)','Metragem do serviço.'],['Descrição','O que foi feito.']])}`)}
   <h4>🏭 Operação – ⛽ Combustível e insumos</h4>
-  ${tela('⛽','Abastecimento de equipamento','combustivel','Abastecimento de equipamento','operador','todo abastecimento',`${campos([['Data / Turno *','Quando abasteceu.'],['Roçadeira (Stihl) *','Só aparecem as roçadeiras Stihl.'],['Operador *','Quem abasteceu.'],['Combustível / Litros *','Tipo e quantidade.'],['Valor por litro','Preço pago.']])}`)}
-  ${tela('⛽','Abastecimento posto','combustivel','Abastecimento posto','motorista','todo abastecimento',`${campos([['Destino','<b>Direto no veículo</b> ou <b>Estoque (galões das roçadeiras)</b>.'],['Veículo / equipamento','Trator, giro zero, caminhão…'],['Litros / Valor por litro','Do cupom.'],['Nº do cupom fiscal','Para conferência.'],['Km / horímetro','<b>Importante:</b> é com ele que o sistema calcula a média de consumo (L por km/hora).']])}${dica('O quadro "Média de abastecimento por veículo" mostra a média por abastecimento e por km/hora, sem contar o galão. Leituras de km fora da sequência aparecem com ⚠ para conferir.')}`)}
-  ${tela('🧵','Consumo de nylon e faca','combustivel','Consumo de nylon e faca','operador','fim do dia',`${campos([['Data / Equipamento / Operador *','Quem usou e em qual roçadeira.'],['Nylon','Quantidade e unidade (metros, rolos, kg…).'],['Faca','Quantidade de facas trocadas.']])}`)}
+  ${tela('🪫','Abastecimento de equipamento (roçadeiras)','combustivel','Abastecimento de equipamento','operador / encarregado','a cada abastecimento',`<p>Controle do combustível colocado em cada <b>roçadeira Stihl</b> (normalmente a partir do galão).</p>${campos([['Data / Turno *','Quando abasteceu.'],['Roçadeira (Stihl) *','Escolha a roçadeira pela frota/controle interno. Só aparecem as roçadeiras Stihl ativas.'],['Operador / Motorista *','Quem abasteceu / quem usa a roçadeira.'],['Combustível','Normalmente mistura 2T ou gasolina.'],['Litros *','Quantidade abastecida.'],['Valor por litro','Preço do litro (para o custo).'],['Horímetro / Km','Se a roçadeira tiver.'],['Local / Frente','Onde a roçadeira está trabalhando.']])}`)}
+  ${tela('⛽','Abastecimento posto','combustivel','Abastecimento posto','motorista / encarregado','a cada abastecimento no posto',`<p>Tudo o que é abastecido no posto: direto nos veículos e máquinas (tratores, giro zero, caminhões) e nos <b>galões</b> que abastecem as roçadeiras.</p>${campos([['Data / Turno *','Quando abasteceu.'],['Posto','Nome do posto.'],['Destino *','<b>Direto no veículo</b> ou <b>Estoque (galões das roçadeiras)</b>.'],['Veículo / equipamento','Obrigatório quando o destino é o veículo.'],['Quem abasteceu','Motorista ou operador.'],['Combustível / Litros / Valor por litro','Conforme o cupom fiscal.'],['Nº do cupom fiscal','Para conferência com a nota.'],['Km / horímetro','<b>Muito importante:</b> é com ele que o sistema calcula o consumo (litros por km ou por hora). Digite exatamente o que aparece no painel, sem pontos.']])}
+    <p><b>Quadro "Média de abastecimento por veículo":</b> mostra, para cada veículo, quantas vezes abasteceu, o total de litros, a <b>média por abastecimento</b>, de quantos em quantos dias abastece, o valor gasto e a <b>média por km/hora</b>. O galão das roçadeiras não entra nessa conta.</p>
+    ${aviso('Leitura de km/horímetro fora da sequência (menor que a anterior ou com salto muito grande) aparece com ⚠ e não entra na média. Corrija o lançamento em <b>Editar</b>.')}`)}
+  ${tela('🧵','Consumo de nylon e faca','combustivel','Consumo de nylon e faca','operador / encarregado','fim do dia',`${campos([['Data *','Dia do consumo.'],['Equipamento *','Roçadeira em que foi usado.'],['Operador *','Quem usou.'],['Nylon (quantidade) / Unidade','Quanto de fio foi usado e em que unidade (metros, rolos, kg ou unidades).'],['Faca (quantidade)','Quantas facas foram trocadas.'],['Local / Frente','Onde a roçadeira trabalhou.']])}${dica('O total do mês e o consumo por colaborador aparecem no <b>Painel</b> da Operação.')}`)}
   <h4>🏭 Operação – ⛔ Paradas</h4>
-  ${tela('⛔','Improdutividade diária','combustivel','Improdutividade diária','encarregado','quando parar',`${campos([['Data *','Dia da parada.'],['Motivo','Chuva, quebra de equipamento, falta de material…'],['Período','Dia inteiro, meio período ou parcial.'],['Hora que parou / que voltou','O sistema calcula as horas paradas sozinho (inclusive passando da meia-noite).'],['Equipamento','Quando o motivo é quebra.'],['Colaboradores parados','Para o cálculo de homem-hora perdido.']])}${dica('No topo dá para marcar <b>vários meses</b> ao mesmo tempo para somar.')}`)}
+  ${tela('⏸️','Improdutividade diária','combustivel','Improdutividade diária','encarregado','sempre que a equipe parar',`<p>Registra o tempo em que a equipe ficou <b>parada sem poder trabalhar</b>. Serve para justificar atrasos no ciclo junto à contratante.</p>${campos([['Data *','Dia da parada.'],['Motivo','Mau tempo/chuva, quebra ou falta de equipamento, falta de material, aguardando liberação, etc.'],['Período parado','<b>Dia inteiro</b>, <b>Meio período</b> ou <b>Parcial</b>.'],['Hora que parou / Hora que voltou','Preenchendo os dois, o sistema calcula sozinho as horas paradas (inclusive se passar da meia-noite) e muda o período para "Parcial".'],['Equipamento','Aparece quando o motivo é quebra/falta de equipamento.'],['Frente afetada','Lado AR, Lado Terra ou os dois.'],['Colaboradores parados','Quantas pessoas ficaram paradas (para o homem-hora perdido).'],['Descrição','O que aconteceu.']])}${dica('No topo da tela dá para <b>marcar vários meses</b> ao mesmo tempo: os quadros, os gráficos e a lista somam os meses marcados.')}`)}
   <h4>📋 Chamados</h4>
-  ${tela('📋','Chamados da contratante','chamados','','encarregado','quando a contratante abrir',`${campos([['Nº do chamado *','Número que a contratante informou (não repete).'],['Abertura *','Data e hora.'],['Tipo / Local / Prioridade','O que foi pedido e onde.'],['Prazo','Passou do prazo sem concluir → fica <b>Atrasado</b> (vermelho).'],['Situação','Aberto → Em atendimento → Concluído.'],['Conclusão / O que foi feito / Fotos','Ao concluir.']])}`)}
-  <h4>👥 RH · 🚛 Equipamentos · 🎯 Plano de ação</h4>
-  ${tela('👥','Ocorrências – calendário do mês','rh','Ocorrências – calendário do mês','RH / encarregado','todo dia',`<p>Marque presença, falta, atestado, atraso e horas extras de cada colaborador. É a base do efetivo do relatório diário.</p>`)}
-  ${tela('🔧','Manutenções','equipamentos','Manutenções','manutenção','quando acontecer',`<p>Lance cada manutenção (preventiva ou corretiva) com data, equipamento, custo e situação. Documentos (CRLV e opacidade) ficam na aba própria.</p>`)}
-  ${tela('🎯','Planos de ação (5W2H)','plano','Planos de ação (5W2H)','gestor','quando houver problema',`<p>Problema, O quê, Por quê, Onde, Quem, Quando (prazo), Como e Quanto. Acompanhe até <b>Finalizado</b>; prazo vencido fica <b>Atrasado</b>.</p>`)}
+  ${tela('📋','Chamados da contratante','chamados','','encarregado / gestor','sempre que a contratante abrir um pedido',`<p>Controle dos pedidos feitos pela contratante, do momento em que chegam até a conclusão.</p>${campos([['Nº do chamado *','Número que a contratante informou. O sistema não deixa repetir o mesmo número.'],['Data e hora de abertura *','Quando o chamado foi aberto (já vem com a hora atual).'],['Solicitante / Como chegou','Quem abriu e por qual meio (e-mail, telefone, WhatsApp…).'],['Tipo de serviço / Local *','O que foi pedido e onde.'],['Prioridade','Urgente, Alta, Média ou Baixa.'],['Prazo de atendimento','Data e hora limite. Passou do prazo sem concluir, o chamado fica <b>Atrasado</b> (vermelho).'],['Descrição *','O pedido da contratante.'],['Responsável','Quem vai atender.'],['Situação','<b>Aberto</b> → <b>Em atendimento</b> → <b>Aguardando contratante</b> (se depender dela) → <b>Concluído</b>.'],['Conclusão / O que foi feito / Aprovação','Ao concluir: data e hora, o que foi feito e se a contratante aprovou.'],['Fotos e arquivos','Fotos de antes e depois e o e-mail do pedido.']])}${dica('No topo da tela aparecem os chamados em aberto, atrasados, concluídos no mês (com % no prazo) e o tempo médio de atendimento.')}`)}
+  <h4>👥 RH</h4>
+  ${tela('👥','Ocorrências – calendário do mês','rh','Ocorrências – calendário do mês','RH / encarregado','todo dia',`${comoFazer(['Escolha o mês no topo.','Para cada colaborador e dia, marque a situação: presença, falta, falta justificada, atestado, folga, férias…','Lance as horas extras (50% e 100%) e os atrasos.','Use <b>Marcar dias úteis vazios como Presença</b> para agilizar e depois ajuste só as exceções.','Clique em <b>Salvar mês</b>.'])}${dica('As outras abas do RH mostram o quadro previsto x efetivo, vagas, desligamentos e equipes.')}`)}
+  <h4>🚛 Controle de Equipamentos</h4>
+  ${tela('🔧','Manutenções','equipamentos','Manutenções','manutenção / encarregado','sempre que um equipamento quebrar ou entrar em manutenção',`${campos([['Equipamento','Qual equipamento.'],['Tipo','Preventiva ou corretiva.'],['Abertura / Conclusão','Quando entrou e quando saiu da manutenção.'],['Situação','Aberta, em andamento ou concluída.'],['Custo','Valor gasto (peças e serviço).'],['Horas parado','Quanto tempo o equipamento ficou sem trabalhar.']])}${dica('Na aba <b>Documentos – CRLV e opacidade</b> ficam os documentos e vencimentos dos veículos; em <b>Custos por equipamento</b> o custo acumulado de cada um.')}`)}
+  <h4>💰 Receita · 🎯 Plano de ação · 📊 Visão geral</h4>
+  ${tela('💰','Receita / Contrato','receita','Faturamento e recebimentos','administrativo','mensal',`<p>Lance as notas faturadas, recebimentos e glosas. A receita da roçada vem das áreas executadas (Lado AR e Lado Terra). O <b>Painel</b> mostra receita, custos, resultado e faturas vencidas.</p>`)}
+  ${tela('🎯','Planos de ação (5W2H)','plano','Planos de ação (5W2H)','gestor','quando houver problema',`${campos([['Problema','O que está acontecendo.'],['O quê / Por quê / Onde','A ação, o motivo e o local.'],['Quem / Quando','Responsável e prazo. Prazo vencido sem finalizar = <b>Atrasado</b>.'],['Como / Quanto','Passo a passo e custo.'],['Situação / Resposta','Acompanhe até <b>Finalizado</b>; o responsável registra o andamento no campo de resposta.']])}`)}
+  ${tela('📊','Visão geral','geral','','gestor','toda semana',`<p>Resumo do contrato no mês: <b>pontos de atenção</b> (ritmo do ciclo, áreas pendentes, chamados e planos atrasados, equipamentos parados, faturas vencidas), andamento da roçada, produção, chamados, combustível, paradas, equipe, equipamentos e financeiro. Não tem lançamento – só consulta.</p>`)}
 
   <h3>Parte 6 – Dúvidas comuns</h3>
   <ul>
-    <li><b>Salvei e não apareceu na lista.</b> Confira o filtro de <b>Lado</b> e o <b>Mês</b> no topo, e clique em Atualizar.</li>
-    <li><b>A OS não mudou para Executada.</b> A atividade precisa estar com status <b>Finalizado</b>.</li>
-    <li><b>O tempo gasto ficou em branco.</b> Preencha horário de início e fim, e o turno correto (diurno ou noturno).</li>
-    <li><b>Lancei duas vezes.</b> Exclua a linha repetida – se for a única atividade finalizada da OS o sistema avisa antes.</li>
-    <li><b>O PDF demora.</b> Com muitas fotos leva alguns segundos; desmarque "Incluir fotos" para sair na hora.</li>
+    <li><b>Salvei e não apareceu na lista.</b> Confira o <b>Mês</b> no topo e, nas Atividades diárias, o filtro <b>Lado</b>. Depois clique em <b>Atualizar</b>.</li>
+    <li><b>A OS não mudou para "Executada".</b> A atividade precisa estar com status <b>Finalizado</b>. Abra em Editar, troque o status e salve.</li>
+    <li><b>Lancei a mesma atividade duas vezes.</b> Exclua a linha repetida. Se for a única finalizada da OS, o sistema avisa antes.</li>
+    <li><b>O "tempo gasto" ficou em branco.</b> Preencha horário de início e fim e escolha o turno certo. Serviço fora da escala do turno (ex.: sábado) não conta horas.</li>
+    <li><b>A média de consumo do veículo não aparece.</b> Falta o km/horímetro nos abastecimentos, ou há leitura com ⚠ para corrigir.</li>
+    <li><b>O PDF está demorando.</b> Com muitas fotos leva alguns segundos (o botão mostra o andamento). Desmarque "Incluir fotos" para sair na hora.</li>
+    <li><b>Não consigo editar um cadastro.</b> Cadastros só podem ser alterados pelo administrador.</li>
   </ul>
   </div>`;
 }
