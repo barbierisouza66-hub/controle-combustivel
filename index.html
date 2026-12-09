@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '14.9';
+const VERSAO = '15.0';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -3674,9 +3674,10 @@ function listaSelFicha(pref, cand, FF){
   const ex = new Set(FF.excl||[]), reais = cand.filter(Boolean);
   if(!reais.length) return `<p class="info" style="margin:0">${FF.so==='branco'?'Será gerada 1 ficha em branco (sem nome).':'Nenhum operador encontrado para esse turno/dia.'}</p>`;
   const sel = reais.filter(c=>!ex.has(c.id)).length;
-  const grupo = t => { const l = reais.filter(c=>turnoDe(c)===t); return l.length ? `<div style="min-width:240px;flex:1"><div class="s" style="font-weight:600;margin-bottom:4px">${t==='Noturno'?'🌙':'☀️'} ${t}</div>${l.map(c=>`<label class="chk" style="display:flex;margin:3px 0"><input type="checkbox" data-${pref}sel="${esc(c.id)}" ${ex.has(c.id)?'':'checked'}> ${nomeEsc(c, c.nome)}${c.equipe&&c.equipe!==ADM_EQ?` <span class="s">· ${esc(c.equipe)}</span>`:''}</label>`).join('')}</div>` : ''; };
+  const gT = c => c.equipe===ADM_EQ ? 'Horário administrativo' : turnoDe(c);
+  const grupo = t => { const l = reais.filter(c=>gT(c)===t); return l.length ? `<div style="min-width:240px;flex:1"><div class="s" style="font-weight:600;margin-bottom:4px">${t==='Noturno'?'🌙':t==='Horário administrativo'?'🕗':'☀️'} ${t}</div>${l.map(c=>`<label class="chk" style="display:flex;margin:3px 0"><input type="checkbox" data-${pref}sel="${esc(c.id)}" ${ex.has(c.id)?'':'checked'}> ${nomeEsc(c, c.nome)}${c.equipe&&c.equipe!==ADM_EQ?` <span class="s">· ${esc(c.equipe)}</span>`:''}</label>`).join('')}</div>` : ''; };
   return `<div class="filtros" style="margin:0 0 6px;gap:8px"><b style="font-size:13px">Quem vai receber ficha: <span data-${pref}cont>${sel} de ${reais.length}</span></b><span style="flex:1"></span><button type="button" class="peq" data-${pref}todos="1">Marcar todos</button><button type="button" class="peq" data-${pref}todos="0">Desmarcar todos</button></div>
-    <div style="display:flex;gap:18px;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:#fff">${grupo('Diurno')}${grupo('Noturno')}</div>`;
+    <div style="display:flex;gap:18px;flex-wrap:wrap;border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:#fff">${grupo('Diurno')}${grupo('Horário administrativo')}${grupo('Noturno')}</div>`;
 }
 function prepSelFicha(pref, FF, cand){
   const box = $('#'+pref+'Lista'); if(!box) return;
@@ -3777,7 +3778,8 @@ function telaRetiradas(modo='lanc'){
 }
 function opsCandFichaRt(){
   const FR = est.fichaRt; if(FR.so==='branco') return [null];
-  const l = L('colaboradores').filter(c=>ativoColab(c) && ehOpEmp(c) && (FR.turno==='Todos' || turnoDe(c)===FR.turno) && c.equipe!==ADM_EQ).sort((a,b)=>turnoDe(a).localeCompare(turnoDe(b)) || a.nome.localeCompare(b.nome));
+  const ordT = c => c.equipe===ADM_EQ ? 1 : turnoDe(c)==='Noturno' ? 2 : 0;   // diurno, horário administrativo, noturno
+  const l = L('colaboradores').filter(c=>ativoColab(c) && ehOpEmp(c) && (FR.turno==='Todos' || turnoDe(c)===FR.turno)).sort((a,b)=>ordT(a)-ordT(b) || a.nome.localeCompare(b.nome));
   if(FR.so==='todos') return l.length ? l : [null];
   const doDia = l.filter(c=>!e12x36(c) || !baseDe(c) || plantaoNoDia(c, FR.data));
   return doDia.length ? doDia : (l.length ? l : [null]);
@@ -3796,7 +3798,7 @@ function fichaRetiradaHTML(){
     <table style="width:100%;border-collapse:collapse;margin:10px 0;font-size:12.5px"><tr>
       <td style="border:1px solid #c9d1cc;padding:7px 9px;width:44%"><span style="color:${mut};font-size:10px">OPERADOR DE EMPILHADEIRA</span><div style="font-weight:700;font-size:15px;min-height:19px">${c?esc(c.nome):''}</div></td>
       <td style="border:1px solid #c9d1cc;padding:7px 9px"><span style="color:${mut};font-size:10px">DATA</span><div style="font-weight:700;font-size:15px">${dataBR(FR.data)} <span style="font-weight:400;font-size:11px;color:${mut}">${dow}</span></div></td>
-      <td style="border:1px solid #c9d1cc;padding:7px 9px"><span style="color:${mut};font-size:10px">TURNO</span><div style="font-weight:700;font-size:15px">${c ? turnoDe(c) : (FR.turno==='Todos' ? '' : FR.turno)}${c?.equipe&&c.equipe!==ADM_EQ?` <span style="font-weight:400;font-size:11px;color:${mut}">· ${esc(c.equipe)}</span>`:''}</div></td>
+      <td style="border:1px solid #c9d1cc;padding:7px 9px"><span style="color:${mut};font-size:10px">TURNO</span><div style="font-weight:700;font-size:15px">${c ? (c.equipe===ADM_EQ ? 'Administrativo' : turnoDe(c)) : (FR.turno==='Todos' ? '' : FR.turno)}${c?.equipe&&c.equipe!==ADM_EQ?` <span style="font-weight:400;font-size:11px;color:${mut}">· ${esc(c.equipe)}</span>`:''}</div></td>
       <td style="border:1px solid #c9d1cc;padding:7px 9px"><span style="color:${mut};font-size:10px">EMPILHADEIRA (FROTA)</span><div style="min-height:19px"></div></td></tr></table>
     <table style="width:100%;border-collapse:collapse">
       <thead><tr><th style="background:${verde};color:#fff;text-align:left;padding:6px 9px;font-size:12px;width:170px">Resíduo</th><th style="background:${verde};color:#fff;text-align:left;padding:6px 9px;font-size:12px">Coletores retirados (1 quadradinho = 1 coletor · grupos de 5)</th><th style="background:${verde};color:#fff;padding:6px 9px;font-size:12px;width:90px">Total</th></tr></thead>
