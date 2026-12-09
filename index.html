@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '15.0';
+const VERSAO = '15.1';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1904,8 +1904,10 @@ function telaTurnos(){
     ${(()=>{ const F = est.tnPdf ||= { de:hj, ate:hj, turno:'Todos' }; return `<div style="margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fbfaf8"><b>📄 PDF para a contratante</b>
       <div class="filtros" style="margin:6px 0 0"><label style="flex-direction:row;align-items:center;gap:6px">De <input type="date" id="tnPdfDe" value="${F.de}"></label><label style="flex-direction:row;align-items:center;gap:6px">Até <input type="date" id="tnPdfAte" value="${F.ate}"></label>
       <label style="flex-direction:row;align-items:center;gap:6px">Turno <select id="tnPdfTurno">${[['Todos','☀️🌙 Diurno e noturno'],['Diurno','☀️ Só diurno'],['Noturno','🌙 Só noturno']].map(([v,t])=>`<option value="${v}" ${F.turno===v?'selected':''}>${t}</option>`).join('')}</select></label>
+      <label style="flex-direction:row;align-items:center;gap:6px">Tipo <select id="tnPdfTipo"><option value="ger" ${F.tipo!=='det'?'selected':''}>📊 Gerencial (resumo)</option><option value="det" ${F.tipo==='det'?'selected':''}>📋 Detalhado (1 check list por página)</option></select></label>
+      <label class="chk" style="flex-direction:row"><input type="checkbox" id="tnPdfFotos" ${F.fotos!==false?'checked':''}> 📷 fotos</label>
       <button class="pri" id="tnPdfBtn">📄 Gerar PDF</button><span class="s" id="tnPdfConta"></span></div>
-      <div class="s" style="margin-top:4px">Gera um único PDF com uma página de resumo e um check list por página (com as fotos).</div></div>`; })()}
+      <div class="s" style="margin-top:4px"><b>Gerencial:</b> indicadores, resultado por dia e turno, pontos de atenção, itens que mais falharam e fotos resumidas. <b>Detalhado:</b> todos os itens de cada check list.</div></div>`; })()}
     <p class="info" style="margin:6px 0 0">Faça <b>1 check list por turno</b> (2 por dia): em <b>Momento</b> escolha <b>Abertura</b> (como a área foi recebida) ou <b>Fechamento</b> (como a área está sendo entregue). O primeiro item é sempre a <b>🛢️ troca do tanque de lodo da PTAR</b>: se trocou, marque Conforme e tire a foto; se não houve troca no turno, marque N/A. Nota = itens conformes ÷ itens verificados (N/A não conta). <b style="color:#15803d">${metaLimpeza()}% ou mais = Bom</b> · <b style="color:#d97706">75 a ${metaLimpeza()-1}% = Atenção</b> · <b style="color:#dc2626">abaixo de 75% = Crítico</b>.</p></div>`;
   return kpisTurnos(D) + hoje4 + `<div class="card"><h2>Novo: check list de abertura / fechamento de turno</h2>${formHTML('turnos')}</div>
     <div class="card"><div class="filtros"><span class="info" style="margin:0">${est.mes?'Mostrando '+mesBR(est.mes):'Mostrando todos os meses'}</span><span style="flex:1"></span><button data-csv="turnos">Exportar CSV</button></div><div class="tabela-wrap">${tabelaEnt('turnos')}</div></div>`;
@@ -2051,6 +2053,90 @@ async function gerarPdfTurnoReg(regs, F){
   }catch(e){ console.error(e); const w = window.open('', '_blank'); if(w){ w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${nome}</title><style>@page{size:A4;margin:6mm}</style></head><body>${caixa.innerHTML}</body></html>`); w.document.close(); setTimeout(()=>w.print(), 400); } }
   finally{ carregando(false); caixa.remove(); }
 }
+// ===== Relatório GERENCIAL do check list de turno (abertura e fechamento) – layout em tabelas (estável no PDF)
+function relTurnoGerHTML(regs, imgs, F){
+  const cor = '#63513D', azul = '#007CBA', verde = '#15803d', lar = '#d97706', verm = '#dc2626', mut = '#5f6b65', borda = '#dfe3e0', fundo = '#f7f5f2';
+  const DOW = ['dom','seg','ter','qua','qui','sex','sáb'], dw = d => DOW[new Date(d+'T12:00:00').getDay()];
+  const emitido = new Date().toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  const turnos = F.turno==='Todos' ? ['Diurno','Noturno'] : [F.turno];
+  const dias = []; for(let d = F.de; d <= F.ate; d = addDias(d,1)) dias.push(d);
+  const hj = hoje(), diasAteHoje = dias.filter(d=>d<=hj);
+  const media = a => { const v = a.map(notaTurno).filter(x=>x!==null); return v.length ? soma(v,x=>x)/v.length : null; };
+  const pn = v => v===null ? '—' : num(v,0)+'%';
+  const pill = (t, c, p) => `<span style="display:inline-block;white-space:nowrap;background:${c};color:#fff;border-radius:9px;padding:${p||'2px 8px'};font-weight:700;font-size:9.5px">${t}</span>`;
+  const sec = (t, c) => `<table class="sl" style="width:100%;margin:16px 0 7px"><tr><td style="width:5px;background:${c||cor};border-radius:2px"></td><td style="padding-left:8px;font-size:13px;font-weight:800;color:#1d2420">${t}</td></tr></table>`;
+  const th = (t, a, w) => `<th style="background:${cor};color:#fff;text-align:${a||'left'};padding:6px 7px;font-size:9.5px;font-weight:700${w?';width:'+w:''}">${t}</th>`;
+  // indicadores
+  const previstos = diasAteHoje.length * turnos.length, feitosT = new Set(regs.map(r=>r.data+'|'+r.turno)).size;
+  const cob = previstos ? Math.min(100, feitosT/previstos*100) : null, mG = media(regs);
+  const its = regs.flatMap(r=>itensDe(r).filter(x=>x.id!=='tanqueLodo')), conf = its.filter(x=>x.r==='C').length, aval = its.filter(x=>x.r==='C'||x.r==='NC').length;
+  const ncs = regs.flatMap(r=>ncDe(r).map(x=>({ ...x, data:r.data, turno:r.turno, tipo:r.tipo })));
+  const lodo = regs.map(r=>itensDe(r).find(x=>x.id==='tanqueLodo')).filter(Boolean), lodoOk = lodo.filter(x=>x.r==='C').length, lodoNc = lodo.filter(x=>x.r==='NC').length;
+  const kp = (t, v, s2, c) => `<td style="width:20%;padding:0 4px;vertical-align:top"><div style="border:1px solid ${borda};border-top:4px solid ${c||cor};border-radius:8px;padding:9px 10px;background:#fff;height:66px"><div style="font-size:9px;color:${mut};font-weight:700;letter-spacing:.3px">${t}</div><div style="font-size:22px;font-weight:800;color:${c||'#1d2420'};margin-top:3px">${v}</div><div style="font-size:8.5px;color:${mut};margin-top:1px">${s2||''}</div></div></td>`;
+  // matriz dia x turno
+  const cel = (d, t) => { const l = regs.filter(r=>r.data===d && r.turno===t); if(!l.length) return d>hj ? `<td style="text-align:center;color:#b8bdb9">—</td>` : `<td style="text-align:center">${pill('não realizado', '#9ca3af')}</td>`;
+    return `<td style="text-align:center">${l.map(r=>{ const n = notaTurno(r), k = ncDe(r).length; return `<div style="margin:1px 0">${pill(pn(n), corNota(n))} <span style="font-size:8.5px;color:${mut}">${r.tipo==='Fechamento do turno'?'fech.':'abert.'}${k?` · <b style="color:${verm}">${k} NC</b>`:''}</span></div>`; }).join('')}</td>`; };
+  const linhasM = dias.map((d,i)=>{ const md = media(regs.filter(r=>r.data===d)); const w = md===null ? 0 : Math.max(3, Math.round(md)); return `<tr style="background:${i%2?'#fafaf9':'#fff'}"><td style="white-space:nowrap"><b>${dataBR(d).slice(0,5)}</b> <span style="color:${mut}">${dw(d)}</span></td>${turnos.map(t=>cel(d,t)).join('')}<td><table class="sl" style="width:100%"><tr><td style="padding:0"><div style="height:9px;background:#eef1ef;border-radius:5px"><div style="height:9px;width:${w}%;background:${md===null?'#eef1ef':corNota(md)};border-radius:5px"></div></div></td><td style="width:34px;text-align:right;font-weight:800;padding:0 0 0 6px;color:${md===null?mut:corNota(md)}">${pn(md)}</td></tr></table></td></tr>`; }).join('');
+  // ranking de itens
+  const rank = ITENS_TURNO.filter(i=>i[1]!=='tanqueLodo').map(([g,id,tx])=>{ const a = regs.flatMap(r=>itensDe(r).filter(x=>x.id===id && (x.r==='C'||x.r==='NC'))), n = a.filter(x=>x.r==='NC').length; return { tx:tx.replace(/ \(📷.*\)/,''), g, n, pct: a.length ? n/a.length*100 : 0 }; }).filter(x=>x.n).sort((a,b)=>b.n-a.n || b.pct-a.pct);
+  const mx = Math.max(1, ...rank.map(x=>x.n));
+  const linR = rank.slice(0,8).map((x,i)=>`<tr style="background:${i%2?'#fafaf9':'#fff'}"><td>${esc(x.tx)}<div style="font-size:8.5px;color:${mut}">${esc(x.g.replace(/^\S+\s/,''))}</div></td><td style="width:150px"><div style="height:10px;background:#fde2e2;border-radius:5px"><div style="height:10px;width:${Math.round(x.n/mx*100)}%;background:${verm};border-radius:5px"></div></div></td><td style="text-align:center;font-weight:800;color:${verm}">${x.n}</td><td style="text-align:center">${num(x.pct,0)}%</td></tr>`).join('');
+  // pontos de atenção
+  const at = [];
+  const falt = []; diasAteHoje.forEach(d=>turnos.forEach(t=>{ if(!regs.some(r=>r.data===d && r.turno===t)) falt.push(`${dataBR(d).slice(0,5)} ${t.toLowerCase()}`); }));
+  if(falt.length) at.push(`<b>${falt.length} turno(s) sem check list:</b> ${falt.slice(0,12).join(', ')}${falt.length>12?'…':''}.`);
+  const baixos = regs.filter(r=>{ const n = notaTurno(r); return n!==null && n<metaLimpeza(); });
+  if(baixos.length) at.push(`<b>${baixos.length} check list(s) abaixo da meta de ${metaLimpeza()}%:</b> ${baixos.slice(0,8).map(r=>`${dataBR(r.data).slice(0,5)} ${r.turno.toLowerCase()} (${pn(notaTurno(r))})`).join(', ')}.`);
+  if(rank[0]) at.push(`<b>Item que mais falhou:</b> ${esc(rank[0].tx)} – ${rank[0].n} vez(es).`);
+  if(lodoNc) at.push(`<b>Tanque de lodo da PTAR não trocado</b> em ${lodoNc} registro(s).`);
+  const tm = turnos.length>1 ? turnos.map(t=>[t, media(regs.filter(r=>r.turno===t))]) : [];
+  if(tm.length===2 && tm[0][1]!==null && tm[1][1]!==null && Math.abs(tm[0][1]-tm[1][1])>=5) { const pior = tm[0][1]<tm[1][1] ? tm[0] : tm[1]; at.push(`<b>Turno ${pior[0].toLowerCase()}</b> com nota média menor (${pn(pior[1])}).`); }
+  if(!at.length) at.push(`Nenhum ponto de atenção: todos os check lists previstos foram feitos e dentro da meta. 👍`);
+  // não conformidades
+  const linN = ncs.map((x,i)=>`<tr style="background:${i%2?'#fafaf9':'#fff'}"><td style="white-space:nowrap">${dataBR(x.data).slice(0,5)}</td><td>${esc(x.turno)}</td><td>${esc(textoItem(x.id).replace(/ \(📷.*\)/,''))}</td><td style="color:#7a1d1d">${esc(x.obs||'—')}</td></tr>`).join('');
+  // evidências (miniaturas)
+  const cards = (F.fotos!==false) ? regs.map(r=>{ const l = [...(imgs[r.id+'|tanqueLodo']||[]).map(s=>[s,'Tanque de lodo']), ...(imgs[r.id+'|geral']||[]).map(s=>[s,'Área'])].slice(0,3); if(!l.length) return ''; const n = notaTurno(r);
+      return `<div style="border:1px solid ${borda};border-radius:8px;padding:6px 7px;background:#fff"><table class="sl" style="width:100%"><tr><td style="padding:0 0 4px;font-size:9.5px"><b>${dataBR(r.data).slice(0,5)} · ${esc(r.turno)}</b> <span style="color:${mut};font-size:8.5px">${r.tipo==='Fechamento do turno'?'fechamento':'abertura'}</span></td><td style="padding:0 0 4px;text-align:right">${pill(pn(n), corNota(n), '1px 7px')}</td></tr></table><table class="sl" style="width:100%"><tr>${[0,1,2].map(j=>`<td style="width:33.3%;padding:0 2px;vertical-align:top">${l[j]?`<img src="${l[j][0]}" style="width:100%;height:72px;object-fit:cover;border-radius:4px;display:block"><div style="font-size:7.5px;color:${mut}">${l[j][1]}</div>`:''}</td>`).join('')}</tr></table></div>`; }).filter(Boolean) : [];
+  const evid = cards.length ? Array.from({length:Math.ceil(cards.length/2)},(_,i)=>`<tr class="av"><td style="width:50%;padding:0 4px 8px 0;border:none;vertical-align:top">${cards[i*2]}</td><td style="width:50%;padding:0 0 8px 4px;border:none;vertical-align:top">${cards[i*2+1]||''}</td></tr>`).join('') : '';
+  const per = F.de===F.ate ? `${dataBR(F.de)}` : `${dataBR(F.de)} a ${dataBR(F.ate)}`;
+  return `<div id="relTnG" style="width:760px"><style>#relTnG td,#relTnG th{padding:5px 7px;border-bottom:1px solid ${borda};font-size:9.5px;vertical-align:middle;white-space:normal;text-transform:none;letter-spacing:0}#relTnG table.sl td{border:none}#relTnG table{border-collapse:collapse}</style>
+  <div style="width:760px;padding:8px 16px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff">
+    <table class="sl" style="width:100%;background:${fundo};border:1px solid ${borda};border-radius:10px"><tr>
+      <td style="width:8px;background:${cor};border-radius:10px 0 0 10px"></td>
+      <td style="padding:12px 14px"><div style="font-size:9px;letter-spacing:1.2px;color:${mut};font-weight:700">RELATÓRIO GERENCIAL · LIMPEZA E ORGANIZAÇÃO</div><div style="font-size:19px;font-weight:800;color:${cor};margin-top:2px">Check list de abertura e fechamento de turno</div><div style="font-size:10px;color:${mut};margin-top:3px">Contrato ${esc(contrato.nome)}${contrato.cliente?' · Cliente '+esc(contrato.cliente):''}</div></td>
+      <td style="padding:12px 14px;text-align:right;white-space:nowrap"><div style="font-size:9px;color:${mut};font-weight:700">PERÍODO</div><div style="font-size:14px;font-weight:800;color:${cor}">${per}</div><div style="font-size:9.5px;color:${mut}">Turnos: ${F.turno==='Todos'?'diurno e noturno':F.turno.toLowerCase()} · meta ${metaLimpeza()}%</div></td></tr></table>
+    <table class="sl" style="width:100%;margin:10px -4px 0;border-collapse:separate"><tr>
+      ${kp('NOTA MÉDIA', pn(mG), txtNota(mG)+' · meta '+metaLimpeza()+'%', mG===null?cor:corNota(mG))}
+      ${kp('CHECK LISTS FEITOS', previstos?`${feitosT}/${previstos}`:regs.length, cob===null?'':`${num(cob,0)}% dos turnos previstos`, cob===null?cor:cob>=100?verde:cob>=80?lar:verm)}
+      ${kp('ITENS CONFORMES', aval?num(conf/aval*100,0)+'%':'—', `${conf} de ${aval} itens avaliados`, azul)}
+      ${kp('NÃO CONFORMIDADES', ncs.length, ncs.length?`em ${regs.filter(r=>ncDe(r).length).length} check list(s)`:'nenhuma', ncs.length?verm:verde)}
+      ${kp('TANQUE DE LODO (PTAR)', lodoOk, `troca(s) com foto${lodoNc?` · ${lodoNc} não feita(s)`:''}`, lodoNc?verm:azul)}</tr></table>
+    ${sec('Pontos de atenção', lar)}
+    <div style="border:1px solid #f3d9b1;background:#fffaf2;border-radius:8px;padding:8px 12px;font-size:10px;line-height:1.65">${at.map(x=>`<div>• ${x}</div>`).join('')}</div>
+    ${sec('Resultado por dia e turno')}
+    <table style="width:100%;border:1px solid ${borda}"><thead><tr>${th('Dia','left','70px')}${turnos.map(t=>th((t==='Noturno'?'🌙 ':'☀️ ')+t,'center')).join('')}${th('Nota média do dia','left','200px')}</tr></thead><tbody>${linhasM}</tbody></table>
+    <div class="av">${sec('Itens com mais não conformidades', verm)}${linR?`<table style="width:100%;border:1px solid ${borda}"><thead><tr>${th('Item verificado')}${th('','left','150px')}${th('Vezes','center','50px')}${th('% das verif.','center','70px')}</tr></thead><tbody>${linR}</tbody></table>`:`<div style="font-size:10px;color:${verde};font-weight:700">Nenhuma não conformidade no período. 👍</div>`}</div>
+    ${linN?`<div class="av">${sec(`Não conformidades registradas (${ncs.length})`, verm)}<table style="width:100%;border:1px solid ${borda}"><thead><tr>${th('Dia','left','44px')}${th('Turno','left','60px')}${th('Item')}${th('O que estava errado')}</tr></thead><tbody>${linN}</tbody></table></div>`:''}
+    ${evid?`<div class="html2pdf__page-break-antes" style="page-break-before:always"></div>${sec('Evidências fotográficas – fotos do tanque de lodo e da área', azul)}<table class="sl" style="width:100%"><tbody>${evid}</tbody></table>`:''}
+    <table class="sl av" style="width:100%;margin-top:30px"><tr>${['Supervisão operacional','Gestão do contrato','Contratante'].map(t=>`<td style="padding:0 14px;text-align:center"><div style="border-top:1px solid #9aa39e;padding-top:4px;font-size:9px;color:${mut}">${t}</div></td>`).join('')}</tr></table>
+    <table class="sl" style="width:100%;margin-top:12px;border-top:1px solid ${borda}"><tr><td style="font-size:8px;color:${mut};padding-top:4px">Contratos Serviços Privados · ${esc(contrato.nome)} · Nota = itens conformes ÷ (conformes + não conformes); N/A não conta.</td><td style="font-size:8px;color:${mut};text-align:right;padding-top:4px;white-space:nowrap">Emitido em ${emitido}</td></tr></table>
+  </div></div>`;
+}
+async function gerarPdfTurnoGer(regs, F){
+  regs = [...regs].sort((a,b)=>String(a.data).localeCompare(b.data) || (a.turno==='Noturno')-(b.turno==='Noturno'));
+  const nome = `Relatorio_gerencial_turnos_${F.de}${F.ate!==F.de?'_a_'+F.ate:''}${F.turno!=='Todos'?'_'+F.turno:''}.pdf`;
+  carregando(true); const imgs = {};
+  if(F.fotos!==false){ const baixar = async l => (await Promise.all(l.map(async y=>{ try{ const { data, error } = await sb.storage.from(BUCKET_DOCS).download(y.path); if(error) throw error; return await recortarFoto(data, 360, 240); }catch(e){ return null; } }))).filter(Boolean);
+    try{ await Promise.all(regs.flatMap(r=>[ (async()=>{ imgs[r.id+'|geral'] = await baixar((r.anexos||[]).filter(a=>ehImg(a.nome||a.path, a.tipo)).slice(0,3)); })(), (async()=>{ const x = itensDe(r).find(y=>y.id==='tanqueLodo' && y.r!=='NA'); imgs[r.id+'|tanqueLodo'] = x ? await baixar((x.fotos||[]).slice(0,1)) : []; })() ])); }catch(e){} }
+  const caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0'; caixa.innerHTML = relTurnoGerHTML(regs, imgs, F); document.body.appendChild(caixa);
+  try{
+    await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
+    await html2pdf().set({ margin:[7,6,8,6], filename:nome, image:{type:'jpeg',quality:0.93}, html2canvas:{scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}, pagebreak:{mode:['css','legacy'], before:'.html2pdf__page-break-antes', avoid:['tr','.av']} }).from(caixa.firstElementChild).save();
+    toast('PDF gerado: '+nome);
+  }catch(e){ console.error(e); const w = window.open('', '_blank'); if(w){ w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${nome}</title><style>@page{size:A4;margin:7mm} .av,tr{page-break-inside:avoid}</style></head><body>${caixa.innerHTML}</body></html>`); w.document.close(); setTimeout(()=>w.print(), 400); } }
+  finally{ carregando(false); caixa.remove(); }
+}
+
 function regsFiltroTurnos(){ const F = est.tnPdf; return L('turnos').filter(r=>r.data>=F.de && r.data<=F.ate && (F.turno==='Todos' || r.turno===F.turno)); }
 function prepTurnos(){
   prepararForm('turnos');
@@ -2060,7 +2146,9 @@ function prepTurnos(){
   $('#tnPdfDe')?.addEventListener('change', e=>{ F.de = e.target.value || hoje(); if(F.ate < F.de){ F.ate = F.de; $('#tnPdfAte').value = F.ate; } conta(); });
   $('#tnPdfAte')?.addEventListener('change', e=>{ F.ate = e.target.value || F.de; if(F.ate < F.de){ F.de = F.ate; $('#tnPdfDe').value = F.de; } conta(); });
   $('#tnPdfTurno')?.addEventListener('change', e=>{ F.turno = e.target.value; conta(); });
-  $('#tnPdfBtn')?.addEventListener('click', ()=>{ const l = regsFiltroTurnos(); if(!l.length) return alert(`Nenhum check list de turno ${F.turno==='Todos'?'':'('+F.turno+') '}entre ${dataBR(F.de)} e ${dataBR(F.ate)}.`); gerarPdfTurnoReg(l, { ...F }); });
+  $('#tnPdfTipo')?.addEventListener('change', e=>{ F.tipo = e.target.value; });
+  $('#tnPdfFotos')?.addEventListener('change', e=>{ F.fotos = e.target.checked; });
+  $('#tnPdfBtn')?.addEventListener('click', ()=>{ const l = regsFiltroTurnos(); if(!l.length) return alert(`Nenhum check list de turno ${F.turno==='Todos'?'':'('+F.turno+') '}entre ${dataBR(F.de)} e ${dataBR(F.ate)}.`); F.tipo==='det' ? gerarPdfTurnoReg(l, { ...F }) : gerarPdfTurnoGer(l, { ...F }); });
   conta();
 }
 function prepPainelTurnos(){ prepPeriodoOp('lt', ()=>gerarPdfTurnos()); $('#ltFotos')?.addEventListener('change', e=>{ est.ltFotos = e.target.checked; }); }
