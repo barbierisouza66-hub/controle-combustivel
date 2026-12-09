@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '18.0';
+const VERSAO = '18.1';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -836,8 +836,8 @@ function minutosEscalaAtv(r, E, info){
   for(let d = new Date(+d0 - 864e5); d <= fimDia; d = new Date(+d + 864e5)){
     const j = janela(d.getDay()); if(!j) continue;
     const a = +d + mm(j[0])*6e4; let b = +d + mm(j[1])*6e4; if(b<=a) b += 864e5;   // turno que atravessa a meia-noite
-    const almA = mm(j[1]) > mm(j[0]) ? +d + 12*36e5 : +d + 864e5 + 1*36e5, almB = almA + j[2]*6e4;   // intervalo: 12h (diurno) ou 1h da manhã (noturno)
-    const m = ov(a,b) - ov(Math.max(a,almA), Math.min(b,almB)); tot += m; if(info && m>0) info.dias++;
+    let m = ov(a,b); if(m > 6*36e5) m -= Math.min(j[2]*6e4, m - 6*36e5);   // intervalo (almoço/janta) só é descontado quando o trabalho no dia passa de 6h
+    tot += m; if(info && m>0) info.dias++;
   }
   return Math.round(tot/6e4);
 }
