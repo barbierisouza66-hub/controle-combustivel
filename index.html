@@ -63,6 +63,13 @@
   nav.mods button{background:none;border:none;border-bottom:3px solid transparent;border-radius:0;padding:13px 14px;color:var(--muted);font-weight:500;white-space:nowrap}
   nav.mods button.ativo{color:var(--pri);border-bottom-color:var(--pri)}
   nav.abas{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+  nav.abasG{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-bottom:16px}
+  nav.abasG .grp{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+  nav.abasG .grp>div:first-child{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#5f6b65;margin:0 0 6px}
+  nav.abasG .grp .bts{display:flex;flex-wrap:wrap;gap:5px}
+  nav.abasG button{border-radius:8px;padding:5px 10px;font-size:13px;display:inline-flex;align-items:center;gap:6px}
+  nav.abasG button.ativo{background:var(--pri);color:#fff;border-color:var(--pri)}
+  body.tema-aero nav.abasG button.ativo{background:linear-gradient(90deg,#0b3d70,#0b4f8f);border-color:#0b4f8f}
   nav.abas button{border-radius:20px;padding:6px 14px;font-size:14px}
   nav.abas button.ativo{background:var(--pri);color:#fff;border-color:var(--pri)}
   main{max-width:1250px;margin:0 auto;padding:20px 16px 60px}
@@ -338,7 +345,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '18.7';
+const VERSAO = '18.8';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1070,8 +1077,25 @@ const semReceita = () => { const a = acessoDe(contrato); return !!a && !(a.modul
 const MODULOS_ACESSO = [['combustivel','Operação'],['chamados','Chamados (Áreas verdes)'],['rh','RH'],['equipamentos','Controle de Equipamentos'],['receita','Receita / Contrato'],['plano','Plano de ação'],['cadastros','Cadastros'],['geral','Visão geral']];
 // Ordem de preenchimento (contratos de gerenciamento de resíduos – ex.: Nestlé): Guia → Cadastros → RH → Operação → Containers → Equipamentos → Receita → Plano de ação → Visão geral
 const ICONE_MOD = { guia:'📘', geral:'📊', combustivel:'🏭', rh:'👥', equipamentos:'🚛', containers:'🛢️', receita:'💰', plano:'🎯', cadastros:'🗂️', chamados:'📋' };
+// Abas da Operação (áreas verdes) agrupadas e com ícones, para não ficar uma fileira enorme de botões
+const GRUPOS_ABAS = { combustivel: [
+  ['📊 Acompanhamento', [['Painel','📈'],['Relatório diário','🗓️']]],
+  ['🌿 Roçada', [['Atividades diárias','✅'],['Lado AR','🛫'],['Lado Terra','🛬'],['Ordens de Serviço','📝']]],
+  ['⛽ Combustível e insumos', [['Abastecimento de equipamento','🪫'],['Abastecimento posto','⛽'],['Consumo de nylon e faca','🧵']]],
+  ['⛔ Paradas', [['Improdutividade diária','⏸️']]] ] };
+function gruposAbas(mod, abasMod){
+  const G = GRUPOS_ABAS[mod]; if(!G || !opsDoContrato().includes('av') || ehGuiado()) return null;
+  const nomes = abasMod.map(a=>a.nome), usados = new Set();
+  const out = G.map(([t, l])=>[t, l.filter(([n])=>nomes.includes(n))]).filter(([,l])=>l.length);
+  out.forEach(([,l])=>l.forEach(([n])=>usados.add(n)));
+  const resto = nomes.filter(n=>!usados.has(n)); if(resto.length) out.push(['Outros', resto.map(n=>[n,'•'])]);
+  return out.length>1 ? out : null;
+}
+function abasAgrupadasHTML(grupos, abasMod, aba){
+  return `<nav class="abas abasG">${grupos.map(([t, l])=>`<div class="grp"><div>${t}</div><div class="bts">${l.map(([n, ic])=>{ const i = abasMod.findIndex(a=>a.nome===n); return `<button data-aba="${i}" class="${abasMod[i]===aba?'ativo':''}"><span>${ic}</span>${esc(n)}</button>`; }).join('')}</div></div>`).join('')}</nav>`;
+}
 // Ordem por relevância / preenchimento no contrato de Áreas verdes (ABV): Cadastros → Operação → Chamados → RH → Equipamentos → Receita → Plano de ação → Visão geral
-const ORDEM_MODS_AV = ['cadastros','combustivel','chamados','rh','equipamentos','containers','receita','plano','geral'];
+const ORDEM_MODS_AV = ['guia','cadastros','combustivel','chamados','rh','equipamentos','containers','receita','plano','geral'];
 const ORDEM_MODS_COL = ['guia','cadastros','rh','combustivel','containers','equipamentos','receita','plano','geral'];
 const ORDEM_ABAS_COL = {
   cadastros:['Colaboradores','Equipamentos','Acessos de usuários'],
@@ -1085,7 +1109,7 @@ const ehGuiado = () => opsDoContrato().includes('col');
 const ehConsulta = n => /^Painel$|^Painel e relatório$|^Limpeza e organização$|^Resumo|^Produção de fardos$|^Retirada de coletores$|^Histórico|^Custos|^Container$/.test(n);
 const MOD_GUIA = { id:'guia', nome:'Guia de uso', abas:[ {nome:'Passo a passo e rotina', painel:()=>telaGuia(), depois:()=>prepGuia()} ] };
 const modulosDoContrato0 = () => { const ac = acessoDe(contrato); if(ac) return MODULOS.filter(x=>(ac.modulos||[]).includes(x.id) && (x.id!=='chamados' || opsDoContrato().includes('av'))); const m = contrato?.modulos?.length ? contrato.modulos : MODULOS_OPCIONAIS.map(x=>x[0]); return MODULOS.filter(x=>x.id==='chamados' ? opsDoContrato().includes('av') : (x.id==='geral'||x.id==='cadastros'||x.id==='receita'||x.id==='plano'||m.includes(x.id))); };
-const modulosDoContrato = () => { const l = modulosDoContrato0(); if(contrato && !ehGuiado() && opsDoContrato().includes('av')) return [...l].sort((a,b)=>ORDEM_MODS_AV.indexOf(a.id)-ORDEM_MODS_AV.indexOf(b.id)); if(!contrato || !ehGuiado()) return l; const g = acessoDe(contrato) ? [] : [MOD_GUIA]; return [...g, ...l].sort((a,b)=>ORDEM_MODS_COL.indexOf(a.id)-ORDEM_MODS_COL.indexOf(b.id)); };
+const modulosDoContrato = () => { const l = modulosDoContrato0(); if(contrato && !ehGuiado() && opsDoContrato().includes('av')){ const g = acessoDe(contrato) ? [] : [MOD_GUIA]; return [...g, ...l].sort((a,b)=>ORDEM_MODS_AV.indexOf(a.id)-ORDEM_MODS_AV.indexOf(b.id)); } if(!contrato || !ehGuiado()) return l; const g = acessoDe(contrato) ? [] : [MOD_GUIA]; return [...g, ...l].sort((a,b)=>ORDEM_MODS_COL.indexOf(a.id)-ORDEM_MODS_COL.indexOf(b.id)); };
 
 /* ===================== BANCO DE DADOS ===================== */
 async function buscarTudo(filtro){
@@ -2423,7 +2447,93 @@ async function gerarPdfPlanos(){
   }catch(e){ const w = window.open('', '_blank'); if(w){ w.document.write(`<html><head><title>${nome}</title></head><body>${relPlanosHTML()}</body></html>`); w.document.close(); w.print(); } else alert('Não foi possível gerar o PDF: '+(e.message||e)); }
   finally{ caixa.remove(); carregando(false); }
 }
+// ===== Guia de uso do contrato de ÁREAS VERDES (ABV) =====
+function guiaABVHTML(imprimir){
+  const ir = imprimir ? (()=>'') : irBtn;
+  const passo = (n, titulo, corpo) => `<div class="passoG"><div class="num">${n}</div><div style="flex:1"><b style="font-size:15px">${titulo}</b>${corpo}</div></div>`;
+  const dica = t => `<div class="dicaG">💡 ${t}</div>`, aviso = t => `<div class="dicaG at">⚠️ ${t}</div>`;
+  const tela = (ic, titulo, mod, aba, quem, quando, corpo) => `<details class="telaG" ${imprimir?'open':''}><summary>${ic} <b>${titulo}</b> <span class="s">· ${quem} · ${quando}</span></summary><div class="corpoG">${imprimir?'':`<div style="margin:2px 0 6px">${ir(mod, aba, 'Abrir esta tela →')}</div>`}${corpo}</div></details>`;
+  const campos = l => `<table class="camposG"><thead><tr><th>Campo</th><th>O que colocar</th></tr></thead><tbody>${l.map(([c,t])=>`<tr><td><b>${c}</b></td><td>${t}</td></tr>`).join('')}</tbody></table>`;
+  const PT = posicaoLA('ladoterra'), PA = posicaoLA('ladoar'), hj = hoje(), atvHoje = L('atividades').filter(r=>r.data<=hj && (r.dataFim||r.data)>=hj).length;
+  const chAbertos = L('chamados').filter(r=>!FECH_CHAMADO.includes(statusCham(r))).length;
+  return `<div class="guia">
+  <p class="info" style="margin-top:0">Este guia explica <b>o que preencher, em que ordem e como preencher cada tela</b> no contrato <b>${esc(contrato.nome)}</b> (roçada e áreas verdes). Se você nunca usou o sistema, leia a <b>Parte 1</b> e depois siga a rotina das Partes 2 a 4. A <b>Parte 5</b> explica cada tela campo por campo${imprimir?'':' (clique no título para abrir)'} e a <b>Parte 6</b> responde as dúvidas mais comuns.</p>
+  <div class="legG">
+    <div><b class="passo">1</b>, <b class="passo">2</b>, <b class="passo">3</b>… no menu de cima = ordem de preenchimento</div>
+    <div>Campo com <b>*</b> = obrigatório · <b>Mês</b> no topo = mês que as telas mostram</div>
+    <div><b>Atualizar</b> (botão no topo) = traz o que outras pessoas lançaram</div>
+    <div>As abas da <b>Operação</b> estão separadas por grupo: 📊 Acompanhamento · 🌿 Roçada · ⛽ Combustível e insumos · ⛔ Paradas</div>
+  </div>
+  ${imprimir?'':`<div class="kpis" style="margin:8px 0">${kpi('Lado Terra – executadas', PT?`${PT.exec.length} de ${PT.l.length}`:'—', PT?num(PT.mExec,0)+' m²':'')}${kpi('Lado AR – executadas', PA?`${PA.exec.length} de ${PA.l.length}`:'—', PA?num(PA.mExec,0)+' m²':'')}${kpi('Atividades lançadas hoje', atvHoje, atvHoje?'':'lance o que foi feito hoje')}${kpi('Chamados em aberto', chAbertos)}</div>`}
+
+  <h3>Parte 1 – Primeiros passos</h3>
+  ${passo('A', 'Entrar e escolher o contrato', `<ol><li>Abra <b>${esc(location.origin)}</b> no navegador (computador ou celular) e entre com seu e-mail e senha.</li><li>Clique no contrato <b>${esc(contrato.nome)}</b>.</li><li>No topo escolha o <b>Mês</b> que quer ver. Marque <b>todos os meses</b> para ver tudo.</li></ol>`)}
+  ${passo('B', 'Como salvar, corrigir e excluir', `<ul><li>Preencha o formulário e clique em <b>Salvar</b>. O registro aparece na lista logo abaixo.</li><li>Para corrigir, clique em <b>Editar</b> na linha, ajuste e salve de novo.</li><li><b>Excluir</b> apaga de vez. Se for só corrigir, use sempre <b>Editar</b>.</li><li>Se outra pessoa lançou algo, clique em <b>Atualizar</b> no topo.</li></ul>`)}
+
+  <h3>Parte 2 – Ordem de preenchimento (menu de cima)</h3>
+  ${passo(1, '🗂️ Cadastros – só o administrador', `<p>Colaboradores (com turno e horário) e equipamentos (roçadeiras, tratores, giro zero, caminhões, torre de iluminação…). É a base de todas as outras telas. ${ir('cadastros','Colaboradores')}</p>`)}
+  ${passo(2, '🏭 Operação – todo dia', `<p>Atividades diárias (as áreas trabalhadas), abastecimentos, nylon e faca, improdutividade e relatório diário. É a tela mais usada. ${ir('combustivel','Atividades diárias')}</p>`)}
+  ${passo(3, '📋 Chamados – quando a contratante abrir', `<p>Cada chamado da contratante com o número dela, até concluir. ${ir('chamados','')}</p>`)}
+  ${passo(4, '👥 RH – todo dia', `<p>Presenças, faltas, atestados e horas extras no calendário do mês. ${ir('rh','Ocorrências – calendário do mês')}</p>`)}
+  ${passo(5, '🚛 Controle de Equipamentos – quando acontecer', `<p>Manutenções, LLI, documentos e custos dos equipamentos. ${ir('equipamentos','Manutenções')}</p>`)}
+  ${passo(6, '💰 Receita / Contrato – mensal', `<p>Faturamento, recebimentos e documentos do contrato.</p>`)}
+  ${passo(7, '🎯 Plano de ação – quando houver problema', `<p>Plano 5W2H para cada problema, até finalizar. ${ir('plano','Planos de ação (5W2H)')}</p>`)}
+  ${dica('<b>📊 Visão geral</b> é só consulta: resume o mês do contrato.')}
+
+  <h3>Parte 3 – Rotina do dia</h3>
+  <ol>
+    <li><b>Início do turno:</b> lance os abastecimentos das roçadeiras (Operação → ⛽ Abastecimento de equipamento) e do posto (⛽ Abastecimento posto).</li>
+    <li><b>Durante o dia:</b> a cada área trabalhada, lance em <b>Operação → 🌿 Atividades diárias</b> com data inicial e final, horário, status (<b>Em execução</b> ou <b>Finalizado</b>), metragem e fotos.</li>
+    <li><b>Se parar</b> (chuva, quebra, falta de material): lance em <b>⛔ Improdutividade diária</b> com a hora que parou e a que voltou.</li>
+    <li><b>Fim do dia:</b> lance nylon e faca usados e as presenças no RH.</li>
+    <li><b>Relatório para a contratante:</b> em Atividades diárias, escolha o <b>Dia</b> e clique em <b>📄 PDF do dia</b>.</li>
+  </ol>
+  ${aviso('O <b>Lado AR</b> e o <b>Lado Terra</b> são só consulta: a situação de cada área (OS) muda sozinha pelas Atividades diárias. Para corrigir, edite a atividade.')}
+
+  <h3>Parte 4 – Rotina da semana e do mês</h3>
+  <ul>
+    <li><b>Toda semana:</b> confira em Lado AR / Lado Terra as áreas <b>Não executadas</b> e programe a equipe; confira os <b>Chamados</b> atrasados (vermelho).</li>
+    <li><b>Novo ciclo (todo mês):</b> no Lado AR e no Lado Terra clique em <b>+ Novo ciclo</b> – as áreas são copiadas como "Não executada".</li>
+    <li><b>Fechamento do mês:</b> gere o PDF do Lado AR e do Lado Terra, confira a Improdutividade (pode marcar vários meses) e o Abastecimento posto (média de consumo por veículo).</li>
+  </ul>
+
+  <h3>Parte 5 – Cada tela, campo por campo</h3>
+  <h4>🏭 Operação – 📊 Acompanhamento</h4>
+  ${tela('📊','Painel','combustivel','Painel','gestor','consulta',`<p>Resumo do mês: combustível, nylon/faca e ordens de serviço por colaborador. Clique no nome para ver só aquele colaborador.</p>`)}
+  ${tela('🗓️','Relatório diário','combustivel','Relatório diário','gestor','todo dia',`<p>Resumo do dia (efetivo, equipamentos, produção). Escolha o dia e clique em <b>📄 Gerar PDF</b>. O efetivo depende das presenças lançadas no RH.</p>`)}
+  <h4>🏭 Operação – 🌿 Roçada</h4>
+  ${tela('🌿','Atividades diárias (tela principal)','combustivel','Atividades diárias','encarregado','todo dia',`
+    <p>No topo: filtro <b>Lado</b> (Lado Terra / Lado AR / os dois) e <b>Ciclo</b>, com os mesmos números das abas Lado AR e Lado Terra. Embaixo, a lista de todas as ordens de serviço do ciclo (executadas, em andamento e não executadas), com as colunas Lado, Área e Localização fixas.</p>
+    ${campos([['Data inicial *','Dia em que começou o serviço na área.'],['Data final','Dia em que terminou (deixe vazio se foi no mesmo dia).'],['Turno','Diurno ou Noturno – define a escala usada no "tempo gasto".'],['Área (Lado AR / Lado Terra) *','Escolha a OS (ex.: VETE0147). A metragem vem sozinha.'],['Metragem (m²)','Ajuste se só uma parte da área foi feita.'],['Horário de início / fim','Horário do serviço. O sistema calcula a duração e o tempo gasto na escala (horas e dias).'],['Status','<b>Em execução</b> → OS fica "Em andamento"; <b>Finalizado</b> → OS fica "Executada".'],['Qtd. de colaboradores','Quantas pessoas trabalharam (não sai no PDF da contratante).'],['Observação','Algo importante sobre o serviço.'],['Fotos','Antes, durante e depois – saem no PDF.']])}
+    ${dica('Na lista, <b>Editar</b> em uma OS sem atividade já abre o formulário com a OS escolhida. Depois de salvar, a linha fica destacada em laranja.')}
+    ${dica('<b>📄 PDF do dia</b> = relatório diário para a contratante. <b>📄 Gerar PDF</b> = relatório do período escolhido.')}`)}
+  ${tela('🛫','Lado AR / 🛬 Lado Terra','combustivel','Lado Terra','gestor','consulta',`<p>Andamento do ciclo: áreas executadas, em andamento e não executadas, gráfico e receita. As áreas aparecem separadas por situação. <b>+ Novo ciclo</b> abre o mês seguinte e <b>📄 Gerar PDF</b> gera o relatório do lado (também separado por situação).</p>${aviso('Não há editar/excluir aqui: tudo vem das Atividades diárias.')}`)}
+  ${tela('📝','Ordens de Serviço','combustivel','Ordens de Serviço','encarregado','quando houver',`${campos([['Local / Área *','Área do Lado AR/Terra ou outro local.'],['Tipo de serviço','Roçada costal ou de trator.'],['Início / Fim *','Data e hora.'],['Qtd. de colaboradores *','Quantos trabalharam (marcar os nomes preenche sozinho).'],['Área (m²)','Metragem feita.']])}`)}
+  <h4>🏭 Operação – ⛽ Combustível e insumos</h4>
+  ${tela('⛽','Abastecimento de equipamento','combustivel','Abastecimento de equipamento','operador','todo abastecimento',`${campos([['Data / Turno *','Quando abasteceu.'],['Roçadeira (Stihl) *','Só aparecem as roçadeiras Stihl.'],['Operador *','Quem abasteceu.'],['Combustível / Litros *','Tipo e quantidade.'],['Valor por litro','Preço pago.']])}`)}
+  ${tela('⛽','Abastecimento posto','combustivel','Abastecimento posto','motorista','todo abastecimento',`${campos([['Destino','<b>Direto no veículo</b> ou <b>Estoque (galões das roçadeiras)</b>.'],['Veículo / equipamento','Trator, giro zero, caminhão…'],['Litros / Valor por litro','Do cupom.'],['Nº do cupom fiscal','Para conferência.'],['Km / horímetro','<b>Importante:</b> é com ele que o sistema calcula a média de consumo (L por km/hora).']])}${dica('O quadro "Média de abastecimento por veículo" mostra a média por abastecimento e por km/hora, sem contar o galão. Leituras de km fora da sequência aparecem com ⚠ para conferir.')}`)}
+  ${tela('🧵','Consumo de nylon e faca','combustivel','Consumo de nylon e faca','operador','fim do dia',`${campos([['Data / Equipamento / Operador *','Quem usou e em qual roçadeira.'],['Nylon','Quantidade e unidade (metros, rolos, kg…).'],['Faca','Quantidade de facas trocadas.']])}`)}
+  <h4>🏭 Operação – ⛔ Paradas</h4>
+  ${tela('⛔','Improdutividade diária','combustivel','Improdutividade diária','encarregado','quando parar',`${campos([['Data *','Dia da parada.'],['Motivo','Chuva, quebra de equipamento, falta de material…'],['Período','Dia inteiro, meio período ou parcial.'],['Hora que parou / que voltou','O sistema calcula as horas paradas sozinho (inclusive passando da meia-noite).'],['Equipamento','Quando o motivo é quebra.'],['Colaboradores parados','Para o cálculo de homem-hora perdido.']])}${dica('No topo dá para marcar <b>vários meses</b> ao mesmo tempo para somar.')}`)}
+  <h4>📋 Chamados</h4>
+  ${tela('📋','Chamados da contratante','chamados','','encarregado','quando a contratante abrir',`${campos([['Nº do chamado *','Número que a contratante informou (não repete).'],['Abertura *','Data e hora.'],['Tipo / Local / Prioridade','O que foi pedido e onde.'],['Prazo','Passou do prazo sem concluir → fica <b>Atrasado</b> (vermelho).'],['Situação','Aberto → Em atendimento → Concluído.'],['Conclusão / O que foi feito / Fotos','Ao concluir.']])}`)}
+  <h4>👥 RH · 🚛 Equipamentos · 🎯 Plano de ação</h4>
+  ${tela('👥','Ocorrências – calendário do mês','rh','Ocorrências – calendário do mês','RH / encarregado','todo dia',`<p>Marque presença, falta, atestado, atraso e horas extras de cada colaborador. É a base do efetivo do relatório diário.</p>`)}
+  ${tela('🔧','Manutenções','equipamentos','Manutenções','manutenção','quando acontecer',`<p>Lance cada manutenção (preventiva ou corretiva) com data, equipamento, custo e situação. Documentos (CRLV e opacidade) ficam na aba própria.</p>`)}
+  ${tela('🎯','Planos de ação (5W2H)','plano','Planos de ação (5W2H)','gestor','quando houver problema',`<p>Problema, O quê, Por quê, Onde, Quem, Quando (prazo), Como e Quanto. Acompanhe até <b>Finalizado</b>; prazo vencido fica <b>Atrasado</b>.</p>`)}
+
+  <h3>Parte 6 – Dúvidas comuns</h3>
+  <ul>
+    <li><b>Salvei e não apareceu na lista.</b> Confira o filtro de <b>Lado</b> e o <b>Mês</b> no topo, e clique em Atualizar.</li>
+    <li><b>A OS não mudou para Executada.</b> A atividade precisa estar com status <b>Finalizado</b>.</li>
+    <li><b>O tempo gasto ficou em branco.</b> Preencha horário de início e fim, e o turno correto (diurno ou noturno).</li>
+    <li><b>Lancei duas vezes.</b> Exclua a linha repetida – se for a única atividade finalizada da OS o sistema avisa antes.</li>
+    <li><b>O PDF demora.</b> Com muitas fotos leva alguns segundos; desmarque "Incluir fotos" para sair na hora.</li>
+  </ul>
+  </div>`;
+}
 function guiaHTML(imprimir){
+  if(!ehGuiado()) return guiaABVHTML(imprimir);
   const E = estadoGuia(), ir = imprimir ? (()=>'') : irBtn, hj = hoje();
   const passo = (n, titulo, corpo) => `<div class="passoG"><div class="num">${n}</div><div style="flex:1"><b style="font-size:15px">${titulo}</b>${corpo}</div></div>`;
   const dica = t => `<div class="dicaG">💡 ${t}</div>`, aviso = t => `<div class="dicaG at">⚠️ ${t}</div>`;
@@ -5208,7 +5318,8 @@ function telaDoContrato(){
   const nav = $('#navMods'); nav.hidden = false;
   const guiado = ehGuiado(), numerado = guiado || opsDoContrato().includes('av'); let passo = 0;
   nav.innerHTML = mods.map(m=>{ const n = numerado && !['guia','geral'].includes(m.id) ? ++passo : 0; return `<button data-mod="${m.id}" class="${m.id===est.mod?'ativo':''}" title="${n?'Passo '+n+' – ':''}${esc(m.nome)}">${ICONE_MOD[m.id]?ICONE_MOD[m.id]+' ':''}${n?`<b class="passo">${n}</b> `:''}${esc(m.nome)}</button>`; }).join('');
-  const abas = abasMod.length>1 ? `<nav class="abas">${abasMod.map((a,i)=>`<button data-aba="${i}" class="${a===aba?'ativo':''}" title="${guiado?(ehConsulta(a.nome)?'Consulta / relatórios':'Lançamento / cadastro'):''}">${guiado?(ehConsulta(a.nome)?'📊 ':'✏️ '):''}${esc(a.nome)}</button>`).join('')}</nav>` : '';
+  const grupos = gruposAbas(est.mod, abasMod);
+  const abas = grupos ? abasAgrupadasHTML(grupos, abasMod, aba) : abasMod.length>1 ? `<nav class="abas">${abasMod.map((a,i)=>`<button data-aba="${i}" class="${a===aba?'ativo':''}" title="${guiado?(ehConsulta(a.nome)?'Consulta / relatórios':'Lançamento / cadastro'):''}">${guiado?(ehConsulta(a.nome)?'📊 ':'✏️ '):''}${esc(a.nome)}</button>`).join('')}</nav>` : '';
   $('#conteudo').innerHTML = abas + (aba.ent ? telaEntidade(aba.ent) : aba.painel());
   if(aba.ent) prepararForm(aba.ent);
   if(aba.depois) aba.depois();
