@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '17.4';
+const VERSAO = '17.5';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -813,6 +813,30 @@ const STATUS_ATV = ['Finalizado','Em execução'], TURNOS_ATV = ['Noturno','Diur
 const minutosAtv = r => { if(!r.hIni || !r.hFim) return 0; const m = t => { const [h,mm] = t.split(':').map(Number); return h*60+mm; };
   if(r.data && r.dataFim && r.dataFim > r.data){ const dias = Math.round((new Date(r.dataFim+'T12:00:00') - new Date(r.data+'T12:00:00'))/864e5); return Math.max(0, dias*1440 + m(r.hFim) - m(r.hIni)); }
   let d = m(r.hFim) - m(r.hIni); if(d<0) d += 1440; return d; };   // turno noturno pode virar a meia-noite
+// ===== Tempo de execução conforme a ESCALA DO TIME DIURNO (só conta as horas de trabalho: seg–qui e sexta, sem almoço, sem fim de semana) =====
+function escalaDiurno(){
+  const cs = L('colaboradores').filter(c=>ativoColab(c) && (c.turno||'Diurno')==='Diurno' && c.sqEntrada), moda = k => { const n = {}; cs.forEach(c=>{ const v = c[k]; if(v) n[v] = (n[v]||0)+1; }); return Object.entries(n).sort((a,b)=>b[1]-a[1])[0]?.[0]; };
+  return { sqE:moda('sqEntrada')||'07:00', sqS:moda('sqSaida')||'17:00', sqI:+(moda('sqIntervalo')||60), sxE:moda('sxEntrada')||'07:00', sxS:moda('sxSaida')||'16:00', sxI:+(moda('sxIntervalo')||60) };
+}
+function minutosEscalaAtv(r, E = escalaDiurno()){
+  if(!r?.data) return 0;
+  const mm = t => { const [h,m] = String(t||'0:0').split(':').map(Number); return h*60+(m||0); };
+  const dia = d => new Date(d+'T00:00:00'), d0 = dia(r.data), d1 = dia(r.dataFim || r.data);
+  const janela = wd => wd>=1 && wd<=4 ? [E.sqE, E.sqS, E.sqI] : wd===5 ? [E.sxE, E.sxS, E.sxI] : null;
+  const ini = r.hIni ? mm(r.hIni) : mm((janela(d0.getDay())||[E.sqE])[0]);
+  let fimDia = d1, fim = r.hFim ? mm(r.hFim) : mm((janela(d1.getDay())||[0,E.sqS])[1]);
+  if(+d1===+d0 && r.hIni && r.hFim && fim<=ini) fimDia = new Date(+d0 + 864e5);   // virou a meia-noite
+  const T0 = +d0 + ini*6e4, T1 = +fimDia + fim*6e4; if(T1<=T0) return 0;
+  let tot = 0;
+  for(let d = new Date(d0); d <= fimDia; d = new Date(+d + 864e5)){
+    const j = janela(d.getDay()); if(!j) continue;
+    const a = +d + mm(j[0])*6e4, b = +d + mm(j[1])*6e4, almA = +d + 12*36e5, almB = almA + j[2]*6e4;
+    const ov = (x0,x1) => Math.max(0, Math.min(x1,T1) - Math.max(x0,T0));
+    tot += ov(a,b) - ov(almA, almB);
+  }
+  return Math.round(tot/6e4);
+}
+const tempoEscalaTxt = r => { const m = minutosEscalaAtv(r); return m ? hhmm(m/60) : ''; };
 const dataAtvTxt = (r, curta) => { const f = d => curta ? dataBR(d).slice(0,5) : dataBR(d); return r.dataFim && r.dataFim!==r.data ? `${f(r.data)} a ${f(r.dataFim)}` : f(r.data); };   // turno noturno pode virar a meia-noite
 const liberarM2 = f => { const m = f.elements.area; if(m){ m.readOnly = false; m.classList.remove('calc'); m.title = 'Preenchida com a metragem da área; pode ajustar se foi feita só uma parte'; } };
 const horarioAtv = r => r.hIni ? `${r.hIni.replace(':','h')}${r.hFim?' às '+r.hFim.replace(':','h'):''}` : '';
@@ -827,7 +851,7 @@ ENT.atividades = { nome:'atividade diária', data:'data', manter:['fotos'], camp
   aoMudar:(f,o)=>{ ajustarFormOS(f, true); liberarM2(f); }, ajustarForm:f=>{ ajustarFormOS(f, false); liberarM2(f); fotosDoForm(f); },
   preSalvar:async (o, f)=>{ const ant = o.id ? L('atividades').find(x=>x.id===o.id) : null; const r = await enviarFotosAtv(o, f); return { ...(r||{}), ant: ant ? { osArea:ant.osArea, status:ant.status } : null }; }, falhaSalvar:pre=>{ if(pre?.novas?.length) sb.storage.from(BUCKET_DOCS).remove(pre.novas); },
   posSalvar:async (o, pre)=>{ if(pre?.remover?.length) sb.storage.from(BUCKET_DOCS).remove(pre.remover); return await sincronizarLA(o, pre?.ant); },
-  extra:f=>{ const m = minutosAtv({hIni:f.hIni.value, hFim:f.hFim.value, data:f.data.value, dataFim:f.dataFim.value}); return `Duração: ${m?hhmm(m/60):'–'}`; },
+  extra:f=>{ const o = {hIni:f.hIni.value, hFim:f.hFim.value, data:f.data.value, dataFim:f.dataFim.value}, m = minutosAtv(o), e = minutosEscalaAtv(o), E = escalaDiurno(); return `Duração (relógio): ${m?hhmm(m/60):'–'}  |  ⏱ Tempo gasto na escala do time diurno: ${e?hhmm(e/60):'–'}  (seg–qui ${E.sqE}–${E.sqS}, sex ${E.sxE}–${E.sxS}, ${E.sqI} min de almoço, sem sábado/domingo)`; },
   cols:[col('Data',r=>dataAtvTxt(r)),col('Turno',r=>r.turno),col('Lado',r=>r.lado||''),col('Área',r=>r.numero||''),col('Localização',r=>r.local),
     col('m²',r=>r.area?num(r.area,0):'',{n:1,tot:l=>num(soma(l,r=>r.area),0)}),col('Horário',r=>horarioAtv(r)),
     col('Status',r=>tag(r.status||'', r.status==='Finalizado'?'':'w'),{html:1}),col('Fotos',r=>(r.fotos||[]).length||'',{n:1,tot:l=>soma(l,r=>(r.fotos||[]).length)}),col('Observação',r=>r.obs)] };
@@ -3204,7 +3228,7 @@ function listaOSAtvHTML(){
   let ant = '';
   const corpo = vis.map(x=>{ const r = x.atv, chave = x.lado+'|'+x.area, novo = chave!==ant; ant = chave;
     return `<tr style="${novo?'border-top:2px solid #dfe4e1;':''}--bg:color-mix(in srgb, ${cor[x.sOS]||'#64748b'} 6%, #fff);background:var(--bg)"><td style="box-shadow:inset 5px 0 0 ${cor[x.sOS]||'#64748b'}">${esc(x.lado)}</td><td><b>${novo?esc(x.area):''}</b></td><td>${novo?esc(x.loc):''}</td><td>${novo?tagSt(x.sOS):''}</td>
-      <td>${r?dataAtvTxt(r):'<span class="s">sem atividade no ciclo</span>'}</td><td>${r?esc(r.turno||''):''}</td><td>${r?horarioAtv(r):''}</td><td class="num">${r?(r.area?num(r.area,0):''):(x.m2prev?`<span class="s">${num(x.m2prev,0)} prev.</span>`:'')}</td>
+      <td>${r?dataAtvTxt(r):'<span class="s">sem atividade no ciclo</span>'}</td><td>${r?esc(r.turno||''):''}</td><td>${r?horarioAtv(r):''}</td><td class="num"><b>${r?tempoEscalaTxt(r):''}</b></td><td class="num">${r?(r.area?num(r.area,0):''):(x.m2prev?`<span class="s">${num(x.m2prev,0)} prev.</span>`:'')}</td>
       <td>${r?tag(r.status||'', r.status==='Finalizado'?'':'w'):''}</td><td class="num">${r?((r.fotos||[]).length||''):''}</td><td>${r?esc(r.obs||''):''}</td>
       <td style="white-space:nowrap">${r?`<button class="peq" data-editar="atividades|${r.id}">Editar</button> <button class="peq del" data-excluir="atividades|${r.id}">Excluir</button>`:`<button class="peq" data-lancaros="${x.k}|${esc(x.area)}" title="Abre o formulário já com esta OS para lançar a atividade">Editar</button>`}</td></tr>`; }).join('');
   return `<div class="card"><div class="filtros" style="align-items:center"><h2 style="margin:0">Ordens de serviço${lado?' – '+lado:''}${cIni?` – ciclo ${dataBR(cIni).slice(0,5)} a ${dataBR(cFim).slice(0,5)}`:''}</h2><span style="flex:1"></span>
@@ -3213,7 +3237,7 @@ function listaOSAtvHTML(){
     <p class="info" style="margin:6px 0 8px">Todas as ordens de serviço do ciclo, juntas: ${tagSt('Executada')} <b>${cnt('Executada')}</b> · ${tagSt('Em andamento')} <b>${cnt('Em andamento')}</b> · ${tagSt('Não executada')} <b>${cnt('Não executada')}</b>. Cada linha é uma atividade lançada no ciclo; as ordens sem atividade aparecem com "sem atividade no ciclo". Todas podem ser editadas: nas ordens sem atividade, <b>Editar</b> abre o formulário já com a OS escolhida – preencha a data, o status (Em execução / Finalizado) e as fotos e salve; a situação da OS muda na hora.</p>
     <style>#wrapOSAtv{max-height:72vh;overflow:auto}#tabOSAtv{border-collapse:separate;border-spacing:0}#tabOSAtv thead th{position:sticky;top:0;z-index:3;background:#eef2f0}#tabOSAtv td{background:var(--bg,#fff)}
       #tabOSAtv .fz{position:sticky;z-index:2}#tabOSAtv thead th.fz{z-index:4}#tabOSAtv .fz3{box-shadow:3px 0 4px -2px rgba(0,0,0,.18)}</style>
-    <div class="tabela-wrap" id="wrapOSAtv"><table id="tabOSAtv"><thead><tr><th>Lado</th><th>Área (OS)</th><th>Localização</th><th>Situação da OS</th><th>Data</th><th>Turno</th><th>Horário</th><th class="num">m²</th><th>Atividade</th><th class="num">Fotos</th><th>Observação</th><th></th></tr></thead>
+    <div class="tabela-wrap" id="wrapOSAtv"><table id="tabOSAtv"><thead><tr><th>Lado</th><th>Área (OS)</th><th>Localização</th><th>Situação da OS</th><th>Data</th><th>Turno</th><th>Horário</th><th class="num">Tempo gasto (escala diurno)</th><th class="num">m²</th><th>Atividade</th><th class="num">Fotos</th><th>Observação</th><th></th></tr></thead>
     <tbody>${corpo || '<tr><td class="vazio" colspan="12">Nenhuma ordem de serviço neste filtro.</td></tr>'}</tbody></table></div></div>`;
 }
 // Indicadores do ciclo – MESMA conta das abas Lado AR / Lado Terra (soma os dois lados quando "Lado AR + Lado Terra")
@@ -3320,7 +3344,7 @@ function relatorioAtvHTML(l, imgs){
     return `<div class="av" style="font-size:12px;font-weight:700;margin:12px 0 4px;color:${cor}">${titulo} (${g.length} · ${brN(soma(g,x=>mt(x.r)))} m²)</div><table class="relTab" style="width:100%;border-collapse:collapse;font-size:9.5px"><thead><tr><th ${th}>Lado</th><th ${th}>Área</th><th ${th}>Localização</th><th ${th}>Metragem (m²)</th>${st==='Executada'?`<th ${th}>Conclusão</th>`:''}<th ${th}>Última atividade</th></tr></thead><tbody>${g.map(({k,r})=>{ const u = ultAtvLA(k, r), hj = feitasHoje.has(`${k}|${r.area}`); return `<tr style="${hj?'background:#fff7d6':''}"><td>${LADOS[k]}</td><td style="font-weight:700">${esc(r.area)}${hj?' <span style="color:#b45309">★</span>':''}</td><td>${esc(r.localizacao||'')}</td><td style="text-align:right">${brN(mt(r))}</td>${st==='Executada'?`<td>${dataBR(r.dataConclusao)}</td>`:''}<td>${u?dataBR(u):'—'}</td></tr>`; }).join('')}</tbody></table>`; };
   const naoExecPdf = `<div style="font-size:9.5px;color:${mut};margin-top:8px">Linhas em amarelo com ★ = áreas com atividade lançada no período deste relatório.</div>` + grupoPdf('Executada','■ Áreas executadas no ciclo',verde) + grupoPdf('Em andamento','■ Áreas em andamento',lar) + grupoPdf('Não executada','■ Áreas não executadas','#b42318');
   // Todas as informações lançadas em "Novo: atividade diária"
-  const linhas = l.map(r=>{ const m = minutosAtv(r); return `<tr><td style="white-space:nowrap">${dataAtvTxt(r, true)}</td><td>${esc(r.turno||'')}</td><td>${esc(r.lado||'')}</td><td style="font-weight:700">${esc(r.numero||r.local||'')}</td><td>${esc(r.local||'')}</td><td style="text-align:right">${r.area?brN(r.area):''}</td><td style="white-space:nowrap">${r.hIni?r.hIni.replace(':','h'):''}</td><td style="white-space:nowrap">${r.hFim?r.hFim.replace(':','h'):''}</td><td style="white-space:nowrap">${m?hhmm(m/60):''}</td><td style="text-align:center">${r.qtdColab||''}</td><td>${stTag(r.status)}</td><td style="text-align:center">${(r.fotos||[]).length||''}</td></tr>${r.obs?`<tr><td></td><td colspan="11" style="font-size:9px;color:${mut};padding-top:0">Obs.: ${esc(r.obs)}</td></tr>`:''}`; }).join('');
+  const linhas = l.map(r=>{ const m = minutosAtv(r); return `<tr><td style="white-space:nowrap">${dataAtvTxt(r, true)}</td><td>${esc(r.turno||'')}</td><td>${esc(r.lado||'')}</td><td style="font-weight:700">${esc(r.numero||r.local||'')}</td><td>${esc(r.local||'')}</td><td style="text-align:right">${r.area?brN(r.area):''}</td><td style="white-space:nowrap">${r.hIni?r.hIni.replace(':','h'):''}</td><td style="white-space:nowrap">${r.hFim?r.hFim.replace(':','h'):''}</td><td style="white-space:nowrap">${m?hhmm(m/60):''}</td><td style="white-space:nowrap;font-weight:700">${tempoEscalaTxt(r)}</td><td style="text-align:center">${r.qtdColab||''}</td><td>${stTag(r.status)}</td><td style="text-align:center">${(r.fotos||[]).length||''}</td></tr>${r.obs?`<tr><td></td><td colspan="12" style="font-size:9px;color:${mut};padding-top:0">Obs.: ${esc(r.obs)}</td></tr>`:''}`; }).join('');
   const blocos = l.map(r=>{ const fs = imgs[r.id]||[], titulo = [r.numero, r.local].filter(Boolean).join(' – ') || 'Atividade';
     const cab = (cont) => `<div style="font-size:11.5px;font-weight:700;margin-bottom:5px">${esc(titulo)}${cont?' <span style="color:'+mut+';font-weight:400">(continuação)</span>':''}</div>
       <div style="font-size:10px;color:${mut};margin-bottom:6px">${[dataAtvTxt(r), r.turno?'Turno '+r.turno.toLowerCase():'', r.lado, r.area?brN(r.area)+' m²':'', horarioAtv(r)?'Horário '+horarioAtv(r):'', r.qtdColab?r.qtdColab+' colaboradores':''].filter(Boolean).join(' · ')} · ${stTag(r.status)}</div>
@@ -3337,8 +3361,8 @@ function relatorioAtvHTML(l, imgs){
     <div style="font-size:14px;font-weight:700;margin:12px 0 4px">Resumo</div>
     <p style="font-size:11.5px;line-height:1.5;margin:0">No ciclo de ${DC.c?rotuloCicloLA(DC.c).split(' (')[0]:'—'} (${F.lado||'Lado AR e Lado Terra'}), foram executadas <b>${DC.exec} das ${DC.n} áreas</b>, somando <b>${brN(DC.mExec)} m² (${DC.pc(DC.mExec)}% da metragem prevista de ${brN(DC.prev)} m²)</b>. Outras <b>${DC.and} áreas estão em andamento</b> (${brN(DC.mAnd)} m²) e <b>${DC.nao} ainda não foram executadas</b> (${brN(DC.mNao)} m²). No período de ${periodo}${F.turno?', turno '+F.turno.toLowerCase():''}, foram lançadas <b>${l.length} atividade(s)</b> em ${G.length} área(s)${min?`, com ${hhmm(min/60)} de serviço registrado${hh?` (${brN(hh,1)} homem-hora)`:''}`:''}.</p>
     <div style="font-size:14px;font-weight:700;margin:14px 0 4px">${F.de && F.de===F.ate ? `Atividades lançadas em ${dataBR(F.de)}` : 'Atividades realizadas'} (${l.length})</div>
-    ${l.length ? `<table style="width:100%;border-collapse:collapse;font-size:9.5px" class="relTab"><thead><tr><th ${th}>Data</th><th ${th}>Turno</th><th ${th}>Lado</th><th ${th}>Área</th><th ${th}>Localização</th><th ${th}>m²</th><th ${th}>Início</th><th ${th}>Fim</th><th ${th}>Duração</th><th ${th}>Colab.</th><th ${th}>Status</th><th ${th}>Fotos</th></tr></thead>
-      <tbody>${linhas}<tr style="background:#f3f5f4;font-weight:700"><td>Total</td><td></td><td></td><td>${G.length} área(s)</td><td></td><td style="text-align:right">${brN(m2(G))}</td><td></td><td></td><td>${min?hhmm(min/60):''}</td><td style="text-align:center">${soma(l,r=>+r.qtdColab||0)||''}</td><td></td><td style="text-align:center">${soma(l,r=>(r.fotos||[]).length)||''}</td></tr></tbody></table>` : `<p style="font-size:10.5px;color:${mut};margin:0">Nenhuma atividade lançada neste período.</p>`}
+    ${l.length ? `<table style="width:100%;border-collapse:collapse;font-size:9.5px" class="relTab"><thead><tr><th ${th}>Data</th><th ${th}>Turno</th><th ${th}>Lado</th><th ${th}>Área</th><th ${th}>Localização</th><th ${th}>m²</th><th ${th}>Início</th><th ${th}>Fim</th><th ${th}>Duração</th><th ${th}>Tempo escala</th><th ${th}>Colab.</th><th ${th}>Status</th><th ${th}>Fotos</th></tr></thead>
+      <tbody>${linhas}<tr style="background:#f3f5f4;font-weight:700"><td>Total</td><td></td><td></td><td>${G.length} área(s)</td><td></td><td style="text-align:right">${brN(m2(G))}</td><td></td><td></td><td>${min?hhmm(min/60):''}</td><td>${(()=>{ const t = soma(l, r=>minutosEscalaAtv(r)); return t?hhmm(t/60):''; })()}</td><td style="text-align:center">${soma(l,r=>+r.qtdColab||0)||''}</td><td></td><td style="text-align:center">${soma(l,r=>(r.fotos||[]).length)||''}</td></tr></tbody></table>` : `<p style="font-size:10.5px;color:${mut};margin:0">Nenhuma atividade lançada neste período.</p>`}
     ${ciclo?`<div style="font-size:14px;font-weight:700;margin:16px 0 4px">Situação das áreas do ciclo</div><table class="relTab" style="border-collapse:collapse;font-size:9.5px"><thead><tr><th ${th}>Lado</th><th ${th}>Ciclo</th><th ${th}>Executadas</th><th ${th}>Em andamento</th><th ${th}>Não executadas</th><th ${th}>Total do ciclo</th><th ${th}>% executado</th></tr></thead><tbody>${ciclo}</tbody></table>${naoExecPdf}`:''}
     <div class="html2pdf__page-break"></div>
     <div style="border-top:3px solid ${verde};padding-top:10px;font-size:14px;font-weight:700;margin-bottom:8px">Registro fotográfico</div>
