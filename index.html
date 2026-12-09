@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '17.6';
+const VERSAO = '17.7';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -3230,7 +3230,7 @@ function listaOSAtvHTML(){
   let ant = '';
   const corpo = vis.map(x=>{ const r = x.atv, chave = x.lado+'|'+x.area, novo = chave!==ant; ant = chave;
     return `<tr style="${novo?'border-top:2px solid #dfe4e1;':''}--bg:color-mix(in srgb, ${cor[x.sOS]||'#64748b'} 6%, #fff);background:var(--bg)"><td style="box-shadow:inset 5px 0 0 ${cor[x.sOS]||'#64748b'}">${esc(x.lado)}</td><td><b>${novo?esc(x.area):''}</b></td><td>${novo?esc(x.loc):''}</td><td>${novo?tagSt(x.sOS):''}</td>
-      <td>${r?dataAtvTxt(r):'<span class="s">sem atividade no ciclo</span>'}</td><td>${r?esc(r.turno||''):''}</td><td>${r?horarioAtv(r):''}</td><td class="num"><b>${r?tempoEscalaTxt(r):''}</b></td><td class="num">${r?(r.area?num(r.area,0):''):(x.m2prev?`<span class="s">${num(x.m2prev,0)} prev.</span>`:'')}</td>
+      <td>${r?dataAtvTxt(r):'<span class="s">sem atividade no ciclo</span>'}</td><td>${r?esc(r.turno||''):''}</td><td>${r?horarioAtv(r):''}</td><td class="num" style="white-space:nowrap"><b>${r?tempoEscalaTxt(r):''}</b></td><td class="num">${r&&+r.qtdColab?`<b>${r.qtdColab}</b>`:''}</td><td class="num">${r?(r.area?num(r.area,0):''):(x.m2prev?`<span class="s">${num(x.m2prev,0)} prev.</span>`:'')}</td>
       <td>${r?tag(r.status||'', r.status==='Finalizado'?'':'w'):''}</td><td class="num">${r?((r.fotos||[]).length||''):''}</td><td>${r?esc(r.obs||''):''}</td>
       <td style="white-space:nowrap">${r?`<button class="peq" data-editar="atividades|${r.id}">Editar</button> <button class="peq del" data-excluir="atividades|${r.id}">Excluir</button>`:`<button class="peq" data-lancaros="${x.k}|${esc(x.area)}" title="Abre o formulário já com esta OS para lançar a atividade">Editar</button>`}</td></tr>`; }).join('');
   return `<div class="card"><div class="filtros" style="align-items:center"><h2 style="margin:0">Ordens de serviço${lado?' – '+lado:''}${cIni?` – ciclo ${dataBR(cIni).slice(0,5)} a ${dataBR(cFim).slice(0,5)}`:''}</h2><span style="flex:1"></span>
@@ -3239,8 +3239,8 @@ function listaOSAtvHTML(){
     <p class="info" style="margin:6px 0 8px">Todas as ordens de serviço do ciclo, juntas: ${tagSt('Executada')} <b>${cnt('Executada')}</b> · ${tagSt('Em andamento')} <b>${cnt('Em andamento')}</b> · ${tagSt('Não executada')} <b>${cnt('Não executada')}</b>. Cada linha é uma atividade lançada no ciclo; as ordens sem atividade aparecem com "sem atividade no ciclo". Todas podem ser editadas: nas ordens sem atividade, <b>Editar</b> abre o formulário já com a OS escolhida – preencha a data, o status (Em execução / Finalizado) e as fotos e salve; a situação da OS muda na hora.</p>
     <style>#wrapOSAtv{max-height:72vh;overflow:auto}#tabOSAtv{border-collapse:separate;border-spacing:0}#tabOSAtv thead th{position:sticky;top:0;z-index:3;background:#eef2f0}#tabOSAtv td{background:var(--bg,#fff)}
       #tabOSAtv .fz{position:sticky;z-index:2}#tabOSAtv thead th.fz{z-index:4}#tabOSAtv .fz3{box-shadow:3px 0 4px -2px rgba(0,0,0,.18)}</style>
-    <div class="tabela-wrap" id="wrapOSAtv"><table id="tabOSAtv"><thead><tr><th>Lado</th><th>Área (OS)</th><th>Localização</th><th>Situação da OS</th><th>Data</th><th>Turno</th><th>Horário</th><th class="num">Tempo gasto (escala diurno)</th><th class="num">m²</th><th>Atividade</th><th class="num">Fotos</th><th>Observação</th><th></th></tr></thead>
-    <tbody>${corpo || '<tr><td class="vazio" colspan="12">Nenhuma ordem de serviço neste filtro.</td></tr>'}</tbody></table></div></div>`;
+    <div class="tabela-wrap" id="wrapOSAtv"><table id="tabOSAtv"><thead><tr><th>Lado</th><th>Área (OS)</th><th>Localização</th><th>Situação da OS</th><th>Data</th><th>Turno</th><th>Horário</th><th class="num" style="white-space:nowrap">Tempo gasto (escala diurno)</th><th class="num">Colaboradores</th><th class="num">m²</th><th>Atividade</th><th class="num">Fotos</th><th>Observação</th><th></th></tr></thead>
+    <tbody>${corpo || '<tr><td class="vazio" colspan="14">Nenhuma ordem de serviço neste filtro.</td></tr>'}</tbody></table></div></div>`;
 }
 // Indicadores do ciclo – MESMA conta das abas Lado AR / Lado Terra (soma os dois lados quando "Lado AR + Lado Terra")
 const ladosAtv = F => F.lado==='Lado AR' ? ['ladoar'] : F.lado==='Lado Terra' ? ['ladoterra'] : ['ladoar','ladoterra'];
