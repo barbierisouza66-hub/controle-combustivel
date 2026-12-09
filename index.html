@@ -168,6 +168,8 @@
   .btnarq{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer;background:#fff}
   .btnarq:hover{border-color:var(--pri)}
   body.visitante .card:has(form[id^="form_"]),body.visitante [data-editar],body.visitante [data-excluir],body.visitante input[type=file],body.visitante .btnarq,body.visitante #btnBackup,body.visitante [data-salvarac],body.visitante [data-removerac]{display:none!important}
+  body.soConsulta .card:has(form[id^="form_"]),body.soConsulta [data-editar],body.soConsulta [data-excluir],body.soConsulta input[type=file],body.soConsulta .btnarq{display:none!important}
+  body.soConsulta #barraContrato::after{content:"🗂️ Cadastros: somente consulta – alterações apenas pelo administrador";display:inline-block;margin-left:12px;padding:3px 10px;border-radius:10px;background:#eef6ff;color:#0b4f8f;font-size:12px;font-weight:600;border:1px solid #bcd7f0}
   body.visitante #barraContrato::after{content:"👁️ Acesso de visitante – somente consulta";display:inline-block;margin-left:12px;padding:3px 10px;border-radius:10px;background:#fff7e6;color:#b45309;font-size:12px;font-weight:600;border:1px solid #f5d29a}
   .av5g{font-weight:700;font-size:13px;margin:12px 0 4px;color:var(--pri)}
   .av5{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;margin:4px 0;background:#fff}
@@ -336,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '14.8';
+const VERSAO = '14.9';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -361,6 +363,7 @@ const SUPABASE_KEY = 'sb_publishable_n_SJIeAlMHqsSbU01hA-Rg_djL-Utos';
 let PRECISA_SENHA = /type=(invite|recovery)/.test(location.hash);
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 // Usuário VISITANTE (somente consulta): bloqueia qualquer gravação, exclusão ou envio de arquivo
+const MSG_CADASTRO = 'Cadastros: somente consulta. Inclusões e alterações em Colaboradores e Equipamentos são feitas apenas pelo administrador (Fabricio).';
 const MSG_VISITANTE = 'Acesso de visitante: você pode apenas consultar. Não é possível incluir, alterar ou excluir informações.';
 const ehVisitante = () => typeof contratos!=='undefined' && contratos.some(c=>acessoDe(c)?.visitante);
 { const _from = sb.from.bind(sb), _sto = sb.storage.from.bind(sb.storage), bloq = () => Promise.reject(new Error(MSG_VISITANTE));
@@ -426,7 +429,7 @@ const serieEq = r => r?.serie!==undefined ? (r.serie||'') : (r?.placa && !ehPlac
 const tiposDoContrato = () => { const t = [...new Set(L('equipamentos').map(tipoEquip).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR')); return t.length ? t : TIPOS_EQ; };
 const ehContainer = e => /container/i.test(e?.tipo||'');
 const SETORES_CONT = ['Acondicionamento','Central de Resíduos','Depósito','Doca 11','Doca 13','Dosimetria','Fast','Lácteo Pós','Manutenção','Qualidade','Químicos','Restaurante','Terceiros','Triblender','Utilidades'];
-const CORES_CONT = ['Azul','Amarelo','Cinza','Preto','Vermelho'], HEX_COR = { Azul:'#1d5fbf', Amarelo:'#f2c200', Cinza:'#8a9199', Preto:'#1d1d1d', Vermelho:'#c62828' };
+const CORES_CONT = ['Azul','Amarelo','Laranja','Cinza','Preto','Vermelho'], HEX_COR = { Azul:'#1d5fbf', Amarelo:'#f2c200', Laranja:'#f97316', Cinza:'#8a9199', Preto:'#1d1d1d', Vermelho:'#c62828' };
 const corTag = c => c ? `<span style="display:inline-flex;align-items:center;gap:5px;white-space:nowrap"><span style="width:11px;height:11px;border-radius:50%;background:${HEX_COR[c]||'#ccc'};border:1px solid #0003;display:inline-block"></span>${esc(c)}</span>` : '';
 const ativoFrota = e => ativoEquip(e) && !ehContainer(e);   // containers têm módulo próprio e não entram na disponibilidade da frota
 const tipoEquip = r => r?.tipo==='Roçadeira Costal' ? 'Roçadeira' : (r?.tipo || '');   // 'Roçadeira Costal' antigo = Roçadeira
@@ -574,7 +577,7 @@ const ENT = {
       return temHorario(c) ? `Jornada calculada: Seg a Qui ${hhmm(hSegQui(c))}/dia · Sexta ${hhmm(hSex(c))}${hSab(c)?` · Sábado ${hhmm(hSab(c))}`:''} · Semana ${hhmm(jSem(c))} (divisor ${num(jSem(c)*5,0)} h) · ${hSab(c)?'Domingo':'Sábado, domingo'} e feriado = hora extra` : 'Preencha os horários de seg a qui e de sexta para o sistema calcular a jornada (sábado, domingo e feriado viram hora extra).'; },
     cols:[col('Nome',r=>nomeEsc(r, r.nome)+(r.obsEscala?`<div class="s">${esc(r.obsEscala)}</div>`:''),{html:1}),col('Matrícula',r=>r.matricula),col('Função',r=>r.funcao),col('Admissão',r=>dataBR(r.admissao)),col('Telefone',r=>r.telefone),col('Turno',r=>r.turno||'Diurno'),col('Escala',r=>r.escala||'Segunda a sexta'),col('Horário',r=>textoHorario(r)),col('Jornada/dia',r=>e12x36(r)?hhmm(hPlantao(r)):temHorario(r)?`${hhmm(hSegQui(r))} · sex ${hhmm(hSex(r))}`:hhmm(jDia(r)),{n:1}),col('Semana',r=>`${hhmm(jSem(r))} (÷${num(jSem(r)*5,0)})`,{n:1}),col('Valor/hora',r=>salOculto(r)?'🔒':vHora(r)?brl(vHora(r)):'—',{n:1}),col('Situação',r=>sitTag(sitColab(r))+(sitColab(r)==='Afastado'&&r.dataAfast?`<div class="s">desde ${dataBR(r.dataAfast)}</div>`:''),{html:1})] },
 
-  equipamentos: { nome:'equipamento', titulo:r=>`${r.codigo}${r.controle?' (int. '+r.controle+')':''} – ${tipoEquip(r)}${r.modelo?' ('+r.modelo+')':''}`, ordem:(a,b)=>String(a.codigo).localeCompare(b.codigo), campos:[
+  equipamentos: { nome:'equipamento', titulo:r=>`${r.codigo}${r.controle?' (int. '+r.controle+')':''} – ${tipoEquip(r)}${r.modelo?' ('+r.modelo+')':''}`, ordem:(a,b)=>String(a.codigo).localeCompare(b.codigo), validar:o=>{ const k = String(o.codigo||'').trim().toUpperCase().replace(/\s+/g,''); const d = k && L('equipamentos').find(r=>r.id!==o.id && String(r.codigo||'').trim().toUpperCase().replace(/\s+/g,'')===k); if(d) return `Já existe um equipamento com o código / patrimônio ${o.codigo} (${tipoEquip(d)||d.tipo||''}). Edite o cadastro existente em vez de cadastrar de novo.`; return ''; }, campos:[
       {k:'codigo',l:'Frota',req:1},{k:'controle',l:'Nº de controle interno'},{k:'tipo',l:'Tipo (escolha da lista ou digite um novo)',t:'list',op:tiposDoContrato},{k:'modelo',l:'Marca / Modelo (escolha da lista ou digite)',t:'list',op:()=>[...new Set(L('equipamentos').map(e=>e.modelo).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'pt-BR'))},{k:'placa',l:'Placa'},{k:'serie',l:'Nº de série / chassi'},
       {k:'combustivel',l:'Combustível padrão',t:'select',op:OPT_COMB},{k:'horimetro',l:'Horímetro / Km atual',t:'number',step:'0.1'},{k:'situacao',l:'Situação',t:'select',op:SIT_EQ},{k:'cor',l:'Cor do container',t:'select',op:CORES_CONT,vazio:'Selecione a cor…',se:o=>ehContainer(o)},{k:'setor',l:'Setor (local do container)',t:'select',op:SETORES_CONT,vazio:'Selecione o setor…',se:o=>ehContainer(o)}],
     paraForm:r=>({ situacao:sitEquip(r), tipo:tipoEquip(r), placa:placaEq(r), serie:serieEq(r) }),
@@ -980,7 +983,7 @@ const MODULOS = [
 const temaRes = () => !!contrato && (contrato.tema ? contrato.tema==='Resíduos' : /nestl/i.test(contrato.nome||''));
 const temaAero = () => !!contrato && (contrato.tema ? contrato.tema==='Aeroporto' : /\bABV\b|viracopos|áreas verdes/i.test(contrato.nome||''));
 function opsDoContrato(){ const t = contrato?.operacao || (/nestl/i.test(contrato?.nome||'') ? 'Manutenção de coletores' : 'Áreas verdes (roçada)'); return t==='Ambos' ? ['av','col'] : t==='Manutenção de coletores' ? ['col'] : ['av']; }
-const abasDe = mod => { const l = mod.abas.filter(a=>!a.op || opsDoContrato().includes(a.op)), o = contrato && ehGuiado() && ORDEM_ABAS_COL[mod.id]; if(!o) return l; const ix = a => { const i = o.indexOf(a.nome); return i<0 ? 99 : i; }; return [...l].sort((a,b)=>ix(a)-ix(b)); };
+const abasDe = mod => { const l = mod.abas.filter(a=>(!a.op || opsDoContrato().includes(a.op)) && !(a.nome==='Acessos de usuários' && usuarioRestrito())), o = contrato && ehGuiado() && ORDEM_ABAS_COL[mod.id]; if(!o) return l; const ix = a => { const i = o.indexOf(a.nome); return i<0 ? 99 : i; }; return [...l].sort((a,b)=>ix(a)-ix(b)); };
 /* ===== Acessos de usuários com permissão limitada (ex.: operador que só lança dados da Operação) ===== */
 const usuarioAtual = () => ($('#usuarioEmail')?.textContent || '').trim().toLowerCase();
 const acessoDe = c => (c?.acessos||[]).find(a=>String(a.email||'').trim().toLowerCase()===usuarioAtual());
@@ -1036,6 +1039,7 @@ async function carregarContrato(){
   carregando(false);
 }
 async function gravar(k, obj){
+  if(cadastrosSoConsulta() && ['colaboradores','equipamentos','contratos'].includes(k)) throw new Error(MSG_CADASTRO);
   const novo = !obj.id; if(novo) obj.id = uid();
   const { id, ...dados } = obj;
   carregando(true);
@@ -1061,6 +1065,7 @@ async function gravar(k, obj){
   if(k==='contratos' && contrato?.id===id) contrato = obj;
 }
 async function excluir(k, id){
+  if(cadastrosSoConsulta()){ alert(MSG_CADASTRO); return; }
   if(k==='contratos'){
     const { count, error } = await sb.from(TABELA).select('id',{count:'exact',head:true}).eq('contrato_id',id);
     if(error){ alert(error.message); return; }
@@ -4786,7 +4791,8 @@ function telaDoContrato(){
   if(aba.ent) prepararForm(aba.ent);
   if(aba.depois) aba.depois();
 }
-function renderTudo(){ document.body.classList.toggle('visitante', ehVisitante()); document.body.classList.toggle('tema-aero', temaAero()); document.body.classList.toggle('tema-res', temaRes()); if(contrato) telaDoContrato(); else telaContratos(); }
+const cadastrosSoConsulta = () => est.mod==='cadastros' && usuarioRestrito();
+function renderTudo(){ document.body.classList.toggle('visitante', ehVisitante()); document.body.classList.toggle('soConsulta', !ehVisitante() && cadastrosSoConsulta()); document.body.classList.toggle('tema-aero', temaAero()); document.body.classList.toggle('tema-res', temaRes()); if(contrato) telaDoContrato(); else telaContratos(); }
 
 /* ===================== EVENTOS ===================== */
 document.addEventListener('click', async e=>{
