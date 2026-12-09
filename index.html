@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '16.2';
+const VERSAO = '16.3';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -2921,6 +2921,17 @@ function graficoLA(l, ini, fim){
     ${ultimo?`<circle cx="${x(ultimo[0])}" cy="${y(ultimo[1])}" r="4" fill="${COR_LA['Executada']}"/>`:''}</svg>
     <div class="faixas"><div><i style="background:#9aa5a0"></i>Meta (ritmo para fechar o ciclo)</div><div><i style="background:${COR_LA['Executada']}"></i>Executada acumulada</div><div><i style="background:${COR_LA['Em andamento']}"></i>Em andamento (somado ao executado)</div></div>`;
 }
+// Consulta do Lado AR / Terra: todas as áreas (ordens de serviço) do ciclo, separadas por status
+function gruposStatusLA(k, l){
+  const cor = { 'Executada':'#1f6f4a', 'Em andamento':'#d97706', 'Não executada':'#b42318' }, ico = { 'Executada':'✅', 'Em andamento':'🟠', 'Não executada':'🔴' };
+  const ord = [...l].sort(ENT.ladoar.ordem), rec = !semReceita();
+  return ['Executada','Em andamento','Não executada'].map(st=>{
+    const g = ord.filter(r=>(r.status||'Não executada')===st), m = soma(g, r=>st==='Executada' ? (+r.metragemFinal||+r.metragem) : r.metragem);
+    return `<div style="margin-top:14px;border-left:5px solid ${cor[st]};padding-left:10px"><div style="font-weight:700;font-size:15px;color:${cor[st]};margin-bottom:6px">${ico[st]} ${st==='Executada'?'Executadas':st==='Em andamento'?'Em andamento':'Não executadas'} – ${g.length} área(s) · ${num(m,0)} m²</div>
+      ${g.length ? `<div class="tabela-wrap"><table><thead><tr><th>Área (OS)</th><th>Localização</th><th class="num">Metragem prev. (m²)</th>${st==='Executada'?'<th class="num">Metragem finalizada (m²)</th><th>Conclusão</th>':''}<th>Última atividade</th>${rec?'<th class="num">Receita (R$)</th>':''}</tr></thead><tbody>${g.map(r=>{ const u = ultAtvLA(k, r), v = rec ? valorAreaLA(r) : 0;
+        return `<tr><td><b>${esc(r.area)}</b></td><td>${esc(r.localizacao||'')}</td><td class="num">${num(r.metragem,0)}</td>${st==='Executada'?`<td class="num">${num(+r.metragemFinal||+r.metragem,0)}</td><td>${dataBR(r.dataConclusao)}</td>`:''}<td>${u?dataBR(u):'<span class="s">nenhuma</span>'}</td>${rec?`<td class="num">${v?brl(v):''}</td>`:''}</tr>`; }).join('')}
+        <tr class="total"><td><b>Total (${g.length})</b></td><td></td><td class="num"><b>${num(soma(g,r=>r.metragem),0)}</b></td>${st==='Executada'?`<td class="num"><b>${num(m,0)}</b></td><td></td>`:''}<td></td>${rec?`<td class="num"><b>${brl(soma(g,r=>valorAreaLA(r)))}</b></td>`:''}</tr></tbody></table></div>` : '<p class="info" style="margin:0">Nenhuma.</p>'}</div>`; }).join('');
+}
 function telaLadoAr(k='ladoar'){
   ladoLA = k;
   const c = cicloAtualLA(), [ini, fim] = c ? c.split('|') : ['',''], l = c ? L(ladoLA).filter(r=>cicloLA(r)===c) : [];
@@ -2936,7 +2947,7 @@ function telaLadoAr(k='ladoar'){
       ${opcoes?`<label style="flex-direction:row;align-items:center;gap:6px">Ciclo <select id="laCiclo">${opcoes}</select></label><button id="laNovoCiclo" title="Copia as áreas deste ciclo para o próximo mês, todas como Não executada">+ Novo ciclo</button><button class="pri" id="laPDF" title="Gera o relatório gerencial deste ciclo em PDF">📄 Gerar PDF</button>`:''}</div>
     ${c ? kpis + barra + graficoLA(l, ini, fim) : '<p class="info">Nenhuma área cadastrada no ciclo.</p>'}</div>
     <div class="card"><div class="filtros"><span class="info" style="margin:0">🔒 <b>Somente consulta.</b> O status e a metragem de cada área são atualizados <b>automaticamente pelas Atividades diárias</b> (Operação → Atividades diárias): atividade <b>Finalizada</b> → área <b>Executada</b>; <b>Em execução</b> → <b>Em andamento</b>. Para corrigir, edite ou exclua a atividade diária.</span><span style="flex:1"></span><button data-csv="${ladoLA}">Exportar CSV</button></div>
-    <div class="tabela-wrap">${tabelaEnt(ladoLA)}</div></div>
+    ${gruposStatusLA(ladoLA, l)}</div>
     ${!usuarioRestrito() ? `<details class="card"><summary style="cursor:pointer;font-weight:600">➕ Cadastrar nova área no ciclo (somente administrador)</summary><div style="margin-top:10px">${formHTML(ladoLA)}</div></details>` : ''}`;
 }
 // ===== Relatório gerencial do Lado AR em PDF (gerado no navegador) =====
