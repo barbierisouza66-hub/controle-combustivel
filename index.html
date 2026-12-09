@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '17.8';
+const VERSAO = '17.9';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -3174,7 +3174,7 @@ async function recalcularLA(osArea, data, completo, dataFim){
   const a = areaLADaAtv(osArea, data, dataFim); if(!a) return ''; const { k, r } = a;
   const atvs = L('atividades').filter(x=>x.osArea===osArea && atvNoCiclo(x, r)), fin = atvs.filter(x=>x.status==='Finalizado');
   const novo = fin.length ? 'Executada' : atvs.length ? 'Em andamento' : 'Não executada', atual = r.status || 'Não executada';
-  if(!completo && RANK_LA[novo] <= RANK_LA[atual]) return '';
+  if(!completo && RANK_LA[novo] < RANK_LA[atual]) return '';   // mesma situação: ainda atualiza a data de conclusão se a atividade foi editada
   const dc = fin.length ? fin.map(x=>x.dataFim||x.data).sort()[0] : '';
   if(novo===atual && (novo!=='Executada' || r.dataConclusao===dc)) return '';
   const x = { ...r, status:novo }; if(novo==='Executada'){ x.dataConclusao = dc; } else { x.metragemFinal = ''; }
