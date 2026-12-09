@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '18.1';
+const VERSAO = '18.2';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -841,9 +841,11 @@ function minutosEscalaAtv(r, E, info){
   }
   return Math.round(tot/6e4);
 }
-const diasEscalaAtv = r => { const i = { dias:0 }; minutosEscalaAtv(r, null, i); return i.dias; };
-const diasTxt = n => n ? `${n} dia${n>1?'s':''} út${n>1?'eis':'il'}` : '';
-const tempoEscalaTxt = r => { const i = { dias:0 }, m = minutosEscalaAtv(r, null, i); return m ? `${hhmm(m/60)} · ${diasTxt(i.dias)}` : ''; };
+// Dias = horas trabalhadas ÷ jornada média diária do turno (diurno 8h48 = 44h/5; noturno 7h56), não a quantidade de datas tocadas
+const jornadaTurnoMin = E => { const mm = t => { const [h,m] = String(t).split(':').map(Number); return h*60+(m||0); }; const j = (e, s, i) => { let d = mm(s) - mm(e); if(d<=0) d += 1440; return d - (d > 360 ? i : 0); }; return (4*j(E.sqE, E.sqS, E.sqI) + j(E.sxE, E.sxS, E.sxI)) / 5; };   // média de seg–sex
+const diasEscalaAtv = r => { const m = minutosEscalaAtv(r); return m ? m / jornadaTurnoMin(escalaTurno(r.turno)) : 0; };
+const diasTxt = n => n ? `${num(n, 1)} dia${n>=2?'s':''}` : '';
+const tempoEscalaTxt = r => { const m = minutosEscalaAtv(r); return m ? `${hhmm(m/60)} · ${diasTxt(diasEscalaAtv(r))}` : ''; };
 const dataAtvTxt = (r, curta) => { const f = d => curta ? dataBR(d).slice(0,5) : dataBR(d); return r.dataFim && r.dataFim!==r.data ? `${f(r.data)} a ${f(r.dataFim)}` : f(r.data); };   // turno noturno pode virar a meia-noite
 const liberarM2 = f => { const m = f.elements.area; if(m){ m.readOnly = false; m.classList.remove('calc'); m.title = 'Preenchida com a metragem da área; pode ajustar se foi feita só uma parte'; } };
 const horarioAtv = r => r.hIni ? `${r.hIni.replace(':','h')}${r.hFim?' às '+r.hFim.replace(':','h'):''}` : '';
