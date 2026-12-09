@@ -336,7 +336,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '14.6';
+const VERSAO = '14.7';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -620,9 +620,9 @@ const ENT = {
       {k:'status',l:'Situação',t:'select',op:['Não iniciado','Em andamento','Finalizado','Cancelado'],def:'Não iniciado'},
       {k:'conclusao',l:'Data de finalização',t:'date',se:o=>o.status==='Finalizado'},
       {k:'eficaz',l:'A ação resolveu o problema? (eficácia)',t:'opcoes',op:['Sim','Parcialmente','Não'],se:o=>o.status==='Finalizado'},
-      {k:'resultado',l:'Resultado / acompanhamento',t:'textarea'},{k:'anexos',l:'Evidências (fotos, PDF ou outros arquivos)',t:'anexos'}],
+      {k:'resposta',l:'💬 Resposta do responsável pelo plano (o que foi feito, andamento, dificuldades)',t:'textarea'},{k:'dataResposta',l:'Data da resposta',t:'date',semDef:1},{k:'resultado',l:'Resultado / acompanhamento',t:'textarea'},{k:'anexos',l:'Evidências (fotos, PDF ou outros arquivos)',t:'anexos'}],
     validar:o=>{ if(o.prazo && o.abertura && o.prazo<o.abertura) return 'O prazo não pode ser antes da data de abertura.'; if(o.status==='Finalizado' && !o.conclusao) return 'Informe a data de finalização.'; },
-    antesSalvar:o=>{ if(o.status!=='Finalizado'){ o.conclusao=''; o.eficaz=''; } return o; },
+    antesSalvar:o=>{ if(o.status!=='Finalizado'){ o.conclusao=''; o.eficaz=''; } if(String(o.resposta||'').trim() && !o.dataResposta) o.dataResposta = hoje(); return o; },
     ajustarForm:f=>anexosDoForm(f),
     preSalvar:async (o, f)=>{ const ant = L('planos').find(x=>x.id===o.id); const r = await enviarAnexos(o, f, 'planos', o.abertura); return { ...(r||{}), antStatus: ant ? statusPlano(ant) : '' }; },
     falhaSalvar:pre=>{ if(pre?.novas?.length) sb.storage.from(BUCKET_DOCS).remove(pre.novas); },
@@ -633,7 +633,7 @@ const ENT = {
     cols:[col('Nº',r=>r.numero),col('Situação',r=>tagPlano(r),{html:1}),col('Prioridade',r=>r.prioridade?tag(r.prioridade, r.prioridade==='Alta'?'d':r.prioridade==='Média'?'w':'n'):'',{html:1}),col('Origem',r=>r.origem),
       col('O quê?',r=>`<b>${esc(r.oque||'')}</b>${r.problema?`<div class="s">Problema: ${esc(r.problema)}</div>`:''}`,{html:1}),col('Por quê?',r=>r.porque),col('Onde?',r=>r.onde),col('Quem?',r=>r.quem),
       col('Quando?',r=>{ const st = statusPlano(r), d = r.prazo ? diasPara(r.prazo) : null; return `${dataBR(r.prazo)}${['Finalizado','Cancelado'].includes(st)||d===null?'':`<div class="s" style="${d<0?'color:#b42318;font-weight:600':''}">${d<0?`${-d} dia(s) de atraso`:d===0?'vence hoje':`faltam ${d} dia(s)`}</div>`}${r.conclusao?`<div class="s">finalizado ${dataBR(r.conclusao)}</div>`:''}`; },{html:1}),
-      col('Como?',r=>r.como),col('Quanto?',r=>+r.custo?brl(r.custo):'',{n:1}),col('Resultado',r=>esc([r.eficaz?'Eficaz: '+r.eficaz:'',r.resultado].filter(Boolean).join(' · '))+(statusPlano(r)==='Finalizado'?`<div><button type="button" class="peq" data-mailplano="${esc(r.id)}">✉️ E-mail de finalização</button></div>`:''),{html:1}),colAnexos()] },
+      col('Como?',r=>r.como),col('Quanto?',r=>+r.custo?brl(r.custo):'',{n:1}),col('Resposta do responsável',r=>r.resposta?`<div style="white-space:pre-wrap">${esc(r.resposta)}</div>${r.dataResposta?`<div class="s">respondido em ${dataBR(r.dataResposta)}</div>`:''}`:'<span class="s">aguardando resposta</span>',{html:1}),col('Resultado',r=>esc([r.eficaz?'Eficaz: '+r.eficaz:'',r.resultado].filter(Boolean).join(' · '))+(statusPlano(r)==='Finalizado'?`<div><button type="button" class="peq" data-mailplano="${esc(r.id)}">✉️ E-mail de finalização</button></div>`:''),{html:1}),colAnexos()] },
   ocorrencias: { nome:'ocorrência', data:'data', campos:[
       {k:'data',l:'Data',t:'date',req:1},{k:'colabId',l:'Colaborador',t:'ref',ent:'colaboradores',filtro:ativoColab,req:1},
       {k:'situacao',l:'Situação',t:'opcoes',op:[['Presença','Presença (trabalhou normalmente)'],['Ausência','Ausência']]},
@@ -2107,7 +2107,7 @@ function textoEmailPlano(r){
     `Problema: ${r.problema||'—'}`, `O quê: ${r.oque||'—'}`, `Por quê: ${r.porque||'—'}`, `Onde: ${r.onde||'—'}`, `Quem: ${r.quem||'—'}`,
     `Quando (prazo): ${dataBR(r.prazo)||'—'}  ·  Finalizado em: ${dataBR(r.conclusao)||'—'}  ·  Dentro do prazo: ${noPrazo}`,
     `Como: ${r.como||'—'}`, `Quanto custou: ${+r.custo?brl(r.custo):'—'}`, ``,
-    `A ação resolveu o problema? ${r.eficaz||'—'}`, `Resultado / acompanhamento: ${r.resultado||'—'}`,
+    `Resposta do responsável${r.dataResposta?' ('+dataBR(r.dataResposta)+')':''}: ${r.resposta||'—'}`, `A ação resolveu o problema? ${r.eficaz||'—'}`, `Resultado / acompanhamento: ${r.resultado||'—'}`,
     (r.anexos||[]).length ? `Evidências: ${(r.anexos||[]).length} arquivo(s) anexado(s) no sistema.` : '', ``,
     `Detalhes no sistema: ${location.origin}`, ``, `Atenciosamente,`, `${r.quem||''}`].filter(x=>x!==false).join('\n');
 }
@@ -2159,7 +2159,7 @@ function relPlanosHTML(){
   const D = dadosPlanos(), P = D.P, cor = temaRes() ? '#63513D' : '#1f6f4a', mut = '#5f6b65', periodo = `${dataBR(P.de)||'início'} a ${dataBR(P.ate)||'hoje'}`;
   const th = t => `<th style="background:${cor};color:#fff;text-align:left;padding:4px 5px;font-size:9px">${t}</th>`;
   const stc = r => { const s = statusPlano(r); return `<span style="display:inline-block;background:${COR_PLANO[s]};color:#fff;font-weight:700;border-radius:8px;padding:1px 7px">${s}</span>`; };
-  const linhas = l => l.map((r,i)=>`<tr style="${i%2?'background:#f7f9f8':''}"><td><b>${esc(r.numero||'')}</b><div style="color:${mut}">${dataBR(r.abertura)}</div></td><td>${esc(r.problema||'')}<div style="color:${mut}">${esc(r.origem||'')}</div></td><td><b>${esc(r.oque||'')}</b></td><td>${esc(r.porque||'')}</td><td>${esc(r.onde||'')}</td><td>${esc(r.quem||'')}</td><td>${dataBR(r.prazo)}${r.conclusao?`<div style="color:${mut}">concl. ${dataBR(r.conclusao)}</div>`:''}</td><td>${esc(r.como||'')}</td><td style="text-align:right">${+r.custo?brl(r.custo):''}</td><td>${stc(r)}${r.prioridade?`<div style="color:${mut}">prior. ${esc(r.prioridade)}</div>`:''}${r.eficaz?`<div style="color:${mut}">eficaz: ${esc(r.eficaz)}</div>`:''}${r.resultado?`<div style="color:${mut}">${esc(r.resultado)}</div>`:''}</td></tr>`).join('');
+  const linhas = l => l.map((r,i)=>`<tr style="${i%2?'background:#f7f9f8':''}"><td><b>${esc(r.numero||'')}</b><div style="color:${mut}">${dataBR(r.abertura)}</div></td><td>${esc(r.problema||'')}<div style="color:${mut}">${esc(r.origem||'')}</div></td><td><b>${esc(r.oque||'')}</b></td><td>${esc(r.porque||'')}</td><td>${esc(r.onde||'')}</td><td>${esc(r.quem||'')}</td><td>${dataBR(r.prazo)}${r.conclusao?`<div style="color:${mut}">concl. ${dataBR(r.conclusao)}</div>`:''}</td><td>${esc(r.como||'')}</td><td style="text-align:right">${+r.custo?brl(r.custo):''}</td><td>${stc(r)}${r.prioridade?`<div style="color:${mut}">prior. ${esc(r.prioridade)}</div>`:''}${r.eficaz?`<div style="color:${mut}">eficaz: ${esc(r.eficaz)}</div>`:''}${r.resposta?`<div style="margin-top:3px;border-left:3px solid #007CBA;padding-left:5px"><b>Resposta${r.dataResposta?' '+dataBR(r.dataResposta):''}:</b> ${esc(r.resposta)}</div>`:''}${r.resultado?`<div style="color:${mut}">${esc(r.resultado)}</div>`:''}</td></tr>`).join('');
   const tab = (t, l) => `<div style="font-size:13px;font-weight:700;margin:14px 0 6px;color:${cor}">${t} (${l.length})</div>` + (l.length ? `<table style="width:100%;border-collapse:collapse"><thead><tr>${th('Nº / abertura')}${th('Problema / origem')}${th('O quê?')}${th('Por quê?')}${th('Onde?')}${th('Quem?')}${th('Quando?')}${th('Como?')}${th('Quanto?')}${th('Situação')}</tr></thead><tbody>${linhas(l)}</tbody></table>` : `<div style="color:${mut};font-size:10px">Nenhum.</div>`);
   const box = (t,v,s2,c='#1d2420') => `<td style="width:20%;padding:0 4px"><div style="border:1px solid #dfe4e1;border-radius:6px;padding:8px 10px"><div style="font-size:10px;color:${mut}">${t}</div><div style="font-size:20px;font-weight:700;color:${c}">${v}</div><div style="font-size:9px;color:${mut}">${s2||''}</div></div></td>`;
   const ab = [...D.abertos].sort((a,b)=>ordPlano(a)-ordPlano(b) || String(a.prazo||'9').localeCompare(String(b.prazo||'9')));
@@ -2309,7 +2309,7 @@ function guiaHTML(imprimir){
 
   <h4>🎯 7 · Plano de ação (5W2H)</h4>
   ${tela('🎯','Planos de ação','plano','Planos de ação (5W2H)','Supervisão / Gestão','sempre que um problema precisar de ação', `<ol><li>O <b>nº</b> sai sozinho (001/2026, 002/2026…) e a lista fica em <b>ordem de número</b>.</li><li>Preencha:</li></ol>
-    ${campos([['Origem / Prioridade','De onde veio o problema e se é Alta, Média ou Baixa.'],['Problema identificado *','O que está errado hoje.'],['O quê? *','A ação que será feita.'],['Por quê?','O motivo / o ganho (ex.: reduzir custos).'],['Onde?','Setor ou local.'],['Quem? *','O responsável pela ação.'],['Quando? *','O prazo.'],['Como?','O passo a passo.'],['Quanto custa?','O custo, se houver.'],['Situação','Não iniciado → Em andamento → Finalizado (ou Cancelado).'],['Resultado / acompanhamento','O que já foi feito e as metas.'],['Evidências','Fotos e documentos.']])}
+    ${campos([['Origem / Prioridade','De onde veio o problema e se é Alta, Média ou Baixa.'],['Problema identificado *','O que está errado hoje.'],['O quê? *','A ação que será feita.'],['Por quê?','O motivo / o ganho (ex.: reduzir custos).'],['Onde?','Setor ou local.'],['Quem? *','O responsável pela ação.'],['Quando? *','O prazo.'],['Como?','O passo a passo.'],['Quanto custa?','O custo, se houver.'],['Situação','Não iniciado → Em andamento → Finalizado (ou Cancelado).'],['💬 Resposta do responsável','O responsável escreve o que fez, como está o andamento ou as dificuldades, e informa a data da resposta.'],['Resultado / acompanhamento','O que já foi feito e as metas.'],['Evidências','Fotos e documentos.']])}
     <ol start="3"><li><b>Cores:</b> <span class="tag" style="background:#64748b;color:#fff">Não iniciado</span> <span class="tag" style="background:#d97706;color:#fff">Em andamento</span> <span class="tag" style="background:#15803d;color:#fff">Finalizado</span> <span class="tag" style="background:#dc2626;color:#fff">Atrasado</span> (prazo vencido sem finalizar).</li>
       <li><b>Para finalizar:</b> Editar → Situação <b>Finalizado</b> → data de finalização → "a ação resolveu o problema?" → Salvar. O sistema abre o <b>e-mail de aviso para ${esc(emailPlanos())}</b> já escrito — é só clicar em <b>Enviar</b>.</li>
       <li>Em <b>Painel e relatório</b>: atrasados, que vencem em 7 dias, eficácia e o <b>PDF 5W2H</b>.</li></ol>`)}
