@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '16.7';
+const VERSAO = '16.8';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -3178,7 +3178,7 @@ function areasCicloAtvHTML(ks){
 }
 // Lista única do mês: todas as ordens de serviço (áreas) do ciclo – executadas, em andamento e não executadas – com as atividades lançadas
 function listaOSAtvHTML(){
-  const atvs = listaEnt('atividades'), st = est.atvListaSt || 'Todas', lado = est.atvListaLado || '';
+  const atvs = listaEnt('atividades'), st = est.atvListaSt || 'Todas', lado = filtroAtv().lado || '';
   const cor = { 'Executada':'#1f6f4a', 'Em andamento':'#d97706', 'Não executada':'#b42318' }, ordSt = { 'Executada':0, 'Em andamento':1, 'Não executada':2 };
   const linhas = [], comAtv = new Set();
   atvs.forEach(r=>{ const a = r.osArea && r.osArea!=='outro' ? areaLADaAtv(r.osArea, r.data) : null; if(a) comAtv.add(a.k+'|'+a.r.id);
@@ -3196,9 +3196,9 @@ function listaOSAtvHTML(){
       <td>${r?dataBR(r.data):'<span class="s">sem atividade no mês</span>'}</td><td>${r?esc(r.turno||''):''}</td><td>${r?horarioAtv(r):''}</td><td class="num">${r?(r.area?num(r.area,0):''):(x.m2prev?`<span class="s">${num(x.m2prev,0)} prev.</span>`:'')}</td>
       <td>${r?tag(r.status||'', r.status==='Finalizado'?'':'w'):''}</td><td class="num">${r?((r.fotos||[]).length||''):''}</td><td>${r?esc(r.obs||''):''}</td>
       <td style="white-space:nowrap">${r?`<button class="peq" data-editar="atividades|${r.id}">Editar</button> <button class="peq del" data-excluir="atividades|${r.id}">Excluir</button>`:`<button class="peq" data-lancaros="${x.k}|${esc(x.area)}" title="Abre o formulário já com esta OS para lançar a atividade">Editar</button>`}</td></tr>`; }).join('');
-  return `<div class="card"><div class="filtros" style="align-items:center"><h2 style="margin:0">Ordens de serviço – ${est.mes?mesBR(est.mes):'todos os meses'}</h2><span style="flex:1"></span>
+  return `<div class="card"><div class="filtros" style="align-items:center"><h2 style="margin:0">Ordens de serviço${lado?' – '+lado:''} – ${est.mes?mesBR(est.mes):'todos os meses'}</h2><span style="flex:1"></span>
       <label style="flex-direction:row;align-items:center;gap:6px">Status ${sel('atvListaSt', [['Todas','Todas'],['Executada','Executadas'],['Em andamento','Em andamento'],['Não executada','Não executadas']], st)}</label>
-      <label style="flex-direction:row;align-items:center;gap:6px">Lado ${sel('atvListaLado', [['','Todos'],['Lado AR','Lado AR'],['Lado Terra','Lado Terra']], lado)}</label><button data-csv="atividades">Exportar CSV</button></div>
+      <span class="s">${lado?'Somente <b>'+lado+'</b> (filtro do topo)':'Lado AR + Lado Terra'}</span><button data-csv="atividades">Exportar CSV</button></div>
     <p class="info" style="margin:6px 0 8px">Todas as ordens de serviço do ciclo, juntas: ${tagSt('Executada')} <b>${cnt('Executada')}</b> · ${tagSt('Em andamento')} <b>${cnt('Em andamento')}</b> · ${tagSt('Não executada')} <b>${cnt('Não executada')}</b>. Cada linha é uma atividade lançada no mês; as ordens sem atividade aparecem com "sem atividade no mês". Todas podem ser editadas: nas ordens sem atividade, <b>Editar</b> abre o formulário já com a OS escolhida – preencha a data, o status (Em execução / Finalizado) e as fotos e salve; a situação da OS muda na hora.</p>
     <div class="tabela-wrap"><table><thead><tr><th>Lado</th><th>Área (OS)</th><th>Localização</th><th>Situação da OS</th><th>Data</th><th>Turno</th><th>Horário</th><th class="num">m²</th><th>Atividade</th><th class="num">Fotos</th><th>Observação</th><th></th></tr></thead>
     <tbody>${corpo || '<tr><td class="vazio" colspan="12">Nenhuma ordem de serviço neste filtro.</td></tr>'}</tbody></table></div></div>`;
