@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '17.2';
+const VERSAO = '17.3';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -775,7 +775,7 @@ const ENT = {
     validar:o=>o.cicloIni && o.cicloFim && o.cicloFim < o.cicloIni ? 'O fim do ciclo não pode ser antes do início.' : '',
     cols:[col('Área',r=>r.area),col('Localização',r=>r.localizacao),col('Ciclo',r=>`${dataBR(r.cicloIni).slice(0,5)} a ${dataBR(r.cicloFim).slice(0,5)}`),col('Metragem prev. (m²)',r=>num(r.metragem,0),{n:1,tot:l=>num(soma(l,r=>r.metragem),0)}),
       col('Status',r=>tag(r.status||'Não executada', CLS_LA[r.status||'Não executada']),{html:1}),col('Metragem finalizada (m²)',r=>r.metragemFinal?num(r.metragemFinal,0):'',{n:1,tot:l=>num(soma(l,r=>r.metragemFinal),0)}),
-      col('Conclusão',r=>dataBR(r.dataConclusao)),col('Receita (R$)',r=>{ const v = semReceita() ? 0 : valorAreaLA(r); return v ? (r.status==='Executada' ? `<b style="color:#1f6f4a">${brl(v)}</b>` : `<span class="s">${brl(v)}</span>`) : ''; },{n:1,html:1,tot:l=>semReceita()?'':brl(soma(l.filter(r=>r.status==='Executada'),r=>valorAreaLA(r)))+' executado'}),col('Atividades diárias',r=>{ const k = String(r.area||'') && (L('ladoar').includes(r)?'ladoar':'ladoterra'), l = L('atividades').filter(x=>x.osArea===`${k}|${r.area}` && x.data>=(r.cicloIni||'') && x.data<=(r.cicloFim||'9999')); return l.length ? `${l.length} lançamento(s)<div class="s">último: ${dataBR(l.map(x=>x.data).sort().pop())}</div>` : '<span class="s">nenhuma</span>'; },{html:1}),col('Observação',r=>r.obs)] },
+      col('Conclusão',r=>dataBR(r.dataConclusao)),col('Receita (R$)',r=>{ const v = semReceita() ? 0 : valorAreaLA(r); return v ? (r.status==='Executada' ? `<b style="color:#1f6f4a">${brl(v)}</b>` : `<span class="s">${brl(v)}</span>`) : ''; },{n:1,html:1,tot:l=>semReceita()?'':brl(soma(l.filter(r=>r.status==='Executada'),r=>valorAreaLA(r)))+' executado'}),col('Atividades diárias',r=>{ const k = String(r.area||'') && (L('ladoar').includes(r)?'ladoar':'ladoterra'), l = L('atividades').filter(x=>x.osArea===`${k}|${r.area}` && atvNoCiclo(x, r)); return l.length ? `${l.length} lançamento(s)<div class="s">último: ${dataBR(l.map(x=>x.data).sort().pop())}</div>` : '<span class="s">nenhuma</span>'; },{html:1}),col('Observação',r=>r.obs)] },
 
   custos: { nome:'custo do equipamento', data:'data', campos:[
       {k:'data',l:'Data',t:'date',req:1},{k:'equipId',l:'Equipamento',t:'ref',ent:'equipamentos',filtro:()=>true,req:1},
@@ -1127,7 +1127,7 @@ async function excluir(k, id){
   const fotosRem = (k==='contratos' ? [] : (L(k).find(x=>x.id===id)?.fotos||[])).map(x=>x.path).filter(Boolean);
   if(fotosRem.length) sb.storage.from(BUCKET_DOCS).remove(fotosRem);
   if(k==='contratos') contratos = contratos.filter(x=>x.id!==id); else db[k] = L(k).filter(x=>x.id!==id);
-  let msgLA = ''; if(antesExc?.osArea && antesExc.osArea!=='outro'){ try{ msgLA = await recalcularLA(antesExc.osArea, antesExc.data, true); }catch(e){ console.error(e); } }
+  let msgLA = ''; if(antesExc?.osArea && antesExc.osArea!=='outro'){ try{ msgLA = await recalcularLA(antesExc.osArea, antesExc.data, true, antesExc.dataFim); }catch(e){ console.error(e); } }
   toast('Excluído.'+(msgLA?' '+msgLA:'')); renderTudo();
 }
 
@@ -3133,15 +3133,17 @@ function colAnexos(k='anexos'){ return col('Evidências', r=>(r[k]||[]).map(x=>`
 // Lado AR / Lado Terra são atualizados SOMENTE pelas Atividades diárias:
 // alguma atividade Finalizada no ciclo → "Executada"; só "Em execução" → "Em andamento"; sem atividade → "Não executada"
 const RANK_LA = { 'Não executada':0, 'Em andamento':1, 'Executada':2 };
-function areaLADaAtv(osArea, data){
-  const [k, cod] = String(osArea||'').split('|'); if(!LADOS[k]) return null;
-  const l = L(k).filter(x=>x.area===cod), r = l.find(x=>x.cicloIni<=data && data<=x.cicloFim) || l.find(x=>cicloLA(x)===cicloAtualLA(k)) || l[l.length-1];
+// a atividade conta no ciclo quando o período dela (data inicial → data final) cruza o ciclo
+const atvNoCiclo = (x, r) => (x.dataFim||x.data||'') >= (r.cicloIni||'') && (x.data||'') <= (r.cicloFim||'9999');
+function areaLADaAtv(osArea, data, dataFim){
+  const [k, cod] = String(osArea||'').split('|'); if(!LADOS[k]) return null; const df = dataFim || data;
+  const l = L(k).filter(x=>x.area===cod), r = l.find(x=>x.cicloIni<=df && data<=x.cicloFim) || l.find(x=>cicloLA(x)===cicloAtualLA(k)) || l[l.length-1];
   return r ? { k, r } : null;
 }
 // completo = recalcula do zero (edição que tirou o "Finalizado", troca de área ou exclusão); senão só avança o status
-async function recalcularLA(osArea, data, completo){
-  const a = areaLADaAtv(osArea, data); if(!a) return ''; const { k, r } = a;
-  const atvs = L('atividades').filter(x=>x.osArea===osArea && x.data>=(r.cicloIni||'') && x.data<=(r.cicloFim||'9999')), fin = atvs.filter(x=>x.status==='Finalizado');
+async function recalcularLA(osArea, data, completo, dataFim){
+  const a = areaLADaAtv(osArea, data, dataFim); if(!a) return ''; const { k, r } = a;
+  const atvs = L('atividades').filter(x=>x.osArea===osArea && atvNoCiclo(x, r)), fin = atvs.filter(x=>x.status==='Finalizado');
   const novo = fin.length ? 'Executada' : atvs.length ? 'Em andamento' : 'Não executada', atual = r.status || 'Não executada';
   if(!completo && RANK_LA[novo] <= RANK_LA[atual]) return '';
   const dc = fin.length ? fin.map(x=>x.dataFim||x.data).sort()[0] : '';
@@ -3152,9 +3154,9 @@ async function recalcularLA(osArea, data, completo){
 }
 async function sincronizarLA(o, ant){
   const msgs = [];
-  if(ant && ant.osArea && ant.osArea!==o.osArea) msgs.push(await recalcularLA(ant.osArea, o.data, true));
+  if(ant && ant.osArea && ant.osArea!==o.osArea) msgs.push(await recalcularLA(ant.osArea, o.data, true, o.dataFim));
   const tirouFinal = ant && ant.osArea===o.osArea && ant.status==='Finalizado' && o.status!=='Finalizado';
-  if(o.osArea && o.osArea!=='outro') msgs.push(await recalcularLA(o.osArea, o.data, tirouFinal));
+  if(o.osArea && o.osArea!=='outro') msgs.push(await recalcularLA(o.osArea, o.data, tirouFinal, o.dataFim));
   const m = msgs.filter(Boolean); return m.length ? 'Salvo! '+m.join(' ') : '';
 }
 function filtroAtv(){ return est.atv ||= { de:(cicloAtualLA('ladoterra')||cicloAtualLA('ladoar')||'').split('|')[0] || addDias(hoje(),-1), ate:hoje(), turno:'', lado:'Lado Terra' }; }
@@ -3170,7 +3172,7 @@ function cicloAtvHTML(F){
       return `<tr><td><b>${LADOS[k]}</b></td><td>${rotuloCicloLA(P.c).split(' (')[0]}</td><td class="num" style="color:#1f6f4a;font-weight:600">${P.exec.length} · ${num(P.mExec,0)} m²</td><td class="num" style="color:#d97706">${P.and.length} · ${num(P.mAnd,0)} m²</td><td class="num" style="color:#b42318">${P.nao.length} · ${num(P.mNao,0)} m²</td><td class="num">${P.l.length} · ${num(P.prev,0)} m²</td><td class="num"><b>${P.prev?num(P.mExec/P.prev*100,1)+'%':'—'}</b></td></tr>`; }).join('')}</tbody></table></div>`;
 }
 // Lista das áreas do ciclo por status (padrão: Não executada) – mesmas áreas das abas Lado AR / Lado Terra
-function ultAtvLA(k, r){ const l = L('atividades').filter(x=>x.osArea===`${k}|${r.area}` && x.data>=(r.cicloIni||'') && x.data<=(r.cicloFim||'9999')).map(x=>x.data).sort(); return l.length ? l[l.length-1] : ''; }
+function ultAtvLA(k, r){ const l = L('atividades').filter(x=>x.osArea===`${k}|${r.area}` && atvNoCiclo(x, r)).map(x=>x.dataFim||x.data).sort(); return l.length ? l[l.length-1] : ''; }
 function areasCicloAtvHTML(ks){
   const st = est.atvStLA || 'Não executada', cor = { 'Executada':'#1f6f4a', 'Em andamento':'#d97706', 'Não executada':'#b42318' };
   const lin = ks.flatMap(k=>{ const P = posicaoLA(k); return [...P.l].sort(ENT.ladoar.ordem).filter(r=>st==='Todas' || (r.status||'Não executada')===st).map(r=>({ k, r })); });
@@ -3181,10 +3183,13 @@ function areasCicloAtvHTML(ks){
 }
 // Lista única do mês: todas as ordens de serviço (áreas) do ciclo – executadas, em andamento e não executadas – com as atividades lançadas
 function listaOSAtvHTML(){
-  const atvs = listaEnt('atividades'), st = est.atvListaSt || 'Todas', lado = filtroAtv().lado || '';
+  const st = est.atvListaSt || 'Todas', lado = filtroAtv().lado || '';
+  const Ps = ['ladoar','ladoterra'].map(k=>posicaoLA(k)).filter(Boolean), cIni = Ps.map(P=>P.c.split('|')[0]).sort()[0] || '', cFim = Ps.map(P=>P.c.split('|')[1]).sort().pop() || '';
+  // todas as atividades do ciclo escolhido (não só do mês), para que nenhuma OS lançada fique de fora
+  const atvs = L('atividades').filter(x=>cIni ? ((x.dataFim||x.data||'') >= cIni && (x.data||'') <= cFim) : true).sort((a,b)=>String(a.data).localeCompare(String(b.data)));
   const cor = { 'Executada':'#1f6f4a', 'Em andamento':'#d97706', 'Não executada':'#b42318' }, ordSt = { 'Executada':0, 'Em andamento':1, 'Não executada':2 };
   const linhas = [], comAtv = new Set();
-  atvs.forEach(r=>{ const a = r.osArea && r.osArea!=='outro' ? areaLADaAtv(r.osArea, r.data) : null; if(a) comAtv.add(a.k+'|'+a.r.id);
+  atvs.forEach(r=>{ const a = r.osArea && r.osArea!=='outro' ? areaLADaAtv(r.osArea, r.data, r.dataFim) : null; if(a) comAtv.add(a.k+'|'+a.r.id);
     const sOS = a ? (a.r.status||'Não executada') : (r.status==='Finalizado' ? 'Executada' : 'Em andamento');
     linhas.push({ atv:r, lado:r.lado || (a?LADOS[a.k]:''), area:r.numero || (a?a.r.area:'') || r.local || '', loc:a?.r.localizacao || r.local || '', m2prev:a?.r.metragem, sOS, seq:a?.r.seq }); });
   ['ladoar','ladoterra'].forEach(k=>{ const P = posicaoLA(k); if(!P) return; P.l.forEach(x=>{ if(comAtv.has(k+'|'+x.id)) return; linhas.push({ atv:null, k, lado:LADOS[k], area:x.area, loc:x.localizacao||'', m2prev:x.metragem, sOS:x.status||'Não executada', seq:x.seq }); }); });
@@ -3196,13 +3201,13 @@ function listaOSAtvHTML(){
   let ant = '';
   const corpo = vis.map(x=>{ const r = x.atv, chave = x.lado+'|'+x.area, novo = chave!==ant; ant = chave;
     return `<tr style="${novo?'border-top:2px solid #dfe4e1;':''}--bg:color-mix(in srgb, ${cor[x.sOS]||'#64748b'} 6%, #fff);background:var(--bg)"><td style="box-shadow:inset 5px 0 0 ${cor[x.sOS]||'#64748b'}">${esc(x.lado)}</td><td><b>${novo?esc(x.area):''}</b></td><td>${novo?esc(x.loc):''}</td><td>${novo?tagSt(x.sOS):''}</td>
-      <td>${r?dataAtvTxt(r):'<span class="s">sem atividade no mês</span>'}</td><td>${r?esc(r.turno||''):''}</td><td>${r?horarioAtv(r):''}</td><td class="num">${r?(r.area?num(r.area,0):''):(x.m2prev?`<span class="s">${num(x.m2prev,0)} prev.</span>`:'')}</td>
+      <td>${r?dataAtvTxt(r):'<span class="s">sem atividade no ciclo</span>'}</td><td>${r?esc(r.turno||''):''}</td><td>${r?horarioAtv(r):''}</td><td class="num">${r?(r.area?num(r.area,0):''):(x.m2prev?`<span class="s">${num(x.m2prev,0)} prev.</span>`:'')}</td>
       <td>${r?tag(r.status||'', r.status==='Finalizado'?'':'w'):''}</td><td class="num">${r?((r.fotos||[]).length||''):''}</td><td>${r?esc(r.obs||''):''}</td>
       <td style="white-space:nowrap">${r?`<button class="peq" data-editar="atividades|${r.id}">Editar</button> <button class="peq del" data-excluir="atividades|${r.id}">Excluir</button>`:`<button class="peq" data-lancaros="${x.k}|${esc(x.area)}" title="Abre o formulário já com esta OS para lançar a atividade">Editar</button>`}</td></tr>`; }).join('');
-  return `<div class="card"><div class="filtros" style="align-items:center"><h2 style="margin:0">Ordens de serviço${lado?' – '+lado:''} – ${est.mes?mesBR(est.mes):'todos os meses'}</h2><span style="flex:1"></span>
+  return `<div class="card"><div class="filtros" style="align-items:center"><h2 style="margin:0">Ordens de serviço${lado?' – '+lado:''}${cIni?` – ciclo ${dataBR(cIni).slice(0,5)} a ${dataBR(cFim).slice(0,5)}`:''}</h2><span style="flex:1"></span>
       <label style="flex-direction:row;align-items:center;gap:6px">Status ${sel('atvListaSt', [['Todas','Todas'],['Executada','Executadas'],['Em andamento','Em andamento'],['Não executada','Não executadas']], st)}</label>
       <span class="s">${lado?'Somente <b>'+lado+'</b> (filtro do topo)':'Lado AR + Lado Terra'}</span><button data-csv="atividades">Exportar CSV</button></div>
-    <p class="info" style="margin:6px 0 8px">Todas as ordens de serviço do ciclo, juntas: ${tagSt('Executada')} <b>${cnt('Executada')}</b> · ${tagSt('Em andamento')} <b>${cnt('Em andamento')}</b> · ${tagSt('Não executada')} <b>${cnt('Não executada')}</b>. Cada linha é uma atividade lançada no mês; as ordens sem atividade aparecem com "sem atividade no mês". Todas podem ser editadas: nas ordens sem atividade, <b>Editar</b> abre o formulário já com a OS escolhida – preencha a data, o status (Em execução / Finalizado) e as fotos e salve; a situação da OS muda na hora.</p>
+    <p class="info" style="margin:6px 0 8px">Todas as ordens de serviço do ciclo, juntas: ${tagSt('Executada')} <b>${cnt('Executada')}</b> · ${tagSt('Em andamento')} <b>${cnt('Em andamento')}</b> · ${tagSt('Não executada')} <b>${cnt('Não executada')}</b>. Cada linha é uma atividade lançada no ciclo; as ordens sem atividade aparecem com "sem atividade no ciclo". Todas podem ser editadas: nas ordens sem atividade, <b>Editar</b> abre o formulário já com a OS escolhida – preencha a data, o status (Em execução / Finalizado) e as fotos e salve; a situação da OS muda na hora.</p>
     <style>#wrapOSAtv{max-height:72vh;overflow:auto}#tabOSAtv{border-collapse:separate;border-spacing:0}#tabOSAtv thead th{position:sticky;top:0;z-index:3;background:#eef2f0}#tabOSAtv td{background:var(--bg,#fff)}
       #tabOSAtv .fz{position:sticky;z-index:2}#tabOSAtv thead th.fz{z-index:4}#tabOSAtv .fz3{box-shadow:3px 0 4px -2px rgba(0,0,0,.18)}</style>
     <div class="tabela-wrap" id="wrapOSAtv"><table id="tabOSAtv"><thead><tr><th>Lado</th><th>Área (OS)</th><th>Localização</th><th>Situação da OS</th><th>Data</th><th>Turno</th><th>Horário</th><th class="num">m²</th><th>Atividade</th><th class="num">Fotos</th><th>Observação</th><th></th></tr></thead>
