@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '17.0';
+const VERSAO = '17.1';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -810,22 +810,25 @@ const ENT = {
 ENT.ladoterra = { ...ENT.ladoar, nome:'área do Lado Terra', filtroLista:r=>cicloLA(r)===cicloAtualLA('ladoterra') };
 /* ===== Atividades diárias (o que antes ia por e-mail ao contratante): área do Lado AR/Terra, horário, status e fotos ===== */
 const STATUS_ATV = ['Finalizado','Em execução'], TURNOS_ATV = ['Noturno','Diurno'];
-const minutosAtv = r => { if(!r.hIni || !r.hFim) return 0; const m = t => { const [h,mm] = t.split(':').map(Number); return h*60+mm; }; let d = m(r.hFim) - m(r.hIni); if(d<0) d += 1440; return d; };   // turno noturno pode virar a meia-noite
+const minutosAtv = r => { if(!r.hIni || !r.hFim) return 0; const m = t => { const [h,mm] = t.split(':').map(Number); return h*60+mm; };
+  if(r.data && r.dataFim && r.dataFim > r.data){ const dias = Math.round((new Date(r.dataFim+'T12:00:00') - new Date(r.data+'T12:00:00'))/864e5); return Math.max(0, dias*1440 + m(r.hFim) - m(r.hIni)); }
+  let d = m(r.hFim) - m(r.hIni); if(d<0) d += 1440; return d; };   // turno noturno pode virar a meia-noite
+const dataAtvTxt = (r, curta) => { const f = d => curta ? dataBR(d).slice(0,5) : dataBR(d); return r.dataFim && r.dataFim!==r.data ? `${f(r.data)} a ${f(r.dataFim)}` : f(r.data); };   // turno noturno pode virar a meia-noite
 const liberarM2 = f => { const m = f.elements.area; if(m){ m.readOnly = false; m.classList.remove('calc'); m.title = 'Preenchida com a metragem da área; pode ajustar se foi feita só uma parte'; } };
 const horarioAtv = r => r.hIni ? `${r.hIni.replace(':','h')}${r.hFim?' às '+r.hFim.replace(':','h'):''}` : '';
 ENT.atividades = { nome:'atividade diária', data:'data', manter:['fotos'], campos:[
-    {k:'data',l:'Data (início da atividade)',t:'date',req:1},{k:'turno',l:'Turno',t:'select',op:TURNOS_ATV},
+    {k:'data',l:'Data inicial',t:'date',req:1},{k:'dataFim',l:'Data final',t:'date',semDef:1},{k:'turno',l:'Turno',t:'select',op:TURNOS_ATV},
     {k:'osArea',l:'Área (Lado AR / Lado Terra)',t:'selectf',ph:'Selecione a área…',op:()=>opcoesOS(),req:1},{k:'localOutro',l:'Área / local (quando for outro)',se:o=>o.osArea==='outro'},
     {k:'area',l:'Metragem (m²)',t:'number'},{k:'hIni',l:'Horário de início',t:'time'},{k:'hFim',l:'Horário de fim',t:'time'},
     {k:'status',l:'Status',t:'select',op:STATUS_ATV},{k:'qtdColab',l:'Qtd. de colaboradores',t:'number',step:'1'},
     {k:'obs',l:'Observação',t:'textarea'},{k:'fotos',l:'Fotos da atividade',t:'fotos'}],
-  validar:o=>o.osArea==='outro' && !String(o.localOutro||'').trim() ? 'Informe a área / local.' : '',
-  antesSalvar:o=>{ const a = areaDaOS(o.osArea); if(a){ o.numero = a.area; o.local = a.localizacao || ''; o.lado = LADOS[a._lado]; if(+a.metragem && !+o.area) o.area = a.metragem; } else { o.numero = ''; o.local = o.localOutro || ''; delete o.lado; } return o; },
+  validar:o=>o.dataFim && o.data && o.dataFim < o.data ? 'A data final não pode ser antes da data inicial.' : o.osArea==='outro' && !String(o.localOutro||'').trim() ? 'Informe a área / local.' : '',
+  antesSalvar:o=>{ if(!o.dataFim) o.dataFim = o.data; const a = areaDaOS(o.osArea); if(a){ o.numero = a.area; o.local = a.localizacao || ''; o.lado = LADOS[a._lado]; if(+a.metragem && !+o.area) o.area = a.metragem; } else { o.numero = ''; o.local = o.localOutro || ''; delete o.lado; } return o; },
   aoMudar:(f,o)=>{ ajustarFormOS(f, true); liberarM2(f); }, ajustarForm:f=>{ ajustarFormOS(f, false); liberarM2(f); fotosDoForm(f); },
   preSalvar:async (o, f)=>{ const ant = o.id ? L('atividades').find(x=>x.id===o.id) : null; const r = await enviarFotosAtv(o, f); return { ...(r||{}), ant: ant ? { osArea:ant.osArea, status:ant.status } : null }; }, falhaSalvar:pre=>{ if(pre?.novas?.length) sb.storage.from(BUCKET_DOCS).remove(pre.novas); },
   posSalvar:async (o, pre)=>{ if(pre?.remover?.length) sb.storage.from(BUCKET_DOCS).remove(pre.remover); return await sincronizarLA(o, pre?.ant); },
-  extra:f=>{ const m = minutosAtv({hIni:f.hIni.value, hFim:f.hFim.value}); return `Duração: ${m?hhmm(m/60):'–'}`; },
-  cols:[col('Data',r=>dataBR(r.data)),col('Turno',r=>r.turno),col('Lado',r=>r.lado||''),col('Área',r=>r.numero||''),col('Localização',r=>r.local),
+  extra:f=>{ const m = minutosAtv({hIni:f.hIni.value, hFim:f.hFim.value, data:f.data.value, dataFim:f.dataFim.value}); return `Duração: ${m?hhmm(m/60):'–'}`; },
+  cols:[col('Data',r=>dataAtvTxt(r)),col('Turno',r=>r.turno),col('Lado',r=>r.lado||''),col('Área',r=>r.numero||''),col('Localização',r=>r.local),
     col('m²',r=>r.area?num(r.area,0):'',{n:1,tot:l=>num(soma(l,r=>r.area),0)}),col('Horário',r=>horarioAtv(r)),
     col('Status',r=>tag(r.status||'', r.status==='Finalizado'?'':'w'),{html:1}),col('Fotos',r=>(r.fotos||[]).length||'',{n:1,tot:l=>soma(l,r=>(r.fotos||[]).length)}),col('Observação',r=>r.obs)] };
 /* ===== Manutenção de coletores (contrato Nestlé) ===== */
@@ -3141,7 +3144,7 @@ async function recalcularLA(osArea, data, completo){
   const atvs = L('atividades').filter(x=>x.osArea===osArea && x.data>=(r.cicloIni||'') && x.data<=(r.cicloFim||'9999')), fin = atvs.filter(x=>x.status==='Finalizado');
   const novo = fin.length ? 'Executada' : atvs.length ? 'Em andamento' : 'Não executada', atual = r.status || 'Não executada';
   if(!completo && RANK_LA[novo] <= RANK_LA[atual]) return '';
-  const dc = fin.length ? fin.map(x=>x.data).sort()[0] : '';
+  const dc = fin.length ? fin.map(x=>x.dataFim||x.data).sort()[0] : '';
   if(novo===atual && (novo!=='Executada' || r.dataConclusao===dc)) return '';
   const x = { ...r, status:novo }; if(novo==='Executada'){ x.dataConclusao = dc; } else { x.metragemFinal = ''; }
   await gravar(k, ajustarLA(x));
@@ -3158,7 +3161,7 @@ function filtroAtv(){ return est.atv ||= { de:(cicloAtualLA('ladoterra')||cicloA
 const ordemAtv = r => `${r.data}|${r.turno==='Noturno' && (r.hIni||'') < '12:00' ? '1' : '0'}${r.hIni||''}`;
 function atividadesRel(){
   const F = filtroAtv();
-  return L('atividades').filter(r=>(!F.de || r.data>=F.de) && (!F.ate || r.data<=F.ate) && (!F.turno || r.turno===F.turno) && (!F.lado || r.lado===F.lado)).sort((a,b)=>ordemAtv(a).localeCompare(ordemAtv(b)));
+  return L('atividades').filter(r=>(!F.de || (r.dataFim||r.data)>=F.de) && (!F.ate || r.data<=F.ate) && (!F.turno || r.turno===F.turno) && (!F.lado || r.lado===F.lado)).sort((a,b)=>ordemAtv(a).localeCompare(ordemAtv(b)));
 }
 function cicloAtvHTML(F){
   const ks = ['ladoar','ladoterra'].filter(k=>!F.lado || LADOS[k]===F.lado).filter(k=>posicaoLA(k)); if(!ks.length) return '';
@@ -3193,7 +3196,7 @@ function listaOSAtvHTML(){
   let ant = '';
   const corpo = vis.map(x=>{ const r = x.atv, chave = x.lado+'|'+x.area, novo = chave!==ant; ant = chave;
     return `<tr style="${novo?'border-top:2px solid #dfe4e1':''};background:color-mix(in srgb, ${cor[x.sOS]||'#64748b'} 6%, #fff)"><td style="box-shadow:inset 5px 0 0 ${cor[x.sOS]||'#64748b'}">${esc(x.lado)}</td><td><b>${novo?esc(x.area):''}</b></td><td>${novo?esc(x.loc):''}</td><td>${novo?tagSt(x.sOS):''}</td>
-      <td>${r?dataBR(r.data):'<span class="s">sem atividade no mês</span>'}</td><td>${r?esc(r.turno||''):''}</td><td>${r?horarioAtv(r):''}</td><td class="num">${r?(r.area?num(r.area,0):''):(x.m2prev?`<span class="s">${num(x.m2prev,0)} prev.</span>`:'')}</td>
+      <td>${r?dataAtvTxt(r):'<span class="s">sem atividade no mês</span>'}</td><td>${r?esc(r.turno||''):''}</td><td>${r?horarioAtv(r):''}</td><td class="num">${r?(r.area?num(r.area,0):''):(x.m2prev?`<span class="s">${num(x.m2prev,0)} prev.</span>`:'')}</td>
       <td>${r?tag(r.status||'', r.status==='Finalizado'?'':'w'):''}</td><td class="num">${r?((r.fotos||[]).length||''):''}</td><td>${r?esc(r.obs||''):''}</td>
       <td style="white-space:nowrap">${r?`<button class="peq" data-editar="atividades|${r.id}">Editar</button> <button class="peq del" data-excluir="atividades|${r.id}">Excluir</button>`:`<button class="peq" data-lancaros="${x.k}|${esc(x.area)}" title="Abre o formulário já com esta OS para lançar a atividade">Editar</button>`}</td></tr>`; }).join('');
   return `<div class="card"><div class="filtros" style="align-items:center"><h2 style="margin:0">Ordens de serviço${lado?' – '+lado:''} – ${est.mes?mesBR(est.mes):'todos os meses'}</h2><span style="flex:1"></span>
@@ -3228,7 +3231,7 @@ function telaAtividades(){
       <button class="pri" id="atvPDF" ${l.length?'':'disabled'} title="Gera o relatório gerencial do ciclo com as atividades do período">📄 Gerar PDF</button></div>
     <div class="filtros" style="margin:0 0 10px;align-items:center;background:#f3f8f5;border:1px solid #cfe3d8;border-radius:8px;padding:8px 10px"><b>📅 Relatório do dia para a contratante:</b>
       <label style="flex-direction:row;align-items:center;gap:6px">Dia <input type="date" id="atvDia" value="${est.atvDia||hoje()}"></label>
-      <span class="s" id="atvDiaInfo">${(()=>{ const d = est.atvDia||hoje(), n = L('atividades').filter(r=>r.data===d && (!F.lado || r.lado===F.lado)).length; return n ? `${n} atividade(s) lançada(s) neste dia` : 'nenhuma atividade lançada neste dia ainda'; })()}</span><span style="flex:1"></span>
+      <span class="s" id="atvDiaInfo">${(()=>{ const d = est.atvDia||hoje(), n = L('atividades').filter(r=>r.data<=d && (r.dataFim||r.data)>=d && (!F.lado || r.lado===F.lado)).length; return n ? `${n} atividade(s) lançada(s) neste dia` : 'nenhuma atividade lançada neste dia ainda'; })()}</span><span style="flex:1"></span>
       <button class="pri" id="atvPDFDia">📄 PDF do dia</button></div>
     ${D.n ? kpisCicloAtv(D) : '<p class="info">Nenhuma área cadastrada no ciclo.</p>'}
     <div class="filtros" style="margin-top:10px;align-items:center"><span class="s"><b>Atividades do relatório:</b></span>
@@ -3299,10 +3302,10 @@ function relatorioAtvHTML(l, imgs){
     return `<div class="av" style="font-size:12px;font-weight:700;margin:12px 0 4px;color:${cor}">${titulo} (${g.length} · ${brN(soma(g,x=>mt(x.r)))} m²)</div><table class="relTab" style="width:100%;border-collapse:collapse;font-size:9.5px"><thead><tr><th ${th}>Lado</th><th ${th}>Área</th><th ${th}>Localização</th><th ${th}>Metragem (m²)</th>${st==='Executada'?`<th ${th}>Conclusão</th>`:''}<th ${th}>Última atividade</th></tr></thead><tbody>${g.map(({k,r})=>{ const u = ultAtvLA(k, r), hj = feitasHoje.has(`${k}|${r.area}`); return `<tr style="${hj?'background:#fff7d6':''}"><td>${LADOS[k]}</td><td style="font-weight:700">${esc(r.area)}${hj?' <span style="color:#b45309">★</span>':''}</td><td>${esc(r.localizacao||'')}</td><td style="text-align:right">${brN(mt(r))}</td>${st==='Executada'?`<td>${dataBR(r.dataConclusao)}</td>`:''}<td>${u?dataBR(u):'—'}</td></tr>`; }).join('')}</tbody></table>`; };
   const naoExecPdf = `<div style="font-size:9.5px;color:${mut};margin-top:8px">Linhas em amarelo com ★ = áreas com atividade lançada no período deste relatório.</div>` + grupoPdf('Executada','■ Áreas executadas no ciclo',verde) + grupoPdf('Em andamento','■ Áreas em andamento',lar) + grupoPdf('Não executada','■ Áreas não executadas','#b42318');
   // Todas as informações lançadas em "Novo: atividade diária"
-  const linhas = l.map(r=>{ const m = minutosAtv(r); return `<tr><td>${dataBR(r.data).slice(0,5)}</td><td>${esc(r.turno||'')}</td><td>${esc(r.lado||'')}</td><td style="font-weight:700">${esc(r.numero||r.local||'')}</td><td>${esc(r.local||'')}</td><td style="text-align:right">${r.area?brN(r.area):''}</td><td style="white-space:nowrap">${r.hIni?r.hIni.replace(':','h'):''}</td><td style="white-space:nowrap">${r.hFim?r.hFim.replace(':','h'):''}</td><td style="white-space:nowrap">${m?hhmm(m/60):''}</td><td style="text-align:center">${r.qtdColab||''}</td><td>${stTag(r.status)}</td><td style="text-align:center">${(r.fotos||[]).length||''}</td></tr>${r.obs?`<tr><td></td><td colspan="11" style="font-size:9px;color:${mut};padding-top:0">Obs.: ${esc(r.obs)}</td></tr>`:''}`; }).join('');
+  const linhas = l.map(r=>{ const m = minutosAtv(r); return `<tr><td style="white-space:nowrap">${dataAtvTxt(r, true)}</td><td>${esc(r.turno||'')}</td><td>${esc(r.lado||'')}</td><td style="font-weight:700">${esc(r.numero||r.local||'')}</td><td>${esc(r.local||'')}</td><td style="text-align:right">${r.area?brN(r.area):''}</td><td style="white-space:nowrap">${r.hIni?r.hIni.replace(':','h'):''}</td><td style="white-space:nowrap">${r.hFim?r.hFim.replace(':','h'):''}</td><td style="white-space:nowrap">${m?hhmm(m/60):''}</td><td style="text-align:center">${r.qtdColab||''}</td><td>${stTag(r.status)}</td><td style="text-align:center">${(r.fotos||[]).length||''}</td></tr>${r.obs?`<tr><td></td><td colspan="11" style="font-size:9px;color:${mut};padding-top:0">Obs.: ${esc(r.obs)}</td></tr>`:''}`; }).join('');
   const blocos = l.map(r=>{ const fs = imgs[r.id]||[], titulo = [r.numero, r.local].filter(Boolean).join(' – ') || 'Atividade';
     const cab = (cont) => `<div style="font-size:11.5px;font-weight:700;margin-bottom:5px">${esc(titulo)}${cont?' <span style="color:'+mut+';font-weight:400">(continuação)</span>':''}</div>
-      <div style="font-size:10px;color:${mut};margin-bottom:6px">${[dataBR(r.data), r.turno?'Turno '+r.turno.toLowerCase():'', r.lado, r.area?brN(r.area)+' m²':'', horarioAtv(r)?'Horário '+horarioAtv(r):'', r.qtdColab?r.qtdColab+' colaboradores':''].filter(Boolean).join(' · ')} · ${stTag(r.status)}</div>
+      <div style="font-size:10px;color:${mut};margin-bottom:6px">${[dataAtvTxt(r), r.turno?'Turno '+r.turno.toLowerCase():'', r.lado, r.area?brN(r.area)+' m²':'', horarioAtv(r)?'Horário '+horarioAtv(r):'', r.qtdColab?r.qtdColab+' colaboradores':''].filter(Boolean).join(' · ')} · ${stTag(r.status)}</div>
       ${!cont && r.obs?`<div style="font-size:10px;margin-bottom:6px">${esc(r.obs)}</div>`:''}`;
     if(!fs.length) return `<div class="av" style="border-left:3px solid ${verde};padding:6px 0 6px 10px;margin:0 0 12px">${cab(false)}<div style="font-size:10px;color:${mut}">Sem fotos registradas.</div></div>`;
     const partes = []; for(let i=0; i<fs.length; i+=6) partes.push(fs.slice(i,i+6));
