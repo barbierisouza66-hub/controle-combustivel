@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '17.7';
+const VERSAO = '17.8';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -852,7 +852,7 @@ ENT.atividades = { nome:'atividade diária', data:'data', manter:['fotos'], camp
   antesSalvar:o=>{ if(!o.dataFim) o.dataFim = o.data; const a = areaDaOS(o.osArea); if(a){ o.numero = a.area; o.local = a.localizacao || ''; o.lado = LADOS[a._lado]; if(+a.metragem && !+o.area) o.area = a.metragem; } else { o.numero = ''; o.local = o.localOutro || ''; delete o.lado; } return o; },
   aoMudar:(f,o)=>{ ajustarFormOS(f, true); liberarM2(f); }, ajustarForm:f=>{ ajustarFormOS(f, false); liberarM2(f); fotosDoForm(f); },
   preSalvar:async (o, f)=>{ const ant = o.id ? L('atividades').find(x=>x.id===o.id) : null; const r = await enviarFotosAtv(o, f); return { ...(r||{}), ant: ant ? { osArea:ant.osArea, status:ant.status } : null }; }, falhaSalvar:pre=>{ if(pre?.novas?.length) sb.storage.from(BUCKET_DOCS).remove(pre.novas); },
-  posSalvar:async (o, pre)=>{ if(pre?.remover?.length) sb.storage.from(BUCKET_DOCS).remove(pre.remover); return await sincronizarLA(o, pre?.ant); },
+  posSalvar:async (o, pre)=>{ if(pre?.remover?.length) sb.storage.from(BUCKET_DOCS).remove(pre.remover); const msg = await sincronizarLA(o, pre?.ant); const F = filtroAtv(); let troca = ''; if(o.lado && F.lado && F.lado!==o.lado){ F.lado = o.lado; troca = ` Filtro mudado para ${o.lado} para mostrar a OS.`; } est.atvUltimo = o.id; return (msg || 'Salvo!') + troca; },
   extra:f=>{ const o = {hIni:f.hIni.value, hFim:f.hFim.value, data:f.data.value, dataFim:f.dataFim.value}, m = minutosAtv(o), E = escalaDiurno(), e = tempoEscalaTxt(o); return `Duração (relógio): ${m?hhmm(m/60):'–'}  |  ⏱ Tempo gasto na escala do time diurno: ${e||'–'}  (seg–qui ${E.sqE}–${E.sqS}, sex ${E.sxE}–${E.sxS}, ${E.sqI} min de almoço, sem sábado/domingo)`; },
   cols:[col('Data',r=>dataAtvTxt(r)),col('Turno',r=>r.turno),col('Lado',r=>r.lado||''),col('Área',r=>r.numero||''),col('Localização',r=>r.local),
     col('m²',r=>r.area?num(r.area,0):'',{n:1,tot:l=>num(soma(l,r=>r.area),0)}),col('Horário',r=>horarioAtv(r)),
@@ -3229,7 +3229,7 @@ function listaOSAtvHTML(){
   const sel = (id, ops, v) => `<select id="${id}">${ops.map(([x,t])=>`<option value="${x}" ${x===v?'selected':''}>${t}</option>`).join('')}</select>`;
   let ant = '';
   const corpo = vis.map(x=>{ const r = x.atv, chave = x.lado+'|'+x.area, novo = chave!==ant; ant = chave;
-    return `<tr style="${novo?'border-top:2px solid #dfe4e1;':''}--bg:color-mix(in srgb, ${cor[x.sOS]||'#64748b'} 6%, #fff);background:var(--bg)"><td style="box-shadow:inset 5px 0 0 ${cor[x.sOS]||'#64748b'}">${esc(x.lado)}</td><td><b>${novo?esc(x.area):''}</b></td><td>${novo?esc(x.loc):''}</td><td>${novo?tagSt(x.sOS):''}</td>
+    return `<tr ${r&&r.id===est.atvUltimo?'data-ultimo="1"':''} style="${r&&r.id===est.atvUltimo?'outline:3px solid #f59e0b;outline-offset:-3px;':''}${novo?'border-top:2px solid #dfe4e1;':''}--bg:color-mix(in srgb, ${cor[x.sOS]||'#64748b'} 6%, #fff);background:var(--bg)"><td style="box-shadow:inset 5px 0 0 ${cor[x.sOS]||'#64748b'}">${esc(x.lado)}</td><td><b>${novo?esc(x.area):''}</b></td><td>${novo?esc(x.loc):''}</td><td>${novo?tagSt(x.sOS):''}</td>
       <td>${r?dataAtvTxt(r):'<span class="s">sem atividade no ciclo</span>'}</td><td>${r?esc(r.turno||''):''}</td><td>${r?horarioAtv(r):''}</td><td class="num" style="white-space:nowrap"><b>${r?tempoEscalaTxt(r):''}</b></td><td class="num">${r&&+r.qtdColab?`<b>${r.qtdColab}</b>`:''}</td><td class="num">${r?(r.area?num(r.area,0):''):(x.m2prev?`<span class="s">${num(x.m2prev,0)} prev.</span>`:'')}</td>
       <td>${r?tag(r.status||'', r.status==='Finalizado'?'':'w'):''}</td><td class="num">${r?((r.fotos||[]).length||''):''}</td><td>${r?esc(r.obs||''):''}</td>
       <td style="white-space:nowrap">${r?`<button class="peq" data-editar="atividades|${r.id}">Editar</button> <button class="peq del" data-excluir="atividades|${r.id}">Excluir</button>`:`<button class="peq" data-lancaros="${x.k}|${esc(x.area)}" title="Abre o formulário já com esta OS para lançar a atividade">Editar</button>`}</td></tr>`; }).join('');
@@ -3303,6 +3303,7 @@ function prepAtividades(){
     toast(`OS ${v.split('|')[1]} selecionada – preencha a data, o status e as fotos e clique em Salvar.`);
   }));
   congelarOSAtv();
+  const ult = document.querySelector('#tabOSAtv tr[data-ultimo]'); if(ult){ const w = $('#wrapOSAtv'); if(w) w.scrollTop = Math.max(0, ult.offsetTop - 80); setTimeout(()=>{ est.atvUltimo = null; }, 0); }
   $('#atvListaSt')?.addEventListener('change', e=>{ est.atvListaSt = e.target.value; renderTudo(); });
   $('#atvListaLado')?.addEventListener('change', e=>{ est.atvListaLado = e.target.value; renderTudo(); });
 }
