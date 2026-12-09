@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '15.3';
+const VERSAO = '15.4';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -523,6 +523,9 @@ const sitTag = s => tag(s||'—', s==='Operando'||s==='Ativo'||s==='Concluída' 
 
 const MODULOS_OPCIONAIS = [['combustivel','Operação'],['rh','RH'],['equipamentos','Controle de Equipamentos'],['containers','Manutenção de Containers']];   // Produção de Fardos retirada (os lançamentos antigos continuam guardados no banco)
 
+const STATUS_CHAMADO = ['Aberto','Em atendimento','Aguardando contratante','Concluído','Cancelado'];
+const FECH_CHAMADO = ['Concluído','Cancelado'];
+const TIPOS_CHAMADO = ['Roçada','Capina','Poda de árvore','Supressão de árvore','Limpeza / recolhimento de resíduos','Remoção de galhos','Irrigação','Jardinagem / paisagismo','Aplicação de herbicida','Outro'];
 const ENT = {
   contratos: { nome:'contrato', titulo:r=>r.nome, manter:['lli','lliModo','metaFardos','precoLA','precoVias','precoLT','docs','acessos','ocultarSalario'], campos:[
       {k:'nome',l:'Nome do contrato',req:1},{k:'cliente',l:'Cliente'},{k:'local',l:'Unidade / Local'},{k:'numero',l:'Nº do contrato'},{k:'valorMensal',l:'Valor mensal do contrato (R$)',t:'moeda'},
@@ -637,6 +640,37 @@ const ENT = {
       col('O quê?',r=>`<b>${esc(r.oque||'')}</b>${r.problema?`<div class="s">Problema: ${esc(r.problema)}</div>`:''}`,{html:1}),col('Por quê?',r=>r.porque),col('Onde?',r=>r.onde),col('Quem?',r=>r.quem),
       col('Quando?',r=>{ const st = statusPlano(r), d = r.prazo ? diasPara(r.prazo) : null; return `${dataBR(r.prazo)}${['Finalizado','Cancelado'].includes(st)||d===null?'':`<div class="s" style="${d<0?'color:#b42318;font-weight:600':''}">${d<0?`${-d} dia(s) de atraso`:d===0?'vence hoje':`faltam ${d} dia(s)`}</div>`}${r.conclusao?`<div class="s">finalizado ${dataBR(r.conclusao)}</div>`:''}`; },{html:1}),
       col('Como?',r=>r.como),col('Quanto?',r=>+r.custo?brl(r.custo):'',{n:1}),col('Resposta do responsável',r=>r.resposta?`<div style="white-space:pre-wrap">${esc(r.resposta)}</div>${r.dataResposta?`<div class="s">respondido em ${dataBR(r.dataResposta)}</div>`:''}`:'<span class="s">aguardando resposta</span>',{html:1}),col('Resultado',r=>esc([r.eficaz?'Eficaz: '+r.eficaz:'',r.resultado].filter(Boolean).join(' · '))+(statusPlano(r)==='Finalizado'?`<div><button type="button" class="peq" data-mailplano="${esc(r.id)}">✉️ E-mail de finalização</button></div>`:''),{html:1}),colAnexos()] },
+  chamados: { nome:'chamado da contratante', titulo:r=>`Chamado ${r.numero||''}${r.tipo?' – '+r.tipo:''}`, ordem:(a,b)=>ordCham(a)-ordCham(b) || String(b.abertura||'').localeCompare(String(a.abertura||'')), campos:[
+      {k:'numero',l:'Nº do chamado (número dado pela contratante)',req:1},{k:'abertura',l:'Data e hora de abertura',t:'datetime',def:()=>agoraDT(),req:1},
+      {k:'solicitante',l:'Solicitante (quem abriu na contratante)',t:'list',op:()=>uniqCh('solicitante')},{k:'canal',l:'Como chegou o chamado',t:'select',vazio:1,op:['E-mail','Telefone','WhatsApp','Sistema da contratante','Pessoalmente','Outro']},
+      {k:'tipo',l:'Tipo de serviço',t:'list',op:()=>[...new Set([...TIPOS_CHAMADO, ...uniqCh('tipo')])],req:1},{k:'prioridade',l:'Prioridade',t:'select',op:['Urgente','Alta','Média','Baixa'],def:'Média'},
+      {k:'local',l:'Local / área',t:'list',op:()=>locaisCham(),req:1},{k:'prazo',l:'Prazo de atendimento (data e hora)',t:'datetime',semDef:1},
+      {k:'descricao',l:'Descrição do chamado (o que a contratante pediu)',t:'textarea',req:1},
+      {k:'responsavel',l:'Responsável pelo atendimento',t:'list',op:()=>[...new Set([...L('colaboradores').filter(ativoColab).map(c=>c.nome), ...uniqCh('responsavel')])].filter(Boolean).sort()},
+      {k:'status',l:'Situação',t:'select',op:STATUS_CHAMADO,def:'Aberto'},
+      {k:'inicioAt',l:'Início do atendimento (data e hora)',t:'datetime',semDef:1,se:o=>o.status!=='Aberto'&&o.status!=='Cancelado'},
+      {k:'conclusao',l:'Data e hora da conclusão',t:'datetime',semDef:1,se:o=>o.status==='Concluído'},
+      {k:'qtdColab',l:'Qtd. de colaboradores no atendimento',t:'number',step:'1',se:o=>o.status==='Concluído'||o.status==='Em atendimento'},
+      {k:'solucao',l:'O que foi feito (resposta / solução)',t:'textarea'},
+      {k:'aceite',l:'Contratante aprovou o atendimento?',t:'opcoes',op:['Sim','Não','Aguardando'],se:o=>o.status==='Concluído'},
+      {k:'obs',l:'Observações',t:'textarea'},{k:'anexos',l:'Fotos e arquivos (antes e depois, e-mail do chamado)',t:'anexos'}],
+    validar:o=>{ const n = String(o.numero||'').trim().toLowerCase(); if(n && L('chamados').some(x=>x.id!==o.id && String(x.numero||'').trim().toLowerCase()===n)) return `Já existe o chamado nº ${o.numero}. Edite o chamado existente em vez de cadastrar de novo.`;
+      if(o.prazo && o.abertura && o.prazo<o.abertura) return 'O prazo não pode ser antes da abertura.';
+      if(o.status==='Concluído' && !o.conclusao) return 'Informe a data e hora da conclusão.';
+      if(o.conclusao && o.abertura && o.conclusao<o.abertura) return 'A conclusão não pode ser antes da abertura.'; return ''; },
+    antesSalvar:o=>{ if(o.status==='Concluído' && !o.inicioAt) o.inicioAt = o.abertura; return o; },
+    ajustarForm:f=>anexosDoForm(f),
+    preSalvar:async (o, f)=>enviarAnexos(o, f, 'chamados', String(o.abertura||'').slice(0,10)),
+    falhaSalvar:pre=>{ if(pre?.novas?.length) sb.storage.from(BUCKET_DOCS).remove(pre.novas); },
+    posSalvar:async (o, pre)=>{ if(pre?.remover?.length) sb.storage.from(BUCKET_DOCS).remove(pre.remover); return ''; },
+    corLinha:r=>COR_CHAMADO[statusCham(r)], mostrar:r=>{ const F = est.chFiltro || 'abertos', f = FECH_CHAMADO.includes(statusCham(r)); return F==='todos' || (F==='concluidos' ? f : !f); },
+    cols:[col('Nº',r=>`<b>${esc(r.numero||'')}</b>`,{html:1}),col('Situação',r=>tagCham(r),{html:1}),col('Prioridade',r=>r.prioridade?tag(r.prioridade, /Urgente|Alta/.test(r.prioridade)?'d':r.prioridade==='Média'?'w':'n'):'',{html:1}),
+      col('Abertura',r=>`${dtBR(r.abertura)}${r.solicitante||r.canal?`<div class="s">${esc([r.solicitante,r.canal].filter(Boolean).join(' · '))}</div>`:''}`,{html:1}),
+      col('Tipo / local',r=>`<b>${esc(r.tipo||'')}</b><div class="s">${esc(r.local||'')}</div>`,{html:1}),col('Descrição',r=>r.descricao),
+      col('Prazo',r=>{ if(!r.prazo) return ''; const st = statusCham(r), h = (new Date(r.prazo)-new Date())/36e5; return `${dtBR(r.prazo)}${FECH_CHAMADO.includes(st)?'':`<div class="s" style="${h<0?'color:#b42318;font-weight:600':''}">${h<0?`atrasado ${tempoTxt(-h)}`:`faltam ${tempoTxt(h)}`}</div>`}`; },{html:1}),
+      col('Responsável',r=>r.responsavel),
+      col('Conclusão',r=>r.conclusao?`${dtBR(r.conclusao)}<div class="s">tempo: ${tempoTxt(horasEntre(r.abertura,r.conclusao))}${r.prazo?(r.conclusao<=r.prazo?' · no prazo ✓':' · fora do prazo'):''}</div>`:'',{html:1}),
+      col('O que foi feito',r=>[r.solucao, r.aceite?'Aprovado pela contratante: '+r.aceite:''].filter(Boolean).join(' · '))] },
   ocorrencias: { nome:'ocorrência', data:'data', campos:[
       {k:'data',l:'Data',t:'date',req:1},{k:'colabId',l:'Colaborador',t:'ref',ent:'colaboradores',filtro:ativoColab,req:1},
       {k:'situacao',l:'Situação',t:'opcoes',op:[['Presença','Presença (trabalhou normalmente)'],['Ausência','Ausência']]},
@@ -966,12 +1000,12 @@ function situacaoOc(r){
 const he50Oc = r => (+r.he50||0) + (r.tipo==='Hora extra 50%' ? (+r.horas||0) : 0);
 const he100Oc = r => (+r.he100||0) + (r.tipo==='Hora extra 100%' ? (+r.horas||0) : 0);
 const heOc = r => he50Oc(r) + he100Oc(r);
-const COLECOES_CONTRATO = ['colaboradores','equipamentos','custos','lli','ladoar','ladoterra','quadro','vagas','ocorrencias','abastecimentos','abastposto','receitas','improdutividade','nylon','ordens','manutencoes','fardos','frequencia','atividades','coletores','mancol','mancont','retiradas','checklist','planos','turnos'];
+const COLECOES_CONTRATO = ['colaboradores','equipamentos','custos','lli','ladoar','ladoterra','quadro','vagas','ocorrencias','abastecimentos','abastposto','receitas','improdutividade','nylon','ordens','manutencoes','fardos','frequencia','atividades','coletores','mancol','mancont','retiradas','checklist','planos','turnos','chamados'];
 
 /* ===================== MÓDULOS E ABAS ===================== */
 const MODULOS = [
   { id:'geral', nome:'Visão geral', abas:[ {nome:'Resumo do mês', painel:()=>painelGeral(), depois:()=>prepDiretoria()} ] },
-  { id:'combustivel', nome:'Operação', abas:[ {nome:'Produção de fardos', op:'col', painel:()=>telaPrensagem('painel'), depois:()=>prepProdFardos()}, {nome:'Prensagem – lançamento', op:'col', painel:()=>telaPrensagem('lanc'), depois:()=>prepPrensagem()}, {nome:'Retirada de coletores', op:'col', painel:()=>telaRetiradas('painel'), depois:()=>prepPeriodoOp('rt', ()=>gerarRelOp('retiradas'))}, {nome:'Coletores – lançamento', op:'col', painel:()=>telaRetiradas('lanc'), depois:()=>prepRetiradas()}, {nome:'Abertura e fechamento de turno', op:'col', painel:()=>telaTurnos(), depois:()=>prepTurnos()}, {nome:'Check list de containers', op:'col', painel:()=>telaChecklist(), depois:()=>{ prepararForm('checklist'); prepPeriodoOp('ck', ()=>gerarPdfChecklist()); $('#ckFotos')?.addEventListener('change', e=>{ est.ckFotos = e.target.checked; }); }}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>prepararForm('improdutividade')}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
+  { id:'combustivel', nome:'Operação', abas:[ {nome:'Produção de fardos', op:'col', painel:()=>telaPrensagem('painel'), depois:()=>prepProdFardos()}, {nome:'Prensagem – lançamento', op:'col', painel:()=>telaPrensagem('lanc'), depois:()=>prepPrensagem()}, {nome:'Retirada de coletores', op:'col', painel:()=>telaRetiradas('painel'), depois:()=>prepPeriodoOp('rt', ()=>gerarRelOp('retiradas'))}, {nome:'Coletores – lançamento', op:'col', painel:()=>telaRetiradas('lanc'), depois:()=>prepRetiradas()}, {nome:'Abertura e fechamento de turno', op:'col', painel:()=>telaTurnos(), depois:()=>prepTurnos()}, {nome:'Check list de containers', op:'col', painel:()=>telaChecklist(), depois:()=>{ prepararForm('checklist'); prepPeriodoOp('ck', ()=>gerarPdfChecklist()); $('#ckFotos')?.addEventListener('change', e=>{ est.ckFotos = e.target.checked; }); }}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Chamados', op:'av', painel:()=>telaChamados(), depois:()=>prepChamados()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>prepararForm('improdutividade')}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
   { id:'rh', nome:'RH', abas:[ {nome:'Painel', painel:()=>painelRH()}, {nome:'Ocorrências – calendário do mês', painel:()=>telaCalendarioRH(), depois:()=>prepCalendarioRH()}, {nome:'Quadro previsto e vagas', painel:()=>telaQuadroVagas(), depois:()=>{ prepararForm('quadro'); prepararForm('vagas'); prepSugVagas(); }}, {nome:'Histórico de vagas', painel:()=>telaHistVagas(), depois:()=>prepPeriodoOp('hv', ()=>gerarPdfHistVagas())}, {nome:'Desligamentos', painel:()=>telaDeslig(), depois:()=>prepDeslig()}, {nome:'Equipes', painel:()=>telaEquipes(), depois:()=>prepEquipes()} ] },
   { id:'equipamentos', nome:'Controle de Equipamentos', abas:[ {nome:'Painel', painel:()=>cardDispDiaria()+painelEquip(), depois:()=>prepDispDiaria()}, {nome:'Manutenções', painel:()=>graficoDispEquip() + telaEntidade('manutencoes'), depois:()=>prepararForm('manutencoes')}, {nome:'Documentos – CRLV e opacidade', painel:()=>telaDocsEquip(), depois:()=>prepDocsEquip()}, {nome:'Custos por equipamento', painel:()=>telaCustosEquip(), depois:()=>prepararForm('custos')}, {nome:'LLI', painel:()=>telaLLI(), depois:()=>prepLLI()} ] },
   { id:'containers', nome:'Manutenção de Containers', abas:[ {nome:'Painel', painel:()=>painelCont(), depois:()=>prepPainelCont()}, {nome:'Manutenção de container', painel:()=>telaMancont(), depois:()=>{ prepararForm('mancont'); prepMancont(); }}, {nome:'Container', painel:()=>telaListaCont()} ] },
@@ -1215,7 +1249,7 @@ function listaEnt(k){
 const normF = t => String(t??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const textoCel = (c, r) => { const v = c.v(r); return c.html ? String(v??'').replace(/<[^>]*>/g,' ') : String(v??''); };
 function tabelaEnt(k){
-  const E = ENT[k], l = listaEnt(k), cab = E.cols, fs = (est.filtros ||= {})[k] ||= [];
+  const E = ENT[k], l = E.mostrar ? listaEnt(k).filter(E.mostrar) : listaEnt(k), cab = E.cols, fs = (est.filtros ||= {})[k] ||= [];
   const passa = r => cab.every((c,i)=> !fs[i] || normF(textoCel(c,r)).includes(normF(fs[i])));
   const vis = l.filter(passa).length;
   const linhas = l.map(r=>{ const cl = E.corLinha?.(r), st = (i, ult) => cl ? ` style="background:color-mix(in srgb, ${cl} ${ult?6:9}%, #fff)${i===0?`;box-shadow:inset 6px 0 0 ${cl}, inset -2px 0 0 #dfe4e1`:''}"` : ''; return `<tr ${passa(r)?'':'hidden'}>${cab.map((c,i)=>`<td class="${c.n?'num':''}"${st(i)}>${c.html?c.v(r):esc(c.v(r))}</td>`).join('')}<td${st(-1,1)}><button class="peq" data-editar="${k}|${r.id}">Editar</button> <button class="peq del" data-excluir="${k}|${r.id}">Excluir</button></td></tr>`; });
@@ -2236,6 +2270,36 @@ function telaPlanos(){
   const D = dadosPlanos();
   return kpisPlanos(D) + `<div class="card"><h2>Novo plano de ação (5W2H)</h2><p class="info" style="margin:0 0 8px">Registre o <b>problema</b> e responda as 7 perguntas: <b>O quê</b> será feito, <b>Por quê</b>, <b>Onde</b>, <b>Quem</b> é o responsável, <b>Quando</b> (prazo), <b>Como</b> e <b>Quanto custa</b>. Depois acompanhe a situação até <b>finalizar</b> e diga se a ação foi eficaz. Plano com prazo vencido aparece como <b>Atrasado</b>. Ao finalizar, o sistema abre o e-mail de aviso para <b>${esc(emailPlanos())}</b>.</p>${formHTML('planos')}</div>
     <div class="card"><div class="filtros"><span class="info" style="margin:0">Todos os planos do contrato em ordem de número (1, 2, 3…) – a cor mostra a situação</span><span style="flex:1"></span>${legendaPlano()}<button data-csv="planos">Exportar CSV</button></div><div class="tabela-wrap">${tabelaEnt('planos')}</div></div>`;
+}
+/* ===================== CHAMADOS DA CONTRATANTE (Áreas verdes – ABV) ===================== */
+const COR_CHAMADO = { 'Aberto':'#2563eb', 'Em atendimento':'#d97706', 'Aguardando contratante':'#7c3aed', 'Concluído':'#15803d', 'Atrasado':'#dc2626', 'Cancelado':'#a1a1aa' };
+const agoraDT = () => { const d = new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,16); };
+function statusCham(r){ const s = r.status || 'Aberto'; if(FECH_CHAMADO.includes(s)) return s; return r.prazo && new Date(r.prazo) < new Date() ? 'Atrasado' : s; }
+const ordCham = r => ({ 'Atrasado':0, 'Aberto':1, 'Em atendimento':2, 'Aguardando contratante':3, 'Concluído':4, 'Cancelado':5 })[statusCham(r)] ?? 6;
+const tagCham = r => { const s = typeof r==='string' ? r : statusCham(r); return `<span class="tag" style="background:${COR_CHAMADO[s]};color:#fff;font-weight:600;white-space:nowrap">${esc(s)}</span>`; };
+const tempoTxt = h => { if(!(h>0)) return '0 h'; if(h<24) return hhmm(h)+' h'; const d = Math.floor(h/24), r = Math.round(h-d*24); return `${d} dia${d>1?'s':''}${r?` e ${r} h`:''}`; };
+const uniqCh = k => [...new Set(L('chamados').map(r=>String(r[k]||'').trim()).filter(Boolean))].sort();
+function locaisCham(){ const l = []; ['ladoar','ladoterra'].forEach(k=>L(k).forEach(r=>{ if(r.area) l.push(`${r.area}${r.localizacao?' – '+r.localizacao:''}`); })); return [...new Set([...uniqCh('local'), ...l])]; }
+function dadosChamados(){
+  const l = L('chamados'), abertos = l.filter(r=>!FECH_CHAMADO.includes(statusCham(r))), atras = abertos.filter(r=>statusCham(r)==='Atrasado');
+  const m = est.mes || hoje().slice(0,7), concl = l.filter(r=>r.status==='Concluído' && String(r.conclusao||'').slice(0,7)===m), novos = l.filter(r=>String(r.abertura||'').slice(0,7)===m);
+  const comPrazo = concl.filter(r=>r.prazo), noPrazo = comPrazo.filter(r=>r.conclusao<=r.prazo);
+  const tm = concl.length ? soma(concl, r=>horasEntre(r.abertura, r.conclusao))/concl.length : null;
+  return { l, abertos, atras, concl, novos, m, tm, pctPrazo: comPrazo.length ? noPrazo.length/comPrazo.length*100 : null };
+}
+function telaChamados(){
+  const D = dadosChamados(), legenda = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12.5px"><span class="s">Cores:</span>${['Aberto','Em atendimento','Aguardando contratante','Atrasado','Concluído','Cancelado'].map(tagCham).join('')}</div>`;
+  const F = est.chFiltro || 'abertos';
+  const kp = `<div class="kpis">${kpi('Chamados em aberto', D.abertos.length, `${D.abertos.filter(r=>/Urgente|Alta/.test(r.prioridade||'')).length} urgente(s) / alta`)}${kpi('Atrasados', `<span style="color:${D.atras.length?'#b42318':'inherit'}">${D.atras.length}</span>`, D.atras.length?'prazo vencido sem conclusão':'nenhum atrasado')}${kpi('Abertos no mês', D.novos.length, mesBR(D.m))}${kpi('Concluídos no mês', D.concl.length, D.pctPrazo===null?'':`${num(D.pctPrazo,0)}% dentro do prazo`)}${kpi('Tempo médio de atendimento', D.tm===null?'—':tempoTxt(D.tm), 'da abertura à conclusão')}</div>`;
+  return kp + `<div class="card"><h2>📞 Novo chamado da contratante</h2><p class="info" style="margin:0 0 8px">Lance aqui cada chamado aberto pela contratante, com o <b>número do chamado</b> que ela informou. Acompanhe a situação: <b>Aberto</b> → <b>Em atendimento</b> → <b>Concluído</b>. Se o prazo passar sem conclusão, o chamado aparece como <b>Atrasado</b> (vermelho). Ao concluir, informe a data/hora, o que foi feito e anexe as fotos de antes e depois. Para atualizar um chamado, clique em <b>Editar</b> na lista abaixo.</p>${formHTML('chamados')}</div>
+    <div class="card"><div class="filtros"><label style="flex-direction:row;align-items:center;gap:6px">Mostrar <select id="chFiltro"><option value="abertos" ${F==='abertos'?'selected':''}>Em aberto (${D.abertos.length})</option><option value="concluidos" ${F==='concluidos'?'selected':''}>Concluídos / cancelados (${D.l.length-D.abertos.length})</option><option value="todos" ${F==='todos'?'selected':''}>Todos (${D.l.length})</option></select></label><span style="flex:1"></span>${legenda}<button data-csv="chamados">Exportar CSV</button></div>
+    <div class="tabela-wrap">${tabelaEnt('chamados')}</div></div>`;
+}
+function prepChamados(){
+  prepararForm('chamados');
+  $('#chFiltro')?.addEventListener('change', e=>{ est.chFiltro = e.target.value; renderTudo(); });
+  const sel = $('#form_chamados')?.elements?.status, pinta = () => { if(!sel) return; const c = COR_CHAMADO[sel.value]; sel.style.cssText = c ? `background:${c};color:#fff;font-weight:600` : ''; };
+  sel?.addEventListener('change', pinta); pinta();
 }
 function painelPlanos(){
   const D = dadosPlanos(), cnt = f => agrupa(D.l.filter(f), r=>r.origem||'Sem origem', ()=>1);
