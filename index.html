@@ -338,7 +338,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '18.3';
+const VERSAO = '18.4';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -728,7 +728,7 @@ const ENT = {
       col('BM',r=>r.bm),col('BM anexado',r=>celAnexoRec(r,'bmArq'),{html:1}),col('NF',r=>r.nf),col('NF anexada',r=>celAnexoRec(r,'nfArq'),{html:1}),col('Emissão',r=>dataBR(r.emissao)),col('Vencimento',r=>dataBR(r.vencimento)),
       col('Situação',r=>valRec(r)<0?tag('Desconto','n'):tag(r.status==='Faturada'&&vencidaRec(r)?'Vencida':r.status||'A faturar', r.status==='Recebida'?'':r.status==='Faturada'?(vencidaRec(r)?'d':'w'):'n'),{html:1}),col('Recebida em',r=>dataBR(r.recebimento))] },
 
-  improdutividade: { nome:'dia de improdutividade', data:'data', ordem:(a,b)=>String(b.data).localeCompare(String(a.data)), campos:[
+  improdutividade: { nome:'dia de improdutividade', data:'data', filtroMeses:()=>mesesImp(), ordem:(a,b)=>String(b.data).localeCompare(String(a.data)), campos:[
       {k:'data',l:'Data',t:'date',req:1},{k:'motivo',l:'Motivo da parada',t:'select',op:MOTIVOS_IMP},{k:'periodo',l:'Período parado',t:'select',op:PERIODOS_IMP},
       {k:'horaIni',l:'Hora que parou (início)',t:'time'},{k:'horaFim',l:'Hora que voltou (fim)',t:'time'},
       {k:'horas',l:'Horas paradas (calcula sozinho pelo início e fim)',t:'number',step:'0.01',se:o=>o.periodo==='Parcial (informar horas)'},
@@ -1045,7 +1045,7 @@ const COLECOES_CONTRATO = ['colaboradores','equipamentos','custos','lli','ladoar
 /* ===================== MÓDULOS E ABAS ===================== */
 const MODULOS = [
   { id:'geral', nome:'Visão geral', abas:[ {nome:'Resumo do mês', painel:()=>painelGeral(), depois:()=>prepDiretoria()} ] },
-  { id:'combustivel', nome:'Operação', abas:[ {nome:'Produção de fardos', op:'col', painel:()=>telaPrensagem('painel'), depois:()=>prepProdFardos()}, {nome:'Prensagem – lançamento', op:'col', painel:()=>telaPrensagem('lanc'), depois:()=>prepPrensagem()}, {nome:'Retirada de coletores', op:'col', painel:()=>telaRetiradas('painel'), depois:()=>prepPeriodoOp('rt', ()=>gerarRelOp('retiradas'))}, {nome:'Coletores – lançamento', op:'col', painel:()=>telaRetiradas('lanc'), depois:()=>prepRetiradas()}, {nome:'Abertura e fechamento de turno', op:'col', painel:()=>telaTurnos(), depois:()=>prepTurnos()}, {nome:'Check list de containers', op:'col', painel:()=>telaChecklist(), depois:()=>{ prepararForm('checklist'); prepPeriodoOp('ck', ()=>gerarPdfChecklist()); $('#ckFotos')?.addEventListener('change', e=>{ est.ckFotos = e.target.checked; }); }}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>prepararForm('improdutividade')}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
+  { id:'combustivel', nome:'Operação', abas:[ {nome:'Produção de fardos', op:'col', painel:()=>telaPrensagem('painel'), depois:()=>prepProdFardos()}, {nome:'Prensagem – lançamento', op:'col', painel:()=>telaPrensagem('lanc'), depois:()=>prepPrensagem()}, {nome:'Retirada de coletores', op:'col', painel:()=>telaRetiradas('painel'), depois:()=>prepPeriodoOp('rt', ()=>gerarRelOp('retiradas'))}, {nome:'Coletores – lançamento', op:'col', painel:()=>telaRetiradas('lanc'), depois:()=>prepRetiradas()}, {nome:'Abertura e fechamento de turno', op:'col', painel:()=>telaTurnos(), depois:()=>prepTurnos()}, {nome:'Check list de containers', op:'col', painel:()=>telaChecklist(), depois:()=>{ prepararForm('checklist'); prepPeriodoOp('ck', ()=>gerarPdfChecklist()); $('#ckFotos')?.addEventListener('change', e=>{ est.ckFotos = e.target.checked; }); }}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>cardSaldoComb(true)+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>{ prepararForm('improdutividade'); prepImprod(); }}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
   { id:'chamados', nome:'Chamados', abas:[ {nome:'Chamados da contratante', painel:()=>telaChamados(), depois:()=>prepChamados()} ] },
   { id:'rh', nome:'RH', abas:[ {nome:'Painel', painel:()=>painelRH()}, {nome:'Ocorrências – calendário do mês', painel:()=>telaCalendarioRH(), depois:()=>prepCalendarioRH()}, {nome:'Quadro previsto e vagas', painel:()=>telaQuadroVagas(), depois:()=>{ prepararForm('quadro'); prepararForm('vagas'); prepSugVagas(); }}, {nome:'Histórico de vagas', painel:()=>telaHistVagas(), depois:()=>prepPeriodoOp('hv', ()=>gerarPdfHistVagas())}, {nome:'Desligamentos', painel:()=>telaDeslig(), depois:()=>prepDeslig()}, {nome:'Equipes', painel:()=>telaEquipes(), depois:()=>prepEquipes()} ] },
   { id:'equipamentos', nome:'Controle de Equipamentos', abas:[ {nome:'Painel', painel:()=>cardDispDiaria()+painelEquip(), depois:()=>prepDispDiaria()}, {nome:'Manutenções', painel:()=>graficoDispEquip() + telaEntidade('manutencoes'), depois:()=>prepararForm('manutencoes')}, {nome:'Documentos – CRLV e opacidade', painel:()=>telaDocsEquip(), depois:()=>prepDocsEquip()}, {nome:'Custos por equipamento', painel:()=>telaCustosEquip(), depois:()=>prepararForm('custos')}, {nome:'LLI', painel:()=>telaLLI(), depois:()=>prepLLI()} ] },
@@ -1289,7 +1289,7 @@ function editarForm(k, id){
 /* ===================== LISTAGENS ===================== */
 function listaEnt(k){
   const E = ENT[k]; let l = [...L(k)];
-  if(E.data) l = doMes(l, E.data);
+  const fm = E.filtroMeses?.(); if(E.data) l = fm ? l.filter(r=>fm.includes(String(r[E.data]||'').slice(0,7))) : doMes(l, E.data);
   if(E.filtroLista) l = l.filter(E.filtroLista);
   return l.sort(E.ordem || ((a,b)=>String(b[E.data]||'').localeCompare(String(a[E.data]||''))));
 }
@@ -1331,7 +1331,7 @@ document.addEventListener('click', e=>{ const b = e.target.closest?.('[data-limp
 function telaEntidade(k){
   const E = ENT[k];
   return `<div class="card"><h2>Novo: ${esc(E.nome)}</h2>${formHTML(k)}</div>
-    <div class="card"><div class="filtros"><span class="info" style="margin:0">${E.data?(est.mes?'Mostrando '+mesBR(est.mes):'Mostrando todos os meses'):'Cadastro do contrato'}</span><span style="flex:1"></span><button data-csv="${k}">Exportar CSV</button></div>
+    <div class="card"><div class="filtros"><span class="info" style="margin:0">${E.data?(E.filtroMeses?.() ? 'Mostrando '+E.filtroMeses().map(mesBR).join(', ') : est.mes?'Mostrando '+mesBR(est.mes):'Mostrando todos os meses'):'Cadastro do contrato'}</span><span style="flex:1"></span><button data-csv="${k}">Exportar CSV</button></div>
     <div class="tabela-wrap">${tabelaEnt(k)}</div></div>`;
 }
 
@@ -1644,14 +1644,27 @@ function ajustarFormOS(f, mudou){
   m.dataset.auto = a && +a.metragem ? '1' : '';
 }
 /* ===== Improdutividade diária: dias/horas parados por mau tempo ou falta de equipamento ===== */
+// Filtro de vários meses na Improdutividade (marcar mais de um mês); vazio = usa o mês do topo
+const mesesImp = () => (est.impMeses||[]).length ? [...est.impMeses].sort() : null;
+function filtroMesesImpHTML(){
+  const h = hoje().slice(0,7), set = new Set([h, ...L('improdutividade').map(r=>String(r.data||'').slice(0,7)).filter(Boolean)]);
+  for(let i=1;i<12;i++){ const d = new Date(+h.slice(0,4), +h.slice(5,7)-1-i, 1); set.add(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')); }
+  const ms = [...set].sort().reverse().slice(0,18), sel = mesesImp() || [], n = m => L('improdutividade').filter(r=>String(r.data||'').startsWith(m)).length;
+  return `<div class="filtros" style="align-items:center;gap:6px;margin:0 0 10px;flex-wrap:wrap"><b>📅 Meses:</b>${ms.map(m=>`<label class="chk" style="border:1px solid ${sel.includes(m)?'var(--pri)':'#dfe4e1'};border-radius:16px;padding:3px 10px;background:${sel.includes(m)?'#e6f2ec':'#fff'};cursor:pointer"><input type="checkbox" data-impmes="${m}" ${sel.includes(m)?'checked':''}> ${mesBR(m)}${n(m)?` <span class="s">(${n(m)})</span>`:''}</label>`).join('')}
+    ${sel.length?`<button id="impMesLimpar" class="peq">Limpar (voltar ao mês do topo)</button>`:`<span class="s">Nenhum marcado: mostrando ${est.mes?mesBR(est.mes):'todos os meses'} (mês do topo)</span>`}</div>`;
+}
+function prepImprod(){
+  document.querySelectorAll('[data-impmes]').forEach(c=>c.addEventListener('change', ()=>{ const s = new Set(est.impMeses||[]); c.checked ? s.add(c.dataset.impmes) : s.delete(c.dataset.impmes); est.impMeses = [...s]; renderTudo(); }));
+  $('#impMesLimpar')?.addEventListener('click', ()=>{ est.impMeses = []; renderTudo(); });
+}
 function painelImprod(){
-  const l = doMes(L('improdutividade'),'data'), periodo = est.mes ? mesBR(est.mes) : 'todos os meses';
+  const fm = mesesImp(), l = fm ? L('improdutividade').filter(r=>fm.includes(String(r.data||'').slice(0,7))) : doMes(L('improdutividade'),'data'), periodo = fm ? fm.map(mesBR).join(' + ') : est.mes ? mesBR(est.mes) : 'todos os meses';
   const dias = new Set(l.map(r=>r.data)).size, porM = m => l.filter(r=>r.motivo===m);
   const diasM = f => new Set(l.filter(f).map(r=>r.data)).size, hh = soma(l, r=>horasImp(r)*(+r.qtdColab||0));
   const kp = `<div class="kpis">${kpi('Dias com parada', dias, periodo)}${kpi('Mau tempo / chuva', diasM(r=>r.motivo==='Mau tempo / chuva')+' dia(s)', hhmm(soma(porM('Mau tempo / chuva'),horasImp))+' parados')}
     ${kpi('Falta / quebra de equipamento', diasM(motivoEquip)+' dia(s)', hhmm(soma(l.filter(motivoEquip),horasImp))+' parados')}${kpi('Horas paradas', hhmm(soma(l,horasImp)), 'jornada de '+hhmm(jornada())+' por dia inteiro')}${kpi('Homem-hora perdido', num(hh), l.length+' lançamento(s)')}</div>`;
   const eq = agrupa(l.filter(r=>motivoEquip(r)&&r.equipId), r=>nomeEquip(r.equipId), horasImp);
-  return `<div class="card"><h2>Improdutividade – ${periodo}</h2>${kp}
+  return `<div class="card"><h2>Improdutividade – ${periodo}</h2>${filtroMesesImpHTML()}${kp}
     <div class="grid2" style="margin-top:10px"><div><b>Horas paradas por motivo</b>${tabelaBarras(['Motivo','Horas'], agrupa(l, r=>r.motivo||'—', horasImp), v=>hhmm(v))}</div>
     <div><b>Equipamentos que causaram parada</b>${tabelaBarras(['Equipamento','Horas'], eq, v=>hhmm(v))}</div></div></div>`;
 }
