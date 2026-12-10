@@ -345,7 +345,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '19.0';
+const VERSAO = '19.1';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -2803,8 +2803,58 @@ function jornadaPadraoForm(f, o){
   const ex = $('#extra_colaboradores'); if(ex) ex.textContent = ENT.colaboradores.extra(f);
   if(av) av.innerHTML = `✓ Escala e horários preenchidos conforme ${m.qtd>1?`os ${m.qtd}`:'o'} ${esc(o.funcao)}${m.doTurno?` do turno ${esc(o.turno||'Diurno')}`:''} já cadastrado${m.qtd>1?'s':''}. ${m.modelo.escala==='12x36'?'<b>Falta só a data de um plantão (turma).</b>':''} Pode ajustar se for diferente.`;
 }
+// ===== RH → Equipes (contrato de áreas verdes): colaboradores separados por turno e função, em layout de apresentação =====
+const ORDEM_FUNC_AV = ['Líder de áreas verdes','Técnico agrícola','Tratorista','Operador de roçadeira','Jardineiro operador','Ajudante de conservação e limpeza','Coletor','Motorista'];
+const ICONE_FUNC = f => /l[ií]der|encarreg|supervis/i.test(f) ? '⭐' : /t[eé]cnico/i.test(f) ? '🌱' : /trator/i.test(f) ? '🚜' : /ro[çc]adeira/i.test(f) ? '🌿' : /jardin/i.test(f) ? '🌷' : /ajudante|limpeza/i.test(f) ? '🧹' : /coletor/i.test(f) ? '♻️' : /motorista/i.test(f) ? '🚚' : '👤';
+function equipesAVHTML(pdf){
+  const ativos = L('colaboradores').filter(ativoColab), turnos = ['Diurno','Noturno'], hj = hoje();
+  const ordF = (a,b) => { const ia = ORDEM_FUNC_AV.indexOf(a), ib = ORDEM_FUNC_AV.indexOf(b); return (ia<0?99:ia)-(ib<0?99:ib) || a.localeCompare(b,'pt-BR'); };
+  const prevT = t => soma(L('quadro').filter(q=>turnoDe(q)===t), q=>q.previsto), prevTot = soma(L('quadro'), q=>q.previsto);
+  const iniciais = n => { const p = String(n||'').trim().split(/\s+/); return ((p[0]||'')[0]||'') + (p.length>1 ? p[p.length-1][0] : ''); };
+  const stHoje = c => { const r = registroFreq(c.id, hj); if(!r) return ''; const cor = r.status==='Presente' ? '#1f6f4a' : /Falta/.test(r.status) ? '#b42318' : '#d97706'; return `<span style="font-size:10.5px;font-weight:600;color:${cor}">● ${esc(r.status)} hoje</span>`; };
+  const estilo = { Diurno:{ cor:'#b45309', fundo:'linear-gradient(90deg,#f59e0b,#d97706)', ic:'☀️' }, Noturno:{ cor:'#3730a3', fundo:'linear-gradient(90deg,#4338ca,#312e81)', ic:'🌙' } };
+  const cartao = (c, cor) => { const n = String(c.nome||'').trim().split(/\s+/), curto = n.length>2 ? n[0]+' '+n[n.length-1] : c.nome;
+    return `<div style="display:flex;gap:10px;align-items:center;border:1px solid #e3e7e5;border-radius:10px;padding:8px 10px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04)">
+      <div style="flex:none;width:38px;height:38px;border-radius:50%;background:${cor};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px">${esc(iniciais(c.nome).toUpperCase())}</div>
+      <div style="min-width:0"><div style="font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(c.nome)}">${esc(curto)}</div>
+        <div style="font-size:11.5px;color:#5f6b65">${c.chapa?'Chapa '+esc(c.chapa):''}${c.chapa&&c.sqEntrada?' · ':''}${c.sqEntrada?`${esc(c.sqEntrada)}–${esc(c.sqSaida||'')}`:''}</div>${pdf?'':stHoje(c)}</div></div>`; };
+  const vaga = () => `<div style="display:flex;gap:10px;align-items:center;border:1.5px dashed #d0d5d2;border-radius:10px;padding:8px 10px;color:#8a948f;font-size:12.5px"><div style="flex:none;width:38px;height:38px;border-radius:50%;border:1.5px dashed #c5cbc8;display:flex;align-items:center;justify-content:center">+</div>Vaga em aberto</div>`;
+  const blocoTurno = t => {
+    const doT = ativos.filter(c=>turnoDe(c)===t); if(!doT.length && !prevT(t)) return '';
+    const E = estilo[t], esc0 = escalaTurno(t), funcs = [...new Set([...doT.map(c=>c.funcao||'Sem função'), ...L('quadro').filter(q=>turnoDe(q)===t && +q.previsto).map(q=>q.funcao)])].sort(ordF);
+    const pv = prevT(t);
+    return `<div style="border-radius:14px;overflow:hidden;border:1px solid #e3e7e5;margin:0 0 16px;background:#fafbfa;break-inside:avoid">
+      <div style="background:${E.fundo};color:#fff;padding:12px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+        <div style="font-size:30px">${E.ic}</div>
+        <div style="flex:1;min-width:180px"><div style="font-size:20px;font-weight:700">Turno ${t}</div><div style="font-size:12.5px;opacity:.92">Seg–qui ${esc0.sqE}–${esc0.sqS} · Sex ${esc0.sxE}–${esc0.sxS} · ${esc0.sqI} min de intervalo</div></div>
+        <div style="text-align:right"><div style="font-size:26px;font-weight:700;line-height:1">${doT.length}${pv?`<span style="font-size:15px;opacity:.85"> / ${pv}</span>`:''}</div><div style="font-size:11.5px;opacity:.9">colaboradores${pv?' (atual / previsto)':''}</div></div></div>
+      <div style="padding:10px 14px">${funcs.map(f=>{ const l = doT.filter(c=>(c.funcao||'Sem função')===f).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR')), prev = soma(L('quadro').filter(q=>turnoDe(q)===t && normF(q.funcao)===normF(f)), q=>q.previsto), faltam = Math.max(0, prev - l.length);
+        return `<div style="margin:8px 0 12px;break-inside:avoid"><div style="display:flex;align-items:baseline;gap:8px;border-bottom:2px solid ${E.cor}22;padding-bottom:4px;margin-bottom:8px"><span style="font-size:17px">${ICONE_FUNC(f)}</span><b style="font-size:14.5px;color:${E.cor}">${esc(f)}</b><span style="font-size:12px;color:#5f6b65">${l.length}${prev?` de ${prev} previsto(s)`:''}</span>${faltam?`<span style="font-size:11px;font-weight:600;color:#b42318;background:#fde8e8;border-radius:9px;padding:1px 8px">${faltam} vaga(s) em aberto</span>`:''}</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(${pdf?'220':'230'}px,1fr));gap:8px">${l.map(c=>cartao(c, E.cor)).join('')}${Array.from({length:faltam}, vaga).join('')}</div></div>`; }).join('')}</div></div>`; };
+  const nT = t => ativos.filter(c=>turnoDe(c)===t).length, lideres = ativos.filter(c=>/l[ií]der/i.test(c.funcao||'')).map(c=>c.nome.split(' ')[0]);
+  const resumo = [['👥','Colaboradores ativos', `${ativos.length}${prevTot?` / ${prevTot}`:''}`, prevTot?'atual / quadro previsto':''],['☀️','Turno diurno', nT('Diurno'), ''],['🌙','Turno noturno', nT('Noturno'), ''],['⭐','Lideranças', lideres.length, lideres.join(', ')]];
+  return `<div style="background:linear-gradient(90deg,#0b3d70,#0b4f8f);color:#fff;border-radius:14px;padding:16px 20px;margin-bottom:14px">
+      <div style="font-size:12px;opacity:.85;letter-spacing:.05em">ESTRUTURA DA EQUIPE</div><div style="font-size:24px;font-weight:700">${esc(contrato.nome)}</div><div style="font-size:13px;opacity:.9">${esc(contrato.cliente||'')} · posição em ${dataBR(hj)}</div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px">${resumo.map(([ic,t,v,s])=>`<div style="background:rgba(255,255,255,.12);border-radius:10px;padding:8px 12px"><div style="font-size:12px;opacity:.9">${ic} ${t}</div><div style="font-size:22px;font-weight:700">${v}</div>${s?`<div style="font-size:11px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(s)}</div>`:''}</div>`).join('')}</div></div>
+    ${turnos.map(blocoTurno).join('')}`;
+}
+function telaEquipesAV(){
+  return `<div class="card"><div class="filtros"><h2 style="margin:0">Equipes por turno e função</h2><span style="flex:1"></span><button class="pri" id="eqAvPDF">📄 Gerar PDF de apresentação</button></div>
+    <p class="info" style="margin:0 0 12px">Os colaboradores ativos aparecem separados por <b>turno</b> e <b>função</b>, comparados com o <b>quadro previsto</b>. Vagas em aberto aparecem tracejadas. Para mudar turno, função ou horário, edite o colaborador em <b>Cadastros</b>; o quadro previsto fica em <b>RH → Quadro previsto e vagas</b>.</p>${equipesAVHTML(false)}</div>`;
+}
+async function gerarPdfEquipesAV(){
+  const caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0';
+  caixa.innerHTML = `<div style="width:760px;box-sizing:border-box;padding:16px 18px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff">${equipesAVHTML(true)}<div style="font-size:10px;color:#8a948f;margin-top:6px">Gerado pelo sistema Contratos Serviços Privados em ${new Date().toLocaleString('pt-BR')}</div></div>`;
+  document.body.appendChild(caixa); carregando(true);
+  try{ await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
+    await html2pdf().set({ margin:[8,8,10,8], filename:`Equipes_${(contrato.nome||'').replace(/\W+/g,'_')}.pdf`, image:{type:'jpeg',quality:0.95}, html2canvas:{scrollX:0,scrollY:0,scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}, pagebreak:{mode:['css','legacy'], avoid:['div[style*="break-inside:avoid"]']} }).from(caixa.firstElementChild).save();
+    toast('PDF gerado.');
+  }catch(e){ console.error(e); alert('Não foi possível gerar o PDF: '+(e.message||e)); }
+  finally{ carregando(false); caixa.remove(); }
+}
 // ===== RH → Equipes (escala 12x36): Equipe 01 e Equipe 02 se revezam dia sim, dia não em cada turno =====
 function telaEquipes(){
+  if(!ehGuiado() && opsDoContrato().includes('av')) return telaEquipesAV();
   const c12 = L('colaboradores').filter(c=>ativoColab(c) && c.escala==='12x36').sort(ENT.colaboradores.ordem), m = contrato.equipesBase || {}, turnos = ['Diurno','Noturno'];
   const hojeEq = t => { const e = EQUIPES.find(e=>{ const b = baseEquipe(e, t); return b && plantaoNoDia({ equipe:e, turno:t }, hoje()); }); return e ? `<span class="tag">${e} hoje</span>` : ''; };
   const datas = turnos.map(t=>`<tr><td><b>${t}</b></td>${EQUIPES.map(e=>`<td><input type="date" data-eqbase="${e}|${t}" value="${m[`${e}|${t}`]||''}" placeholder="${baseEquipe(e,t)||''}">${!m[`${e}|${t}`] && baseEquipe(e,t)?`<div class="s">automático: ${dataBR(baseEquipe(e,t))}</div>`:''}</td>`).join('')}<td>${hojeEq(t)}</td></tr>`).join('');
@@ -2823,6 +2873,7 @@ function telaEquipes(){
     ${c12.length?`<div class="card"><h2>Colaboradores 12x36 – trocar de equipe</h2><p class="info">Mude a equipe na lista: grava na hora.</p><div class="tabela-wrap"><table><thead><tr><th>Colaborador</th><th>Função</th><th>Turno</th><th>Equipe</th><th>Hoje</th></tr></thead><tbody>${lista}</tbody></table></div></div>`:''}`;
 }
 function prepEquipes(){
+  $('#eqAvPDF')?.addEventListener('click', ()=>gerarPdfEquipesAV());
   $('#eqSalvarDatas')?.addEventListener('click', async ()=>{
     const m = { ...(contrato.equipesBase||{}) }; document.querySelectorAll('[data-eqbase]').forEach(i=>{ if(i.value) m[i.dataset.eqbase] = i.value; else delete m[i.dataset.eqbase]; });
     try{ await salvarContrato({ equipesBase:m }); toast('Datas das equipes salvas.'); }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); } renderTudo(); });
