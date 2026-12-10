@@ -345,7 +345,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '19.1';
+const VERSAO = '19.2';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1054,7 +1054,7 @@ const MODULOS = [
   { id:'geral', nome:'Visão geral', abas:[ {nome:'Resumo do mês', painel:()=>painelGeral(), depois:()=>prepDiretoria()} ] },
   { id:'combustivel', nome:'Operação', abas:[ {nome:'Produção de fardos', op:'col', painel:()=>telaPrensagem('painel'), depois:()=>prepProdFardos()}, {nome:'Prensagem – lançamento', op:'col', painel:()=>telaPrensagem('lanc'), depois:()=>prepPrensagem()}, {nome:'Retirada de coletores', op:'col', painel:()=>telaRetiradas('painel'), depois:()=>prepPeriodoOp('rt', ()=>gerarRelOp('retiradas'))}, {nome:'Coletores – lançamento', op:'col', painel:()=>telaRetiradas('lanc'), depois:()=>prepRetiradas()}, {nome:'Abertura e fechamento de turno', op:'col', painel:()=>telaTurnos(), depois:()=>prepTurnos()}, {nome:'Check list de containers', op:'col', painel:()=>telaChecklist(), depois:()=>{ prepararForm('checklist'); prepPeriodoOp('ck', ()=>gerarPdfChecklist()); $('#ckFotos')?.addEventListener('change', e=>{ est.ckFotos = e.target.checked; }); }}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>mediaVeiculosPostoHTML()+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>{ prepararForm('improdutividade'); prepImprod(); }}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
   { id:'chamados', nome:'Chamados', abas:[ {nome:'Chamados da contratante', painel:()=>telaChamados(), depois:()=>prepChamados()} ] },
-  { id:'rh', nome:'RH', abas:[ {nome:'Painel', painel:()=>painelRH()}, {nome:'Ocorrências – calendário do mês', painel:()=>telaCalendarioRH(), depois:()=>prepCalendarioRH()}, {nome:'Quadro previsto e vagas', painel:()=>telaQuadroVagas(), depois:()=>{ prepararForm('quadro'); prepararForm('vagas'); prepSugVagas(); }}, {nome:'Histórico de vagas', painel:()=>telaHistVagas(), depois:()=>prepPeriodoOp('hv', ()=>gerarPdfHistVagas())}, {nome:'Desligamentos', painel:()=>telaDeslig(), depois:()=>prepDeslig()}, {nome:'Equipes', painel:()=>telaEquipes(), depois:()=>prepEquipes()} ] },
+  { id:'rh', nome:'RH', abas:[ {nome:'Painel', painel:()=>painelRH(), depois:()=>prepMovRH()}, {nome:'Ocorrências – calendário do mês', painel:()=>telaCalendarioRH(), depois:()=>prepCalendarioRH()}, {nome:'Quadro previsto e vagas', painel:()=>telaQuadroVagas(), depois:()=>{ prepararForm('quadro'); prepararForm('vagas'); prepSugVagas(); }}, {nome:'Histórico de vagas', painel:()=>telaHistVagas(), depois:()=>prepPeriodoOp('hv', ()=>gerarPdfHistVagas())}, {nome:'Desligamentos', painel:()=>telaDeslig(), depois:()=>prepDeslig()}, {nome:'Equipes', painel:()=>telaEquipes(), depois:()=>prepEquipes()} ] },
   { id:'equipamentos', nome:'Controle de Equipamentos', abas:[ {nome:'Painel', painel:()=>cardDispDiaria()+painelEquip(), depois:()=>prepDispDiaria()}, {nome:'Manutenções', painel:()=>graficoDispEquip() + telaEntidade('manutencoes'), depois:()=>prepararForm('manutencoes')}, {nome:'Documentos – CRLV e opacidade', painel:()=>telaDocsEquip(), depois:()=>prepDocsEquip()}, {nome:'Custos por equipamento', painel:()=>telaCustosEquip(), depois:()=>prepararForm('custos')}, {nome:'LLI', painel:()=>telaLLI(), depois:()=>prepLLI()} ] },
   { id:'containers', nome:'Manutenção de Containers', abas:[ {nome:'Painel', painel:()=>painelCont(), depois:()=>prepPainelCont()}, {nome:'Manutenção de container', painel:()=>telaMancont(), depois:()=>{ prepararForm('mancont'); prepMancont(); }}, {nome:'Container', painel:()=>telaListaCont()} ] },
   { id:'receita', nome:'Receita / Contrato', abas:[ {nome:'Painel', painel:()=>painelReceita(), depois:()=>prepReceita()}, {nome:'Faturamento e recebimentos', painel:()=>telaEntidade('receitas'), depois:()=>prepReceitas()}, {nome:'Documentos do contrato', painel:()=>telaDocsContrato(), depois:()=>prepDocsContrato()} ] },
@@ -2751,6 +2751,23 @@ function prepGuia(){
     finally{ carregando(false); caixa.remove(); }
   });
 }
+// ===== RH → Painel: contratações e demissões dos últimos 30 / 60 / 90 dias =====
+let PER_MOV = 30;
+function movimentacaoRHHTML(){
+  const hj = hoje(), desde = n => addDias(hj, -n), cs = L('colaboradores');
+  const adm = n => cs.filter(c=>c.admissao && c.admissao>desde(n) && c.admissao<=hj).sort((a,b)=>String(b.admissao).localeCompare(String(a.admissao)));
+  const dem = n => cs.filter(c=>c.ativo==='Desligado' && c.dataDeslig && c.dataDeslig>desde(n) && c.dataDeslig<=hj).sort((a,b)=>String(b.dataDeslig).localeCompare(String(a.dataDeslig)));
+  const pers = [30,60,90], cor = { a:'#1f6f4a', d:'#b42318' };
+  const caixas = (f, k) => `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 10px">${pers.map(n=>`<button type="button" data-permov="${n}" style="all:unset;cursor:pointer;text-align:center;border-radius:10px;padding:8px 6px;border:1.5px solid ${PER_MOV===n?cor[k]:'#e3e7e5'};background:${PER_MOV===n?cor[k]+'14':'#fff'}"><div style="font-size:24px;font-weight:700;color:${cor[k]}">${f(n).length}</div><div style="font-size:11.5px;color:#5f6b65">últimos ${n} dias</div></button>`).join('')}</div>`;
+  const tabela = (l, k) => !l.length ? `<p class="s" style="margin:4px 0">Nenhuma ${k==='a'?'contratação':'demissão'} nos últimos ${PER_MOV} dias.</p>` :
+    `<div class="tabela-wrap"><table><thead><tr><th>Colaborador</th><th>Função / turno</th><th>${k==='a'?'Admissão':'Desligamento'}</th><th>${k==='a'?'Situação':'Tipo'}</th></tr></thead><tbody>${l.map(c=>`<tr><td><b>${esc(c.nome)}</b></td><td>${esc(c.funcao||'—')}<div class="s">${esc(turnoDe(c))}</div></td><td>${dataBR(k==='a'?c.admissao:c.dataDeslig)}<div class="s">há ${diasAte(k==='a'?c.admissao:c.dataDeslig, hj)} dia(s)</div></td><td>${k==='a' ? (c.ativo==='Desligado'?tag('já desligado','d'):c.ativo==='Afastado'?tag('afastado','w'):tag('ativo')) : esc(c.tipoDeslig||'—')}</td></tr>`).join('')}</tbody></table></div>`;
+  const lado = (k, tit, f) => `<div class="card" style="border-top:4px solid ${cor[k]}"><h2 style="color:${cor[k]}">${tit}</h2>${caixas(f, k)}<div style="font-size:12.5px;font-weight:600;margin:0 0 4px">Lista – últimos ${PER_MOV} dias (desde ${dataBR(addDias(desde(PER_MOV),1))})</div>${tabela(f(PER_MOV), k)}</div>`;
+  const saldo = n => adm(n).length - dem(n).length;
+  return `<div class="card" style="padding-bottom:4px"><div class="filtros"><h2 style="margin:0">Movimentação de pessoal</h2><span style="flex:1"></span><span class="s">Saldo (contratações − demissões):</span>${pers.map(n=>{ const v = saldo(n); return `<span class="tag ${v<0?'d':v>0?'':'n'}">${n} dias: ${v>0?'+':''}${v}</span>`; }).join(' ')}</div>
+    <p class="info" style="margin:6px 0 0">Clique em 30, 60 ou 90 dias para mudar a lista dos dois lados. Contratações contam pela <b>data de admissão</b>; demissões pela <b>data do desligamento</b> (colaboradores com situação Desligado).</p></div>
+    <div class="grid2">${lado('a','🟢 Últimas contratações', adm)}${lado('d','🔴 Últimas demissões', dem)}</div>`;
+}
+function prepMovRH(){ document.querySelectorAll('[data-permov]').forEach(b=>b.addEventListener('click', ()=>{ PER_MOV = +b.dataset.permov; renderTudo(); })); }
 function painelRH(){
   const r = resumoRH();
   const fs = [...new Set([...L('quadro').map(chaveQ), ...r.ativos.map(chaveQ)])].sort();
@@ -2763,6 +2780,7 @@ function painelRH(){
   return `<div class="kpis">${kpi('Efetivo ativo', r.ativos.length, 'previsto: '+num(r.previsto,0))}${kpi('Vagas em aberto', r.vagas, 'funções abaixo do previsto')}
     ${kpi('Absenteísmo', r.abs===null?'—':num(r.abs,1)+'%', r.abs===null?'escolha um mês':num(r.ausH)+' h de ausência')}${kpi('Faltas', num(r.faltas,1)+' dias')}
     ${kpi('Hora extra 50%', num(r.he50)+' h')}${kpi('Hora extra 100%', num(r.he100)+' h')}</div>
+    ${movimentacaoRHHTML()}
     ${graficoVagas(false)}
     <div class="grid2"><div class="card"><h2>Quadro previsto x efetivo</h2><div class="tabela-wrap"><table><thead><tr><th>Função</th><th>Turno</th><th class="num">Previsto</th><th class="num">Ativos</th><th class="num">Diferença</th></tr></thead><tbody>${linhasQ.join('')||'<tr><td class="vazio" colspan="5">Cadastre o quadro previsto e os colaboradores.</td></tr>'}</tbody></table></div></div>
     <div class="card"><h2>Ocorrências por colaborador</h2><div class="tabela-wrap"><table><thead><tr><th>Colaborador</th><th class="num">Faltas (dias)</th><th class="num">Ausência (h)</th><th class="num">Hora extra (h)</th></tr></thead><tbody>${linhasC.join('')||'<tr><td class="vazio" colspan="4">Sem ocorrências no período.</td></tr>'}</tbody></table></div></div></div>
