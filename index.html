@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '19.5';
+const VERSAO = '19.6';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1376,6 +1376,10 @@ function resumoCombustivel(cid){
   return { ab, ny, os, lit, custo, roc:porTipo('Roçadeira'), tra:porTipo('Trator'), giro:porTipo('Giro Zero'), arrS:porTipo('Roçadeira de Arraste – Simples')+porTipo('Roçadeira de Arraste'), arrD:porTipo('Roçadeira de Arraste – Dupla'), arrH:porTipo('Roçadeira de Arraste – Hidráulica'), moto:porTipo('Motociclo'), cam:porTipo('Caminhão'), nylon:soma(ny,r=>r.nylon), faca:soma(ny,r=>r.faca), horas, hh };
 }
 function painelCombustivel(){
+  if(!ehGuiado() && opsDoContrato().includes('av')) return painelOperacaoAV() + `<details class="card" ${est.painelColab||est.opDet?'open':''} id="opDet"><summary style="cursor:pointer;font-weight:600">⛽ Combustível, nylon e faca por equipamento e por colaborador (detalhamento)</summary><div style="margin-top:10px">${painelCombustivelBase()}</div></details>`;
+  return painelCombustivelBase();
+}
+function painelCombustivelBase(){
   const cs = L('colaboradores'), cid = cs.some(c=>c.id===est.painelColab) ? est.painelColab : '', r = resumoCombustivel(cid), cSel = cs.find(c=>c.id===cid);
   // resumo por colaborador (todos do mês): abastecimentos, nylon/faca e ordens de serviço em que participou
   const tudo = resumoCombustivel(), ids = [...new Set([...cs.filter(ativoColab).map(c=>c.id), ...tudo.ab.map(a=>a.colabId), ...tudo.ny.map(n=>n.colabId), ...tudo.os.flatMap(o=>o.colabs||[])])].filter(Boolean);
@@ -1392,6 +1396,60 @@ function painelCombustivel(){
     ${graficosOperacao(r, cid)}
     <div class="grid2"><div class="card"><h2>Combustível por equipamento</h2><div class="tabela-wrap">${tabelaBarras(['Equipamento','Litros'], agrupa(r.ab,a=>nomeEquip(a.equipId),a=>a.litros), v=>num(v)+' L')}</div></div>
     <div class="card"><h2>Combustível por colaborador</h2><div class="tabela-wrap">${tabelaBarras(['Colaborador','Litros'], agrupa(r.ab,a=>nomeColab(a.colabId),a=>a.litros), v=>num(v)+' L')}</div></div></div>` + tabColab;
+}
+// ===== Operação → Painel (áreas verdes): produção da roçada – m², homem-hora e produtividade =====
+function painelOperacaoAV(){
+  const mes = est.mes, per = mes ? mesBR(mes) : 'todos os meses', fL = est.opLado||'', fT = est.opTurno||'';
+  const noPer = d => !mes || String(d||'').slice(0,7)===mes, dFim = r => r.dataFim || r.data;
+  const filt = r => (!fL || r.lado===fL) && (!fT || (r.turno||'Diurno')===fT);
+  const todas = L('atividades').filter(filt), hhAtv = r => minutosEscalaAtv(r)/60 * (+r.qtdColab||0);
+  // cada OS finalizada entra no período pela data em que foi finalizada; o homem-hora soma todas as atividades daquela OS
+  const osDe = k => todas.filter(r=>r.osArea===k);
+  const fins = todas.filter(r=>r.status==='Finalizado' && noPer(dFim(r)));
+  const porOS = [...new Map(fins.sort((a,b)=>String(dFim(a)).localeCompare(String(dFim(b)))).map(r=>[r.osArea||r.id, r])).values()].map(r=>{ const l = r.osArea ? osDe(r.osArea) : [r], sem = l.filter(x=>!+x.qtdColab).length;
+    const hh = soma(l, hhAtv), h = soma(l, x=>minutosEscalaAtv(x))/60; return { r, m2:+r.area||0, hh, h, sem, prod: !sem && hh ? (+r.area||0)/hh : null, colab: Math.max(0, ...l.map(x=>+x.qtdColab||0)) }; });
+  const m2 = soma(porOS, o=>o.m2), comp = porOS.filter(o=>o.prod!==null), prod = soma(comp,o=>o.hh) ? soma(comp,o=>o.m2)/soma(comp,o=>o.hh) : null;
+  const atvP = todas.filter(r=>noPer(r.data)), hhP = soma(atvP, hhAtv), hP = soma(atvP, r=>minutosEscalaAtv(r))/60, diasTrab = new Set(atvP.map(r=>r.data)).size, semQtd = atvP.filter(r=>!+r.qtdColab).length;
+  // combustível e insumos (do contrato todo – não são separados por lado)
+  const posto = doMes(L('abastposto'),'data'), litPosto = soma(posto, r=>r.litros), custoPosto = soma(posto, r=>(+r.litros||0)*(+r.valorLitro||0));
+  const roc = doMes(L('abastecimentos'),'data'), litRoc = soma(roc, r=>r.litros), ny = doMes(L('nylon'),'data'), nylon = soma(ny, r=>r.nylon), facas = soma(ny, r=>r.faca);
+  const imp = doMes(L('improdutividade'),'data').filter(r=>!fL || !r.lado || r.lado===fL), hImp = soma(imp, horasImp), por1k = v => m2 ? v/m2*1000 : null;
+  const eq = resumoEquip(), disp = eq.eq.length ? eq.operando/eq.eq.length*100 : null;
+  const sel = (id, v, ops) => `<select id="${id}">${ops.map(([val,t])=>`<option value="${val}" ${v===val?'selected':''}>${t}</option>`).join('')}</select>`;
+  const filtro = `<div class="card filtros" style="align-items:center"><b>🌿 Produção da roçada</b><span class="s">· ${per} (mês do topo)</span><span style="flex:1"></span>
+    <label style="flex-direction:row;align-items:center;gap:6px">Lado ${sel('opLado', fL, [['','Todos'],['Lado AR','Lado AR'],['Lado Terra','Lado Terra']])}</label>
+    <label style="flex-direction:row;align-items:center;gap:6px">Turno ${sel('opTurno', fT, [['','Todos'],['Diurno','Diurno'],['Noturno','Noturno']])}</label></div>`;
+  const aviso = semQtd ? `<p class="info" style="color:var(--warn);margin:0 0 10px">⚠️ ${semQtd} atividade(s) do período sem o número de colaboradores: o homem-hora fica menor que o real e essas OS ficam fora da produtividade. Complete em Operação → Atividades diárias (botão Editar).</p>` : '';
+  const kp = `<div class="kpis">${kpi('Área roçada', num(m2,0)+' m²', porOS.length+' área(s) finalizada(s)')}${kpi('Média por dia trabalhado', diasTrab?num(m2/diasTrab,0)+' m²':'—', diasTrab+' dia(s) com atividade')}
+    ${kpi('Produtividade', prod===null?'—':num(prod,0)+' m²/HH', prod===null?'sem dados completos':`metros quadrados por homem-hora · ${comp.length} OS`)}${kpi('Homem-hora', num(hhP,1)+' HH', hhmm(hP)+' de serviço (escala)')}
+    ${kpi('Combustível (posto)', num(litPosto)+' L', custoPosto?`${brl(custoPosto)}${m2?' · '+brl(por1k(custoPosto))+' por 1.000 m²':''}`:'sem valor informado')}${kpi('Roçadeiras', num(litRoc)+' L', m2?num(por1k(litRoc),2)+' L por 1.000 m²':'')}
+    ${kpi('Nylon / Faca', `${num(nylon)} / ${num(facas,0)}`, m2?num(por1k(nylon),2)+' de nylon por 1.000 m²':'')}${kpi('Horas paradas', `<span style="color:${imp.length?'#b42318':'inherit'}">${hhmm(hImp)}</span>`, new Set(imp.map(r=>r.data)).size+' dia(s) com parada')}
+    ${kpi('Disponibilidade de equipamentos', disp===null?'—':`<span style="color:${disp>=90?'#1f6f4a':disp>=75?'#d97706':'#b42318'}">${num(disp,1)}%</span>`, `${eq.operando} de ${eq.eq.length} operando · meta 90%`)}</div>`;
+  // gráfico 1: produção por dia (m² finalizados), AR x Terra
+  const ref = mes || hoje().slice(0,7), [ano, mm] = ref.split('-').map(Number), nd = new Date(ano, mm, 0).getDate();
+  const dias = Array.from({length:nd},(_,i)=>`${ref}-${String(i+1).padStart(2,'0')}`), m2Dia = (d, lado) => soma(porOS.filter(o=>dFim(o.r)===d && (!lado || o.r.lado===lado)), o=>o.m2);
+  const dois = !fL, diario = dias.map(d=>dois ? { r:d.slice(8), t:dataBR(d), v:m2Dia(d,'Lado AR'), v2:m2Dia(d,'Lado Terra') } : { r:d.slice(8), t:dataBR(d), v:m2Dia(d) });
+  // gráfico 2: últimos 6 meses – m² e produtividade
+  const ms = mesesAtras(ref, 6), mensal = ms.map(m=>{ const f = todas.filter(r=>r.status==='Finalizado' && String(dFim(r)).slice(0,7)===m), ks = [...new Set(f.map(r=>r.osArea||r.id))];
+    const os = ks.map(k=>{ const r = f.find(x=>(x.osArea||x.id)===k), l = r.osArea ? osDe(k) : [r]; return { m2:+r.area||0, hh:soma(l,hhAtv), ok:!l.some(x=>!+x.qtdColab) }; }), okL = os.filter(o=>o.ok && o.hh>0);
+    return { r:mesBR(m).split(' de ')[0].slice(0,3), t:mesBR(m), v:soma(os,o=>o.m2), p: soma(okL,o=>o.hh) ? soma(okL,o=>o.m2)/soma(okL,o=>o.hh) : null }; });
+  // tabela: lado x turno
+  const grupos = [];
+  ['Lado AR','Lado Terra'].filter(l=>!fL || l===fL).forEach(l=>['Diurno','Noturno'].filter(t=>!fT || t===fT).forEach(t=>{ const o = porOS.filter(x=>x.r.lado===l && (x.r.turno||'Diurno')===t), c = o.filter(x=>x.prod!==null), a = atvP.filter(r=>r.lado===l && (r.turno||'Diurno')===t);
+    grupos.push({ l, t, n:o.length, m2:soma(o,x=>x.m2), hh:soma(a,hhAtv), prod: soma(c,x=>x.hh) ? soma(c,x=>x.m2)/soma(c,x=>x.hh) : null }); }));
+  const maxP = Math.max(1, ...grupos.map(g=>g.prod||0));
+  const tabLT = `<div class="tabela-wrap"><table><thead><tr><th>Lado</th><th>Turno</th><th class="num">Áreas</th><th class="num">m² roçados</th><th class="num">Homem-hora</th><th>Produtividade (m²/HH)</th></tr></thead><tbody>${grupos.map(g=>`<tr><td><b>${g.l}</b></td><td>${g.t==='Noturno'?'🌙':'☀️'} ${g.t}</td><td class="num">${g.n}</td><td class="num">${num(g.m2,0)}</td><td class="num">${num(g.hh,1)}</td><td>${g.prod===null?'<span class="s">—</span>':`<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;background:#eef1ef;border-radius:4px;height:10px"><div style="width:${g.prod/maxP*100}%;background:#1f6f4a;height:10px;border-radius:4px"></div></div><b>${num(g.prod,0)}</b></div>`}</td></tr>`).join('')}</tbody></table></div>`;
+  // tabela: áreas finalizadas
+  const ord = [...porOS].sort((a,b)=>String(dFim(b.r)).localeCompare(String(dFim(a.r))) || b.m2-a.m2);
+  const tabOS = `<div class="tabela-wrap" style="max-height:460px;overflow:auto"><table><thead><tr><th>OS</th><th>Lado / turno</th><th>Localização</th><th>Finalizada</th><th class="num">m²</th><th class="num">Equipe</th><th class="num">Homem-hora</th><th class="num">m²/HH</th></tr></thead><tbody>${ord.map(o=>`<tr><td><b>${esc(o.r.numero||'—')}</b></td><td>${esc(o.r.lado||'')}<div class="s">${esc(o.r.turno||'Diurno')}</div></td><td>${esc(o.r.local||'')}</td><td>${dataBR(dFim(o.r))}</td><td class="num">${num(o.m2,0)}</td><td class="num">${o.colab||'<span class="tag w">sem nº</span>'}</td><td class="num">${num(o.hh,1)}<div class="s">${hhmm(o.h)}</div></td><td class="num">${o.prod===null?'—':`<b style="color:${prod&&o.prod<prod*0.6?'#b42318':prod&&o.prod>prod*1.4?'#1f6f4a':'inherit'}">${num(o.prod,0)}</b>`}</td></tr>`).join('') || '<tr><td class="vazio" colspan="8">Nenhuma área finalizada no período.</td></tr>'}</tbody></table></div>`;
+  const lados = progLado('ladoar') + progLado('ladoterra');
+  return filtro + aviso + kp + `<div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(480px,1fr))">
+      <div class="card"><h2>Área roçada por dia – ${mesBR(ref)}</h2>${svgBarras(diario,{cor:'#2563eb', cor2:'#1f6f4a', media:!dois, fmt:v=>num(v,0)+' m²', fmt2:v=>num(v,0)+' m²', fmtEixo:v=>num(v/1000,0)+' mil', maxRot:16})}${dois?legendaG([['Lado AR','#2563eb'],['Lado Terra','#1f6f4a']]):''}<div class="s">m² das áreas finalizadas em cada dia.</div></div>
+      <div class="card"><h2>Evolução mensal – área roçada e produtividade</h2>${svgBarras(mensal,{cor:'#1f6f4a', valores:1, fmt:v=>num(v,0)+' m²', fmtVal:v=>num(v/1000,0)+' mil', fmtEixo:v=>num(v/1000,0)+' mil', sub:p=>p.p===null?'—':num(p.p,0)+' m²/HH', corSub:'#2563eb'})}<div class="s">Barras: m² roçados no mês. Embaixo, em azul: produtividade (m² por homem-hora).</div></div>
+    </div>
+    <div class="card"><h2>Produção por lado e turno <span class="s">· ${per}</span></h2>${tabLT}<div class="s" style="margin-top:6px">Homem-hora = horas de serviço dentro da escala do turno × número de colaboradores da atividade. Produtividade = m² das áreas finalizadas ÷ homem-hora gasto nelas.</div></div>
+    <div class="card"><h2>Áreas finalizadas no período <span class="s">· ${porOS.length} área(s) · em vermelho: produtividade bem abaixo da média; em verde: bem acima</span></h2>${tabOS}</div>
+    ${lados?`<div class="card"><h2>Andamento da roçada – ciclo atual</h2>${lados}${legendaG([['Executada',COR_LA['Executada']],['Em andamento',COR_LA['Em andamento']],['Não executada',COR_LA['Não executada']],['Linha tracejada: ritmo esperado hoje','#1d2420']])}</div>`:''}`;
 }
 /* ===== Gráficos gerenciais da Operação (respeitam o mês e o colaborador escolhidos) ===== */
 const COR_G = { comb:'#1f6f4a', custo:'#2563eb', nylon:'#7c3aed', faca:'#d97706', os:'#0e7490', meta:'#9aa5a0' };
@@ -1726,6 +1784,9 @@ function painelImprod(){
 }
 function prepPainelComb(){
   $('#pcColab')?.addEventListener('change', e=>{ est.painelColab = e.target.value; renderTudo(); });
+  $('#opLado')?.addEventListener('change', e=>{ est.opLado = e.target.value; renderTudo(); });
+  $('#opTurno')?.addEventListener('change', e=>{ est.opTurno = e.target.value; renderTudo(); });
+  $('#opDet')?.addEventListener('toggle', e=>{ est.opDet = e.target.open; });
   $('#pcLimpar')?.addEventListener('click', ()=>{ est.painelColab = ''; renderTudo(); });
   document.querySelectorAll('[data-pcolab]').forEach(a=>a.addEventListener('click', e=>{ e.preventDefault(); est.painelColab = a.dataset.pcolab; renderTudo(); scrollTo({top:0,behavior:'smooth'}); }));
 }
