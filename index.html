@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '20.3';
+const VERSAO = '20.4';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -5352,8 +5352,12 @@ function calcDia(c, d, htInformado){
 }
 function ocDoDia(colabId, d){ return L('ocorrencias').find(r=>r.colabId===colabId && r.data===d && r.id===`oc_${colabId}_${d}`) || L('ocorrencias').find(r=>r.colabId===colabId && r.data===d); }
 // ===== RH → Ocorrências: relatório em Excel – cada colaborador × cada dia do período do ponto, P (presente) / A (ausente) =====
+// períodos do ponto para o relatório: os últimos 12; o padrão é o último período já fechado
+function periodosPA(){ const out = []; let m = hoje().slice(0,7); for(let i=0;i<13;i++){ const p = periodoPonto(m); out.push({ m, ...p }); const [y,mm] = m.split('-').map(Number), d = new Date(y, mm-2, 1); m = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; } return out.filter(p=>p.ini<=hoje()); }
+function selPeriodoPA(){ const ps = periodosPA(), def = (ps.find(p=>p.fim < hoje()) || ps[0]).m, sel = est.paMes && ps.some(p=>p.m===est.paMes) ? est.paMes : def;
+  return `<label style="flex-direction:row;align-items:center;gap:6px;margin:0">Período do ponto<select id="paMes">${ps.map(p=>`<option value="${p.m}" ${p.m===sel?'selected':''}>${dataBR(p.ini)} a ${dataBR(p.fim)}${p.fim>=hoje()?' (em aberto)':''}</option>`).join('')}</select></label>`; }
 async function relatorioPresencaXLSX(){
-  const mes = mesDaGrade(), per = periodoPonto(mes);
+  const mes = $('#paMes')?.value || mesDaGrade(), per = periodoPonto(mes); est.paMes = mes;
   const cs = L('colaboradores').filter(c=>ativoColab(c) || (desligado(c) && c.dataDeslig && c.dataDeslig >= per.ini)).sort(ENT.colaboradores.ordem);
   if(!cs.length){ alert('Nenhum colaborador para o período.'); return; }
   carregando(true);
@@ -5402,7 +5406,7 @@ async function relatorioPresencaXLSX(){
 function telaCalendarioRH(){
   const colabs = L('colaboradores').filter(ativoColab).sort(ENT.colaboradores.ordem);
   const lista = `<div class="card"><h2>Novo: ocorrência (lançamento detalhado)</h2>${formHTML('ocorrencias')}</div>
-    <div class="card"><div class="filtros"><span class="info" style="margin:0">${est.mes?'Ocorrências de '+mesBR(est.mes):'Todas as ocorrências'}</span><span style="flex:1"></span><button class="pri" data-xlsxpa="1">📊 Relatório de presença P / A (Excel)</button><button data-csv="ocorrencias">Exportar CSV</button></div>
+    <div class="card"><div class="filtros"><span class="info" style="margin:0">${est.mes?'Ocorrências de '+mesBR(est.mes):'Todas as ocorrências'}</span><span style="flex:1"></span>${selPeriodoPA()}<button class="pri" data-xlsxpa="1">📊 Relatório de presença P / A (Excel)</button><button data-csv="ocorrencias">Exportar CSV</button></div>
     <div class="tabela-wrap">${tabelaEnt('ocorrencias')}</div></div>`;
   if(!colabs.length) return `<div class="card"><p style="margin:0">Cadastre os colaboradores em <b>Cadastros → Colaboradores</b> para usar o calendário.</p></div>` + lista;
   if(!colabs.some(c=>c.id===est.calColab)) est.calColab = colabs[0].id;
