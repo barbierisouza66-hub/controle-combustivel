@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '21.7';
+const VERSAO = '21.8';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -788,7 +788,7 @@ const ENT = {
       {k:'area',l:'Equipamento / área (código)',req:1},{k:'localizacao',l:'Localização'},
       {k:'cicloIni',l:'Ciclo – início',t:'date',req:1},{k:'cicloFim',l:'Ciclo – fim',t:'date',req:1},
       {k:'metragem',l:'Metragem prevista (m²)',t:'number',step:'0.01'},{k:'status',l:'Status',t:'select',op:STATUS_LA,se:()=>false},
-      {k:'metragemFinal',l:'Metragem finalizada (m²)',t:'number',step:'0.01',se:()=>false},{k:'dataConclusao',l:'Data de conclusão',t:'date',semDef:1,se:()=>false},
+      {k:'metragemFinal',l:'Metragem finalizada (m²)',t:'number',step:'0.01',se:()=>false},{k:'dataInicio',l:'Início do serviço',t:'date',semDef:1,se:()=>false},{k:'dataConclusao',l:'Data de conclusão',t:'date',semDef:1,se:()=>false},
       {k:'obs',l:'Observação'}],
     antesSalvar:o=>ajustarLA(o),
     validar:o=>o.cicloIni && o.cicloFim && o.cicloFim < o.cicloIni ? 'O fim do ciclo não pode ser antes do início.' : '',
@@ -1410,9 +1410,14 @@ function calcOpAV(ini, fim, fL, fT){
   const noPer = d => { d = String(d||'').slice(0,10); return d >= ini && d <= fim; }, dFim = r => r.dataFim || r.data;
   const filt = r => (!fL || r.lado===fL) && (!fT || (r.turno||'Diurno')===fT);
   const todas = L('atividades').filter(filt), hhAtv = r => minutosEscalaAtv(r)/60 * (+r.qtdColab||0), osDe = k => todas.filter(r=>r.osArea===k);
-  const fins = todas.filter(r=>r.status==='Finalizado' && noPer(dFim(r)));
-  const porOS = [...new Map(fins.sort((a,b)=>String(dFim(a)).localeCompare(String(dFim(b)))).map(r=>[r.osArea||r.id, r])).values()].map(r=>{ const l = r.osArea ? osDe(r.osArea) : [r], sem = l.filter(x=>!+x.qtdColab).length;
-    const hh = soma(l, hhAtv), h = soma(l, x=>minutosEscalaAtv(x))/60; return { r, m2:+r.area||0, hh, h, sem, prod: !sem && hh ? (+r.area||0)/hh : null, colab: Math.max(0, ...l.map(x=>+x.qtdColab||0)) }; });
+  // m² executados = baixas do Lado AR / Lado Terra (áreas Executadas com data de conclusão no período); horas = atividades diárias daquela área
+  const todasAtv = L('atividades'), moda = l => { const n = {}; l.forEach(v=>{ if(v) n[v] = (n[v]||0)+1; }); return Object.entries(n).sort((a,b)=>b[1]-a[1])[0]?.[0] || ''; };
+  const porOS = ['ladoar','ladoterra'].filter(k=>!fL || LADOS[k]===fL).flatMap(k=>L(k).filter(a=>a.status==='Executada' && noPer(a.dataConclusao)).map(a=>{
+      const l = todasAtv.filter(x=>x.osArea===`${k}|${a.area}` && x.data >= (a.cicloIni||'') && x.data <= (a.cicloFim||'9999')), turno = moda(l.map(x=>x.turno)) || 'Diurno';
+      const r = { numero:a.area, lado:LADOS[k], turno, local:a.localizacao||'', dataFim:a.dataConclusao, data:a.dataInicio||a.dataConclusao, inicio:a.dataInicio||'' };
+      const sem = l.filter(x=>!+x.qtdColab).length, hh = soma(l, hhAtv), h = soma(l, x=>minutosEscalaAtv(x))/60, m2 = +a.metragemFinal || +a.metragem || 0;
+      return { r, m2, hh, h, sem, semAtv: !l.length, prod: !sem && hh ? m2/hh : null, colab: Math.max(0, ...l.map(x=>+x.qtdColab||0)), dias: diasExecLA(a) }; }))
+    .filter(o=>!fT || o.r.turno===fT).sort((a,b)=>String(a.r.dataFim).localeCompare(String(b.r.dataFim)));
   const m2 = soma(porOS, o=>o.m2), comp = porOS.filter(o=>o.prod!==null), prod = soma(comp,o=>o.hh) ? soma(comp,o=>o.m2)/soma(comp,o=>o.hh) : null;
   const atvP = todas.filter(r=>noPer(r.data)), hhP = soma(atvP, hhAtv), hP = soma(atvP, r=>minutosEscalaAtv(r))/60, diasTrab = new Set(atvP.map(r=>r.data)).size, semQtd = atvP.filter(r=>!+r.qtdColab).length;
   const posto = L('abastposto').filter(r=>noPer(r.data)), litPosto = soma(posto, r=>r.litros), custoPosto = soma(posto, r=>(+r.litros||0)*(+r.valorLitro||0));
@@ -1461,13 +1466,13 @@ function painelOperacaoAV(){
   const tabLT = `<div class="tabela-wrap"><table><thead><tr><th>Lado</th><th>Turno</th><th class="num">Áreas</th><th class="num">m² roçados</th><th class="num">Homem-hora</th><th>Produtividade (m²/HH)</th></tr></thead><tbody>${grupos.map(g=>`<tr><td><b>${g.l}</b></td><td>${g.t==='Noturno'?'🌙':'☀️'} ${g.t}</td><td class="num">${g.n}</td><td class="num">${num(g.m2,0)}</td><td class="num">${num(g.hh,1)}</td><td>${g.prod===null?'<span class="s">—</span>':`<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;background:#eef1ef;border-radius:4px;height:10px"><div style="width:${g.prod/maxP*100}%;background:#1f6f4a;height:10px;border-radius:4px"></div></div><b>${num(g.prod,0)}</b></div>`}</td></tr>`).join('')}</tbody></table></div>`;
   // tabela: áreas finalizadas
   const ord = [...porOS].sort((a,b)=>String(dFim(b.r)).localeCompare(String(dFim(a.r))) || b.m2-a.m2);
-  const tabOS = `<div class="tabela-wrap" style="max-height:460px;overflow:auto"><table><thead><tr><th>OS</th><th>Lado / turno</th><th>Localização</th><th>Finalizada</th><th class="num">m²</th><th class="num">Equipe</th><th class="num">Homem-hora</th><th class="num">m²/HH</th></tr></thead><tbody>${ord.map(o=>`<tr><td><b>${esc(o.r.numero||'—')}</b></td><td>${esc(o.r.lado||'')}<div class="s">${esc(o.r.turno||'Diurno')}</div></td><td>${esc(o.r.local||'')}</td><td>${dataBR(dFim(o.r))}</td><td class="num">${num(o.m2,0)}</td><td class="num">${o.colab||'<span class="tag w">sem nº</span>'}</td><td class="num">${num(o.hh,1)}<div class="s">${hhmm(o.h)}</div></td><td class="num">${o.prod===null?'—':`<b style="color:${prod&&o.prod<prod*0.6?'#b42318':prod&&o.prod>prod*1.4?'#1f6f4a':'inherit'}">${num(o.prod,0)}</b>`}</td></tr>`).join('') || '<tr><td class="vazio" colspan="8">Nenhuma área finalizada no período.</td></tr>'}</tbody></table></div>`;
+  const tabOS = `<div class="tabela-wrap" style="max-height:460px;overflow:auto"><table><thead><tr><th>OS</th><th>Lado / turno</th><th>Localização</th><th>Início</th><th>Finalizada</th><th class="num">Dias</th><th class="num">m²</th><th class="num">Equipe</th><th class="num">Homem-hora</th><th class="num">m²/HH</th></tr></thead><tbody>${ord.map(o=>`<tr><td><b>${esc(o.r.numero||'—')}</b></td><td>${esc(o.r.lado||'')}<div class="s">${esc(o.r.turno||'Diurno')}</div></td><td>${esc(o.r.local||'')}</td><td>${o.r.inicio?dataBR(o.r.inicio):'—'}</td><td>${dataBR(dFim(o.r))}</td><td class="num">${o.dias===null||o.dias===undefined?'—':o.dias}</td><td class="num">${num(o.m2,0)}</td><td class="num">${o.semAtv?'<span class="tag n">sem atividade</span>':o.colab||'<span class="tag w">sem nº</span>'}</td><td class="num">${num(o.hh,1)}<div class="s">${hhmm(o.h)}</div></td><td class="num">${o.prod===null?'—':`<b style="color:${prod&&o.prod<prod*0.6?'#b42318':prod&&o.prod>prod*1.4?'#1f6f4a':'inherit'}">${num(o.prod,0)}</b>`}</td></tr>`).join('') || '<tr><td class="vazio" colspan="10">Nenhuma área finalizada no período.</td></tr>'}</tbody></table></div>`;
   const lados = progLado('ladoar') + progLado('ladoterra');
   return filtro + aviso + kp + `<div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(480px,1fr))">
       <div class="card"><h2>Área roçada por dia – medição ${md.texto}</h2>${svgBarras(diario,{cor:'#2563eb', cor2:'#1f6f4a', media:!dois, fmt:v=>num(v,0)+' m²', fmt2:v=>num(v,0)+' m²', fmtEixo:v=>num(v/1000,0)+' mil', maxRot:16})}${dois?legendaG([['Lado AR','#2563eb'],['Lado Terra','#1f6f4a']]):''}<div class="s">m² das áreas finalizadas em cada dia, de 15 a 14.</div></div>
       <div class="card"><h2>Evolução por medição – área roçada e produtividade</h2>${svgBarras(mensal,{cor:'#1f6f4a', valores:1, fmt:v=>num(v,0)+' m²', fmtVal:v=>num(v/1000,0)+' mil', fmtEixo:v=>num(v/1000,0)+' mil', sub:p=>p.p===null?'—':num(p.p,0)+' m²/HH', corSub:'#2563eb'})}<div class="s">Barras: m² roçados em cada medição (15 a 14). Embaixo, em azul: produtividade (m² por homem-hora).</div></div>
     </div>${comp2}
-    <div class="card"><h2>Produção por lado e turno <span class="s">· ${per}</span></h2>${tabLT}<div class="s" style="margin-top:6px">Homem-hora = horas de serviço dentro da escala do turno × número de colaboradores da atividade. Produtividade = m² das áreas finalizadas ÷ homem-hora gasto nelas.</div></div>
+    <div class="card"><h2>Produção por lado e turno <span class="s">· ${per}</span></h2>${tabLT}<div class="s" style="margin-top:6px">Homem-hora = horas de serviço dentro da escala do turno × número de colaboradores da atividade. Área roçada = m² das <b>baixas</b> do Lado AR / Lado Terra (áreas Executadas no período). Produtividade = esses m² ÷ homem-hora lançado nas Atividades diárias da mesma área.</div></div>
     <div class="card"><h2>Áreas finalizadas na medição <span class="s">· ${porOS.length} área(s) · em vermelho: produtividade bem abaixo da média; em verde: bem acima</span></h2>${tabOS}</div>
     ${lados?`<div class="card"><h2>Andamento da roçada – ciclo atual</h2>${lados}${legendaG([['Executada',COR_LA['Executada']],['Em andamento',COR_LA['Em andamento']],['Não executada',COR_LA['Não executada']],['Linha tracejada: ritmo esperado hoje','#1d2420']])}</div>`:''}`;
 }
@@ -3401,13 +3406,19 @@ function graficoLA(l, ini, fim){
 // Consulta do Lado AR / Terra: todas as áreas (ordens de serviço) do ciclo, separadas por status
 function gruposStatusLA(k, l){
   const cor = { 'Executada':'#1f6f4a', 'Em andamento':'#d97706', 'Não executada':'#b42318' }, ico = { 'Executada':'✅', 'Em andamento':'🟠', 'Não executada':'🔴' };
-  const ord = [...l].sort(ENT.ladoar.ordem), rec = !semReceita() && k==='ladoterra';
+  const ord = [...l].sort(ENT.ladoar.ordem), rec = !semReceita() && k==='ladoterra', man = l.some(laManual), edita = man && !ehVisitante();
+  const baixa = (r, st) => { if(!edita) return '';
+    if(st==='Não executada') return `<td style="white-space:nowrap"><input type="date" data-lai="${r.id}" value="${hoje()}" style="width:140px"> <button class="peq pri" data-lainiciar="${r.id}">▶ Iniciar</button></td>`;
+    if(st==='Em andamento') return `<td style="white-space:nowrap"><input type="date" data-laf="${r.id}" value="${hoje()}" style="width:140px" title="Data em que finalizou"> <input type="number" data-lam="${r.id}" value="${+r.metragem||''}" step="0.01" style="width:100px" title="m² executados"> <button class="peq pri" data-lafinalizar="${r.id}">✔ Finalizar</button> <button class="peq" data-lavoltar="${r.id}" title="Desfazer o início">↺</button></td>`;
+    return `<td><button class="peq" data-lareabrir="${r.id}" title="Volta para Em andamento">↺ Reabrir</button></td>`; };
   return ['Executada','Em andamento','Não executada'].map(st=>{
     const g = ord.filter(r=>(r.status||'Não executada')===st), m = soma(g, r=>st==='Executada' ? (+r.metragemFinal||+r.metragem) : r.metragem);
-    return `<div style="margin-top:14px;border-left:5px solid ${cor[st]};padding-left:10px"><div style="font-weight:700;font-size:15px;color:${cor[st]};margin-bottom:6px">${ico[st]} ${st==='Executada'?'Executadas':st==='Em andamento'?'Em andamento':'Não executadas'} – ${g.length} área(s) · ${num(m,0)} m²</div>
-      ${g.length ? `<div class="tabela-wrap"><table><thead><tr><th>Área (OS)</th><th>Localização</th><th class="num">Metragem prev. (m²)</th>${st==='Executada'?'<th class="num">Metragem finalizada (m²)</th><th>Conclusão</th>':''}<th>Última atividade</th>${rec?'<th class="num">Excedente (R$)</th>':''}</tr></thead><tbody>${g.map(r=>{ const u = ultAtvLA(k, r), v = rec ? valorAreaLA(r) : 0;
-        return `<tr><td><b>${esc(r.area)}</b></td><td>${esc(r.localizacao||'')}</td><td class="num">${num(r.metragem,0)}</td>${st==='Executada'?`<td class="num">${num(+r.metragemFinal||+r.metragem,0)}</td><td>${dataBR(r.dataConclusao)}</td>`:''}<td>${u?dataBR(u):'<span class="s">nenhuma</span>'}</td>${rec?`<td class="num">${v?brl(v):''}</td>`:''}</tr>`; }).join('')}
-        <tr class="total"><td><b>Total (${g.length})</b></td><td></td><td class="num"><b>${num(soma(g,r=>r.metragem),0)}</b></td>${st==='Executada'?`<td class="num"><b>${num(m,0)}</b></td><td></td>`:''}<td></td>${rec?`<td class="num"><b>${brl(soma(g,r=>valorAreaLA(r)))}</b></td>`:''}</tr></tbody></table></div>` : '<p class="info" style="margin:0">Nenhuma.</p>'}</div>`; }).join('');
+    const thMan = man ? (st==='Executada' ? '<th>Início</th><th>Finalização</th><th class="num">Dias para executar</th>' : st==='Em andamento' ? '<th>Início</th><th class="num">Em execução há</th>' : '') : (st==='Executada'?'<th>Conclusão</th>':'');
+    const tdMan = r => man ? (st==='Executada' ? `<td>${dataBR(r.dataInicio)||'<span class="s">—</span>'}</td><td>${dataBR(r.dataConclusao)}</td><td class="num"><b>${diasExecLA(r)===null?'—':diasExecLA(r)+' dia'+(diasExecLA(r)>1?'s':'')}</b></td>` : st==='Em andamento' ? `<td>${dataBR(r.dataInicio)||'—'}</td><td class="num">${r.dataInicio?(diasCham(r.dataInicio, hoje())+1)+' dia(s)':'—'}</td>` : '') : (st==='Executada'?`<td>${dataBR(r.dataConclusao)}</td>`:'');
+    return `<div style="margin-top:14px;border-left:5px solid ${cor[st]};padding-left:10px"><div style="font-weight:700;font-size:15px;color:${cor[st]};margin-bottom:6px">${ico[st]} ${st==='Executada'?'Executadas':st==='Em andamento'?'Em andamento':'Não executadas'} – ${g.length} área(s) · ${num(m,0)} m²${st==='Executada'&&man&&g.some(r=>diasExecLA(r)!==null)?` · média de ${num(soma(g.filter(r=>diasExecLA(r)!==null),diasExecLA)/g.filter(r=>diasExecLA(r)!==null).length,1)} dia(s) por área`:''}</div>
+      ${g.length ? `<div class="tabela-wrap"><table><thead><tr><th>Área (OS)</th><th>Localização</th><th class="num">Metragem prev. (m²)</th>${st==='Executada'?'<th class="num">Metragem executada (m²)</th>':''}${thMan}${man?'':'<th>Última atividade</th>'}${rec?'<th class="num">Excedente (R$)</th>':''}${edita?'<th>Baixa de execução</th>':''}</tr></thead><tbody>${g.map(r=>{ const u = man ? '' : ultAtvLA(k, r), v = rec ? valorAreaLA(r) : 0;
+        return `<tr><td><b>${esc(r.area)}</b></td><td>${esc(r.localizacao||'')}</td><td class="num">${num(r.metragem,0)}</td>${st==='Executada'?`<td class="num">${num(+r.metragemFinal||+r.metragem,0)}</td>`:''}${tdMan(r)}${man?'':`<td>${u?dataBR(u):'<span class="s">nenhuma</span>'}</td>`}${rec?`<td class="num">${v?brl(v):''}</td>`:''}${baixa(r, st)}</tr>`; }).join('')}
+        <tr class="total"><td><b>Total (${g.length})</b></td><td></td><td class="num"><b>${num(soma(g,r=>r.metragem),0)}</b></td>${st==='Executada'?`<td class="num"><b>${num(m,0)}</b></td>`:''}${man?(st==='Executada'?'<td></td><td></td><td></td>':st==='Em andamento'?'<td></td><td></td>':''):(st==='Executada'?'<td></td>':'')}${man?'':'<td></td>'}${rec?`<td class="num"><b>${brl(soma(g,r=>valorAreaLA(r)))}</b></td>`:''}${edita?'<td></td>':''}</tr></tbody></table></div>` : '<p class="info" style="margin:0">Nenhuma.</p>'}</div>`; }).join('');
 }
 function telaLadoAr(k='ladoar'){
   ladoLA = k;
@@ -3423,7 +3434,7 @@ function telaLadoAr(k='ladoar'){
   return `<div class="card"><div class="filtros"><h2 style="margin:0">${LADOS[ladoLA]} – andamento do ciclo</h2><span style="flex:1"></span>
       ${opcoes?`<label style="flex-direction:row;align-items:center;gap:6px">Ciclo <select id="laCiclo">${opcoes}</select></label><button id="laNovoCiclo" title="Copia as áreas deste ciclo para o próximo mês, todas como Não executada">+ Novo ciclo</button><button class="pri" id="laPDF" title="Gera o relatório gerencial deste ciclo em PDF">📄 Gerar PDF</button>`:''}</div>
     ${c ? kpis + barra + graficoLA(l, ini, fim) : '<p class="info">Nenhuma área cadastrada no ciclo.</p>'}</div>
-    <div class="card"><div class="filtros"><span class="info" style="margin:0">🔒 <b>Somente consulta.</b> O status e a metragem de cada área são atualizados <b>automaticamente pelas Atividades diárias</b> (Operação → Atividades diárias): atividade <b>Finalizada</b> → área <b>Executada</b>; <b>Em execução</b> → <b>Em andamento</b>. Para corrigir, edite ou exclua a atividade diária.</span><span style="flex:1"></span><button data-csv="${ladoLA}">Exportar CSV</button></div>
+    <div class="card"><div class="filtros"><span class="info" style="margin:0">${l.some(laManual) ? '✍️ <b>Baixa de execução por área.</b> Neste ciclo o status é dado aqui: <b>▶ Iniciar</b> (data em que começou o serviço) → <b>✔ Finalizar</b> (data em que terminou e m² executados). A área fica <b>Executada</b> e o sistema conta os <b>dias para executar</b>. As Atividades diárias <b>não alteram</b> este ciclo; os m² das baixas alimentam o painel e a receita.' : '🔒 <b>Somente consulta.</b> Neste ciclo o status e a metragem de cada área vieram <b>automaticamente das Atividades diárias</b>. Para corrigir, edite ou exclua a atividade diária.'}</span><span style="flex:1"></span><button data-csv="${ladoLA}">Exportar CSV</button></div>
     ${gruposStatusLA(ladoLA, l)}</div>
     ${!usuarioRestrito() ? `<details class="card"><summary style="cursor:pointer;font-weight:600">➕ Cadastrar nova área no ciclo (somente administrador)</summary><div style="margin-top:10px">${formHTML(ladoLA)}</div></details>` : ''}`;
 }
@@ -3508,6 +3519,13 @@ function prepLadoAr(k='ladoar'){
     const o = ajustarLA({ ...r, status:s.value });
     try{ await gravar(ladoLA, o); toast(`${r.area}: ${s.value}.`); renderTudo(); }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); }
   }));
+  const salvaLA = async (id, mud, msg) => { const r = L(ladoLA).find(x=>x.id===id); if(!r) return; try{ await gravar(ladoLA, { ...r, ...mud }); toast(`${r.area}: ${msg}.`); renderTudo(); }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); } };
+  document.querySelectorAll('[data-lainiciar]').forEach(b=>b.addEventListener('click', ()=>{ const id = b.dataset.lainiciar, d = document.querySelector(`[data-lai="${id}"]`)?.value; if(!d) return alert('Informe a data de início.'); salvaLA(id, { status:'Em andamento', dataInicio:d, dataConclusao:'', metragemFinal:'' }, 'em andamento desde '+dataBR(d)); }));
+  document.querySelectorAll('[data-lafinalizar]').forEach(b=>b.addEventListener('click', ()=>{ const id = b.dataset.lafinalizar, r = L(ladoLA).find(x=>x.id===id), d = document.querySelector(`[data-laf="${id}"]`)?.value, m = +document.querySelector(`[data-lam="${id}"]`)?.value || +r?.metragem || 0;
+    if(!d) return alert('Informe a data de finalização.'); if(r?.dataInicio && d < r.dataInicio) return alert('A finalização não pode ser antes do início ('+dataBR(r.dataInicio)+').');
+    salvaLA(id, { status:'Executada', dataConclusao:d, metragemFinal:String(m) }, `executada em ${dataBR(d)} (${diasCham(r.dataInicio||d, d)+1} dia(s))`); }));
+  document.querySelectorAll('[data-lavoltar]').forEach(b=>b.addEventListener('click', ()=>{ if(confirm('Desfazer o início desta área? Ela volta para "Não executada".')) salvaLA(b.dataset.lavoltar, { status:'Não executada', dataInicio:'', dataConclusao:'', metragemFinal:'' }, 'não executada'); }));
+  document.querySelectorAll('[data-lareabrir]').forEach(b=>b.addEventListener('click', ()=>{ if(confirm('Reabrir esta área? Ela volta para "Em andamento" e a data de finalização é apagada.')) salvaLA(b.dataset.lareabrir, { status:'Em andamento', dataConclusao:'', metragemFinal:'' }, 'reaberta'); }));
   $('#laNovoCiclo')?.addEventListener('click', async ()=>{
     const c = cicloAtualLA(), [ini, fim] = c.split('|'), mais1 = d => { const [a,m,dd] = d.split('-').map(Number), x = new Date(a, m, dd); return x.toISOString().slice(0,10); };
     const ni = mais1(ini), nf = mais1(fim);
@@ -3620,8 +3638,13 @@ function areaLADaAtv(osArea, data, dataFim){
   return r ? { k, r } : null;
 }
 // completo = recalcula do zero (edição que tirou o "Finalizado", troca de área ou exclusão); senão só avança o status
+// A partir do ciclo de 15/12/2026, o Lado AR / Terra tem baixa de execução própria (início e fim) e as Atividades diárias não mexem mais nele.
+const CORTE_LA = '2026-12-15';
+const laManual = r => String(r?.cicloIni||'') >= CORTE_LA;
+const diasExecLA = r => r?.dataInicio && r?.dataConclusao ? diasCham(r.dataInicio, r.dataConclusao) + 1 : null;
 async function recalcularLA(osArea, data, completo, dataFim){
   const a = areaLADaAtv(osArea, data, dataFim); if(!a) return ''; const { k, r } = a;
+  if(laManual(r)) return '';
   const atvs = L('atividades').filter(x=>x.osArea===osArea && atvNoCiclo(x, r)), fin = atvs.filter(x=>x.status==='Finalizado');
   const novo = fin.length ? 'Executada' : atvs.length ? 'Em andamento' : 'Não executada', atual = r.status || 'Não executada';
   if(!completo && RANK_LA[novo] < RANK_LA[atual]) return '';   // mesma situação: ainda atualiza a data de conclusão se a atividade foi editada
