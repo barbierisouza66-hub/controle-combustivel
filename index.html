@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '19.8';
+const VERSAO = '19.9';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -488,6 +488,9 @@ const chaveQ = r => `${r.funcao||'Sem função'}|${turnoDe(r)}`;   // quadro por
 const ativosQ = q => L('colaboradores').filter(c=>ativoColab(c)&&chaveQ(c)===chaveQ(q)).length;
 const difTag = d => d===0 ? tag('completo') : d<0 ? tag(String(d),'d') : tag('+'+d,'w');
 const vagaAberta = v => !['Preenchida','Cancelada'].includes(v.status||'Aberta');
+// aproveitamento interno: a vaga é preenchida por alguém da própria equipe – fica só como informação, não conta como contratação em aberto
+const vagaInterna = v => v.interno==='Sim';
+const vagaContrat = v => vagaAberta(v) && !vagaInterna(v);
 const qtdVaga = v => Math.max(1, +v.qtd || 1);
 const preenchVaga = v => Array.isArray(v.preench) ? v.preench.filter(Boolean).sort() : [];
 const faltamVaga = v => vagaAberta(v) ? Math.max(0, qtdVaga(v) - preenchVaga(v).length) : 0;
@@ -608,6 +611,7 @@ const ENT = {
   vagas: { nome:'vaga em aberto', titulo:r=>`${r.numero} – ${r.nome}`, ordem:(a,b)=>(vagaAberta(b)-vagaAberta(a)) || String(a.abertura).localeCompare(String(b.abertura)), campos:[
       {k:'numero',l:'Nº da vaga',req:1},{k:'nome',l:'Nome da vaga (função do quadro)',t:'list',op:funcoesVaga,req:1},{k:'turno',l:'Turno',t:'select',op:['Diurno','Noturno']},
       {k:'colabRef',l:'Colaborador que corresponde à vaga (quem sai / será substituído)',t:'ref',ent:'colaboradores',filtro:()=>true},
+      {k:'interno',l:'Aproveitamento interno? (Sim = não conta como contratação em aberto)',t:'select',op:['Não','Sim'],def:'Não'},
       {k:'qtd',l:'Quantidade de posições',t:'number',step:'1',def:'1'},{k:'abertura',l:'Data de abertura',t:'date',req:1},
       {k:'status',l:'Situação da vaga',t:'select',op:['Aberta','Em seleção','Preenchida','Cancelada']},
       {k:'fechamento',l:'Data de fechamento',t:'date',semDef:1,se:o=>['Preenchida','Cancelada'].includes(o.status)},
@@ -626,7 +630,7 @@ const ENT = {
     cols:[col('Nº',r=>r.numero),col('Vaga',r=>r.nome),col('Turno',r=>turnoDe(r)),col('Colaborador',r=>{ const c = r.colabRef && L('colaboradores').find(x=>x.id===r.colabRef); return c ? `<b>${esc(c.nome)}</b>${c.ativo&&c.ativo!=='Ativo'?`<div class="s">${esc(c.ativo)}</div>`:''}` : '<span class="s">—</span>'; },{html:1}),col('Posições',r=>num(qtdVaga(r),0),{n:1}),col('Preenchidas',r=>`<b>${preenchVaga(r).length} de ${qtdVaga(r)}</b>${preenchVaga(r).length?`<div class="s">${preenchVaga(r).map(d=>{ const x = preenchColVaga(r).find(y=>y.data===d); return dataBR(d)+(x?' – '+esc(L('colaboradores').find(c=>c.id===x.colabId)?.nome||x.nome||''):''); }).join('<br>')}</div>`:''}`,{html:1}),
       col('Faltam',r=>num(faltamVaga(r),0),{n:1}),
       col('Preencher posição',r=>vagaAberta(r)?`<span class="preencher"><input type="date" data-pdata="${r.id}" value="${hoje()}"><button class="peq pri" data-preencher="${r.id}">+1 preenchida</button></span>`:'',{html:1}),col('Abertura',r=>dataBR(r.abertura)),
-      col('Situação',r=>tag(r.status||'Aberta', vagaAberta(r)?(diasVaga(r)>60?'d':'w'):(r.status==='Preenchida'?'':'n')),{html:1}),col('Fechamento',r=>dataBR(r.fechamento)),
+      col('Situação',r=>tag(r.status||'Aberta', vagaAberta(r)?(vagaInterna(r)?'n':diasVaga(r)>60?'d':'w'):(r.status==='Preenchida'?'':'n'))+(vagaInterna(r)?'<div><span class="tag" style="background:#e0ecff;color:#1d4f91">🔄 aproveitamento interno</span></div>':''),{html:1}),col('Fechamento',r=>dataBR(r.fechamento)),
       col('Dias em aberto',r=>num(diasVaga(r),0),{n:1}),
       col('Motivo',r=>r.motivo),col('Observação',r=>r.obs)] },
 
@@ -1803,7 +1807,7 @@ function resumoRH(meses){
   return { ativos, previsto, vagas, oc, ausH, abs, he50, he100, horasOc, faltas: soma(oc.filter(o=>o.tipo==='Falta'),r=>r.dias) };
 }
 function graficoVagas(naAba){
-  const ab = L('vagas').filter(vagaAberta), dAb = ab.map(diasVaga);
+  const ab = L('vagas').filter(vagaContrat), dAb = ab.map(diasVaga);
   // gráfico: tempo de cada vaga aberta, com faixas 0–30 / 31–60 / 61–90 / +90 dias
   const ord = [...ab].sort((a,b)=>diasVaga(b)-diasVaga(a)), max = Math.max(30, ...dAb), cor = d => d>90?'var(--danger)':d>60?'#d97706':d>30?'#ca8a04':'var(--pri)';
   const faixas = [['até 30 dias',d=>d<=30],['31 a 60',d=>d>30&&d<=60],['61 a 90',d=>d>60&&d<=90],['mais de 90',d=>d>90]].map(([n,f],i)=>[n, dAb.filter(f).length, ['var(--pri)','#ca8a04','#d97706','var(--danger)'][i]]);
@@ -1818,14 +1822,14 @@ function graficoVagas(naAba){
 }
 function telaQuadroVagas(){
   const q = L('quadro'), prev = soma(q,r=>r.previsto), ativos = soma(q,ativosQ), dif = ativos - prev;
-  const vs = L('vagas'), ab = vs.filter(vagaAberta), dAb = ab.map(diasVaga);
+  const vs = L('vagas').filter(v=>!vagaInterna(v)), ab = vs.filter(vagaContrat), dAb = ab.map(diasVaga), internas = L('vagas').filter(v=>vagaAberta(v) && vagaInterna(v));
   // tempo para preencher contado por posição (cada contratação desde a abertura da vaga) — mais justo em vagas com várias posições
   const tempos = vs.flatMap(v=>preenchVaga(v).map(d=>diasAte(v.abertura, d))).concat(vs.filter(v=>v.status==='Preenchida' && v.fechamento && !preenchVaga(v).length).map(diasVaga));
   const media = dAb.length ? soma(dAb,x=>x)/dAb.length : 0, tmp = tempos.length ? soma(tempos,x=>x)/tempos.length : null;
   const posicoes = soma(ab,faltamVaga), feitas = soma(ab,v=>preenchVaga(v).length);
   const kpis = `<div class="kpis">${kpi('Quadro previsto', num(prev,0))}${kpi('Quadro hoje', num(ativos,0), 'ativos + afastados')}
     ${kpi('Diferença (hoje − previsto)', dif>0?'+'+dif:String(dif), dif<0?`faltam ${-dif} pessoa(s)`:dif>0?'acima do previsto':'quadro completo')}
-    ${kpi('Vagas em aberto', ab.length, `faltam ${posicoes} posição(ões)${feitas?` · ${feitas} já preenchida(s)`:''}`)}${kpi('Tempo médio em aberto', dAb.length?num(media,0)+' dias':'—', dAb.length?`mais antiga: ${Math.max(...dAb)} dias`:'')}
+    ${kpi('Vagas em aberto', ab.length, `faltam ${posicoes} posição(ões)${feitas?` · ${feitas} já preenchida(s)`:''}${internas.length?` · +${internas.length} aproveitamento(s) interno(s), fora da conta`:''}`)}${kpi('Tempo médio em aberto', dAb.length?num(media,0)+' dias':'—', dAb.length?`mais antiga: ${Math.max(...dAb)} dias`:'')}
     ${kpi('Tempo médio p/ preencher', tmp===null?'—':num(tmp,0)+' dias', tempos.length?`por posição · ${tempos.length} contratação(ões)`:'nenhuma preenchida ainda')}</div>`;
   const grafico = graficoVagas(true);
   const ent = (k, t) => `<div class="card"><h2>${t}</h2>${formHTML(k)}</div>
@@ -2916,15 +2920,17 @@ function equipesAVHTML(pdf){
     return edita ? `<select data-eqstatus="${c.id}" title="Situação do colaborador" style="font-size:11px;padding:1px 4px;height:auto;width:auto;border-radius:8px;border:1px solid ${af?'#f0b46b':'#bfe0cc'};background:${af?'#fff4e5':'#eaf6ef'};color:${af?'#b45309':'#1f6f4a'};font-weight:600"><option ${af?'':'selected'}>Ativo</option><option ${af?'selected':''}>Afastado</option></select>`
       : `<span style="font-size:10.5px;font-weight:600;border-radius:8px;padding:1px 7px;background:${af?'#fff4e5':'#eaf6ef'};color:${af?'#b45309':'#1f6f4a'}">${af?'Afastado':'Ativo'}</span>`; };
   const cartao = (c, cor) => { const n = String(c.nome||'').trim().split(/\s+/), curto = n.length>2 ? n[0]+' '+n[n.length-1] : c.nome, vr = vagaRef(c.id), af = c.ativo==='Afastado';
-    const faixa = vr.map(v=>`<div style="margin:-8px -10px 8px;padding:4px 10px;background:#fde8e8;color:#b42318;font-size:11px;font-weight:600;border-radius:10px 10px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(v.motivo||'')}">🔁 Vaga Nº ${esc(v.numero||'')} em aberto · ${esc(v.nome||'')} · desde ${dataBR(v.abertura)}${v.motivo?' · '+esc(v.motivo):''}</div>`).join('');
-    return `<div style="border:1px solid ${vr.length?'#e0a3a3':af?'#f0b46b':'#e3e7e5'};border-radius:10px;padding:8px 10px;background:${af?'#fffaf2':'#fff'};box-shadow:0 1px 2px rgba(0,0,0,.04)">${faixa}<div style="display:flex;gap:10px;align-items:center">
+    const faixa = vr.map(v=>{ const vi = vagaInterna(v); return `<div style="margin:-8px -10px 8px;padding:4px 10px;background:${vi?'#e0ecff':'#fde8e8'};color:${vi?'#1d4f91':'#b42318'};font-size:11px;font-weight:600;border-radius:10px 10px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(v.motivo||'')}">${vi?'🔄 Aproveitamento interno':'🔁 Vaga em aberto'} · Nº ${esc(v.numero||'')} · ${esc(v.nome||'')} · desde ${dataBR(v.abertura)}${v.motivo?' · '+esc(v.motivo):''}</div>`; }).join('');
+    return `<div style="border:1px solid ${vr.some(v=>!vagaInterna(v))?'#e0a3a3':vr.length?'#9cbbe6':af?'#f0b46b':'#e3e7e5'};border-radius:10px;padding:8px 10px;background:${af?'#fffaf2':'#fff'};box-shadow:0 1px 2px rgba(0,0,0,.04)">${faixa}<div style="display:flex;gap:10px;align-items:center">
       <div style="flex:none;width:38px;height:38px;border-radius:50%;background:${cor};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px">${esc(iniciais(c.nome).toUpperCase())}</div>
       <div style="min-width:0"><div style="font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(c.nome)}">${esc(curto)}</div>
         <div style="font-size:11.5px;color:#5f6b65">${c.chapa?'Chapa '+esc(c.chapa):''}${c.chapa&&c.sqEntrada?' · ':''}${c.sqEntrada?`${esc(c.sqEntrada)}–${esc(c.sqSaida||'')}`:''}</div>
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:2px">${situ(c)}${pdf?'':stHoje(c)}</div></div></div></div>`; };
   const vaga = v => `<div style="display:flex;gap:10px;align-items:center;border:1.5px dashed ${v?'#e0a3a3':'#d0d5d2'};border-radius:10px;padding:8px 10px;color:#8a948f;font-size:12.5px;background:${v?'#fff8f8':'transparent'}"><div style="flex:none;width:38px;height:38px;border-radius:50%;border:1.5px dashed #c5cbc8;display:flex;align-items:center;justify-content:center">+</div><div style="min-width:0"><div style="font-weight:600;color:#b42318">Vaga em aberto</div>${v?`<div style="font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(v.motivo||'')}">Nº ${esc(v.numero||'')} · aberta em ${dataBR(v.abertura)}${v.motivo?' · '+esc(v.motivo):''}</div>${v.colabRef?`<div style="font-size:11px">Substitui: <b>${esc(L('colaboradores').find(c=>c.id===v.colabRef)?.nome||'—')}</b></div>`:''}`:''}</div></div>`;
   const naEquipe = id => id && ativos.some(c=>c.id===id);
-  const vagasAb = (f, t) => L('vagas').filter(v=>vagaAberta(v) && faltamVaga(v)>0 && !naEquipe(v.colabRef) && mesmaFuncao(v.nome, f) && turnoDe(v)===t).sort((a,b)=>String(a.abertura||'').localeCompare(String(b.abertura||''))).flatMap(v=>Array.from({length:faltamVaga(v)}, ()=>v));
+  const internasAb = (f, t) => L('vagas').filter(v=>vagaAberta(v) && vagaInterna(v) && faltamVaga(v)>0 && !naEquipe(v.colabRef) && mesmaFuncao(v.nome, f) && turnoDe(v)===t);
+  const cartaoInterno = v => `<div style="display:flex;gap:10px;align-items:center;border:1.5px dashed #9cbbe6;border-radius:10px;padding:8px 10px;font-size:12.5px;background:#f3f7ff"><div style="flex:none;width:38px;height:38px;border-radius:50%;border:1.5px dashed #9cbbe6;display:flex;align-items:center;justify-content:center">🔄</div><div style="min-width:0"><div style="font-weight:600;color:#1d4f91">Aproveitamento interno</div><div style="font-size:11px;color:#5f6b65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(v.motivo||'')}">Nº ${esc(v.numero||'')} · desde ${dataBR(v.abertura)}${v.motivo?' · '+esc(v.motivo):''}</div>${v.colabRef?`<div style="font-size:11px">Substitui: <b>${esc(L('colaboradores').find(c=>c.id===v.colabRef)?.nome||'—')}</b></div>`:''}</div></div>`;
+  const vagasAb = (f, t) => L('vagas').filter(v=>vagaContrat(v) && faltamVaga(v)>0 && !naEquipe(v.colabRef) && mesmaFuncao(v.nome, f) && turnoDe(v)===t).sort((a,b)=>String(a.abertura||'').localeCompare(String(b.abertura||''))).flatMap(v=>Array.from({length:faltamVaga(v)}, ()=>v));
   const blocoTurno = t => {
     const doT = ativos.filter(c=>turnoDe(c)===t); if(!doT.length && !prevT(t)) return '';
     const E = estilo[t], esc0 = escalaTurno(t), funcs = [...new Set([...doT.map(c=>c.funcao||'Sem função'), ...L('quadro').filter(q=>turnoDe(q)===t && +q.previsto).map(q=>q.funcao), ...L('vagas').filter(v=>vagaAberta(v) && faltamVaga(v)>0 && !naEquipe(v.colabRef) && turnoDe(v)===t).map(v=>v.nome)])].sort(ordF);
@@ -2934,9 +2940,9 @@ function equipesAVHTML(pdf){
         <div style="font-size:30px">${E.ic}</div>
         <div style="flex:1;min-width:180px"><div style="font-size:20px;font-weight:700">Turno ${t}</div><div style="font-size:12.5px;opacity:.92">Seg–qui ${esc0.sqE}–${esc0.sqS} · Sex ${esc0.sxE}–${esc0.sxS} · ${esc0.sqI} min de intervalo</div></div>
         <div style="text-align:right"><div style="font-size:26px;font-weight:700;line-height:1">${doT.length}${pv?`<span style="font-size:15px;opacity:.85"> / ${pv}</span>`:''}</div><div style="font-size:11.5px;opacity:.9">colaboradores${pv?' (atual / previsto)':''}</div></div></div>
-      <div style="padding:10px 14px">${funcs.map(f=>{ const l = doT.filter(c=>(c.funcao||'Sem função')===f).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR')), prev = soma(L('quadro').filter(q=>turnoDe(q)===t && normF(q.funcao)===normF(f)), q=>q.previsto), va = vagasAb(f, t), faltam = Math.max(0, prev - l.length, va.length);
+      <div style="padding:10px 14px">${funcs.map(f=>{ const l = doT.filter(c=>(c.funcao||'Sem função')===f).sort((a,b)=>String(a.nome).localeCompare(String(b.nome),'pt-BR')), prev = soma(L('quadro').filter(q=>turnoDe(q)===t && normF(q.funcao)===normF(f)), q=>q.previsto), va = vagasAb(f, t), vi = internasAb(f, t), faltam = Math.max(0, prev - l.length - vi.length, va.length);
         return `<div style="margin:8px 0 12px;break-inside:avoid"><div style="display:flex;align-items:baseline;gap:8px;border-bottom:2px solid ${E.cor}22;padding-bottom:4px;margin-bottom:8px"><span style="font-size:17px">${ICONE_FUNC(f)}</span><b style="font-size:14.5px;color:${E.cor}">${esc(f)}</b><span style="font-size:12px;color:#5f6b65">${l.length}${prev?` de ${prev} previsto(s)`:''}</span>${faltam?`<span style="font-size:11px;font-weight:600;color:#b42318;background:#fde8e8;border-radius:9px;padding:1px 8px">${faltam} vaga(s) em aberto</span>`:''}</div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(${pdf?'220':'230'}px,1fr));gap:8px">${l.map(c=>cartao(c, E.cor)).join('')}${Array.from({length:faltam}, (_,i)=>vaga(va[i])).join('')}</div></div>`; }).join('')}</div></div>`; };
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(${pdf?'220':'230'}px,1fr));gap:8px">${l.map(c=>cartao(c, E.cor)).join('')}${Array.from({length:faltam}, (_,i)=>vaga(va[i])).join('')}${vi.map(cartaoInterno).join('')}</div></div>`; }).join('')}</div></div>`; };
   const nT = t => ativos.filter(c=>turnoDe(c)===t).length, lideres = ativos.filter(c=>/l[ií]der/i.test(c.funcao||'')).map(c=>c.nome.split(' ')[0]);
   const resumo = [['👥','Colaboradores ativos', `${ativos.length}${prevTot?` / ${prevTot}`:''}`, prevTot?'atual / quadro previsto':''],['☀️','Turno diurno', nT('Diurno'), ''],['🌙','Turno noturno', nT('Noturno'), ''],['⭐','Lideranças', lideres.length, lideres.join(', ')]];
   return `<div style="background:linear-gradient(90deg,#0b3d70,#0b4f8f);color:#fff;border-radius:14px;padding:16px 20px;margin-bottom:14px">
@@ -2961,7 +2967,7 @@ async function gerarPdfEquipesAV(){
 // ===== RH → Equipes (escala 12x36): Equipe 01 e Equipe 02 se revezam dia sim, dia não em cada turno =====
 // vagas abertas ligadas a um colaborador (campo "Colaborador que corresponde à vaga")
 const vagasDoColab = id => L('vagas').filter(v=>vagaAberta(v) && faltamVaga(v)>0 && v.colabRef===id);
-const tagVagaColab = c => vagasDoColab(c.id).map(v=>`<div><span class="tag d" title="${esc(v.motivo||'')}">🔁 Vaga Nº ${esc(v.numero||'')} em aberto · desde ${dataBR(v.abertura)}</span></div>`).join('');
+const tagVagaColab = c => vagasDoColab(c.id).map(v=>vagaInterna(v) ? `<div><span class="tag" style="background:#e0ecff;color:#1d4f91" title="${esc(v.motivo||'')}">🔄 Aproveitamento interno · Nº ${esc(v.numero||'')} · desde ${dataBR(v.abertura)}</span></div>` : `<div><span class="tag d" title="${esc(v.motivo||'')}">🔁 Vaga Nº ${esc(v.numero||'')} em aberto · desde ${dataBR(v.abertura)}</span></div>`).join('');
 const selSituacaoColab = c => { const af = c.ativo==='Afastado';
   return !ehVisitante() && !usuarioRestrito() ? `<select data-eqstatus="${c.id}" style="font-weight:600;color:${af?'#b45309':'#1f6f4a'};background:${af?'#fff4e5':'#eaf6ef'}"><option ${af?'':'selected'}>Ativo</option><option ${af?'selected':''}>Afastado</option></select>` : tag(af?'Afastado':'Ativo', af?'w':''); };
 function telaEquipes(){
@@ -4826,7 +4832,7 @@ function dadosDiretoria(){
   const rt = noMes(L('retiradas')), cTot = soma(rt, totalColetas), cDias = new Set(rt.map(r=>r.data)).size;
   const dias = []; for(let d = ini; d <= ate; d = addDias(d,1)) dias.push(d);
   const ck = noMes(L('checklist')), ckDias = new Set(ck.map(r=>r.data)).size, ckProb = soma(ck, r=>probsDe(r).length), ckVer = soma(ck, r=>r.verificados);
-  const frota = dispDoDia(ate), I = indicadoresCont(), RH = resumoRH(), vagas = L('vagas').filter(vagaAberta);
+  const frota = dispDoDia(ate), I = indicadoresCont(), RH = resumoRH(), vagas = L('vagas').filter(vagaContrat);
   const lli = modoLLI()==='livre' && caminhoesLLI().length ? dadosLLILivre() : null;
   const deslig = L('colaboradores').filter(c=>desligado(c) && c.dataDeslig>=ini && c.dataDeslig<=fim);
   const mixF = RESIDUOS.map(([k,n])=>[n, soma(fd,r=>qtdRes(r,k)), COR_RES[k]]), mixC = RESIDUOS.map(([k,n])=>[n, soma(rt,r=>+r[k]||0), COR_RES[k]]);
