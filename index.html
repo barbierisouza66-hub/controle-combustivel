@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '21.3';
+const VERSAO = '21.4';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -659,23 +659,23 @@ const ENT = {
       col('Quando?',r=>{ const st = statusPlano(r), d = r.prazo ? diasPara(r.prazo) : null; return `${dataBR(r.prazo)}${['Finalizado','Cancelado'].includes(st)||d===null?'':`<div class="s" style="${d<0?'color:#b42318;font-weight:600':''}">${d<0?`${-d} dia(s) de atraso`:d===0?'vence hoje':`faltam ${d} dia(s)`}</div>`}${r.conclusao?`<div class="s">finalizado ${dataBR(r.conclusao)}</div>`:''}`; },{html:1}),
       col('Como?',r=>r.como),col('Quanto?',r=>+r.custo?brl(r.custo):'',{n:1}),col('Resposta do responsável',r=>r.resposta?`<div style="white-space:pre-wrap">${esc(r.resposta)}</div>${r.dataResposta?`<div class="s">respondido em ${dataBR(r.dataResposta)}</div>`:''}`:'<span class="s">aguardando resposta</span>',{html:1}),col('Resultado',r=>esc([r.eficaz?'Eficaz: '+r.eficaz:'',r.resultado].filter(Boolean).join(' · '))+(statusPlano(r)==='Finalizado'?`<div><button type="button" class="peq" data-mailplano="${esc(r.id)}">✉️ E-mail de finalização</button></div>`:''),{html:1}),colAnexos()] },
   chamados: { nome:'chamado da contratante', titulo:r=>`Chamado ${r.numero||''}${r.tipo?' – '+r.tipo:''}`, ordem:(a,b)=>ordCham(a)-ordCham(b) || String(b.abertura||'').localeCompare(String(a.abertura||'')), campos:[
-      {k:'numero',l:'Nº do chamado (número dado pela contratante)',req:1},{k:'abertura',l:'Data de abertura',t:'date',def:()=>hoje(),req:1},
+      {k:'numero',l:'Nº do chamado (número dado pela contratante)',req:1},{k:'abertura',l:'Emissão (data de abertura do chamado)',t:'date',def:()=>hoje(),req:1},
       {k:'solicitante',l:'Solicitante (quem abriu na contratante)',t:'list',op:()=>uniqCh('solicitante')},{k:'canal',l:'Como chegou o chamado',t:'select',vazio:1,op:['E-mail','Telefone','WhatsApp','Sistema da contratante','Pessoalmente','Outro']},
       {k:'tipo',l:'Tipo de serviço',t:'list',op:()=>[...new Set([...TIPOS_CHAMADO, ...uniqCh('tipo')])],req:1},{k:'prioridade',l:'Prioridade',t:'select',op:['Urgente','Alta','Média','Baixa'],def:'Média'},
-      {k:'local',l:'Local / área',t:'list',op:()=>locaisCham(),req:1},{k:'prazo',l:'Prazo de atendimento (vencimento)',t:'date',semDef:1},
+      {k:'local',l:'Local / área',t:'list',op:()=>locaisCham(),req:1},{k:'prazo',l:'Vencimento (último dia para regularização)',t:'date',semDef:1},
       {k:'descricao',l:'Descrição do chamado (o que a contratante pediu)',t:'textarea',req:1},
       {k:'responsavel',l:'Responsável pelo atendimento',t:'list',op:()=>[...new Set([...L('colaboradores').filter(ativoColab).map(c=>c.nome), ...uniqCh('responsavel')])].filter(Boolean).sort()},
       {k:'status',l:'Situação',t:'select',op:STATUS_CHAMADO,def:'Aberto'},
       {k:'inicioAt',l:'Início do atendimento',t:'date',semDef:1,se:o=>o.status!=='Aberto'&&o.status!=='Cancelado'},
-      {k:'conclusao',l:'Data da conclusão',t:'date',semDef:1,se:o=>o.status==='Concluído'},
+      {k:'conclusao',l:'Conclusão (dia em que finalizamos)',t:'date',semDef:1,se:o=>o.status==='Concluído'},
       {k:'qtdColab',l:'Qtd. de colaboradores no atendimento',t:'number',step:'1',se:o=>o.status==='Concluído'||o.status==='Em atendimento'},
       {k:'solucao',l:'O que foi feito (resposta / solução)',t:'textarea'},
       {k:'aceite',l:'Contratante aprovou o atendimento?',t:'opcoes',op:['Sim','Não','Aguardando'],se:o=>o.status==='Concluído'},
       {k:'obs',l:'Observações',t:'textarea'},{k:'anexos',l:'Fotos e arquivos (antes e depois, e-mail do chamado)',t:'anexos'}],
     validar:o=>{ const n = String(o.numero||'').trim().toLowerCase(); if(n && L('chamados').some(x=>x.id!==o.id && String(x.numero||'').trim().toLowerCase()===n)) return `Já existe o chamado nº ${o.numero}. Edite o chamado existente em vez de cadastrar de novo.`;
-      if(o.prazo && o.abertura && o.prazo<o.abertura) return 'O prazo não pode ser antes da abertura.';
+      if(o.prazo && o.abertura && o.prazo<o.abertura) return 'O vencimento não pode ser antes da emissão.';
       if(o.status==='Concluído' && !o.conclusao) return 'Informe a data da conclusão.';
-      if(o.conclusao && o.abertura && o.conclusao<o.abertura) return 'A conclusão não pode ser antes da abertura.'; return ''; },
+      if(o.conclusao && o.abertura && o.conclusao<o.abertura) return 'A conclusão não pode ser antes da emissão.'; return ''; },
     antesSalvar:o=>{ if(o.status==='Concluído' && !o.inicioAt) o.inicioAt = o.abertura; return o; },
     ajustarForm:f=>anexosDoForm(f),
     preSalvar:async (o, f)=>enviarAnexos(o, f, 'chamados', String(o.abertura||'').slice(0,10)),
@@ -683,12 +683,12 @@ const ENT = {
     posSalvar:async (o, pre)=>{ if(pre?.remover?.length) sb.storage.from(BUCKET_DOCS).remove(pre.remover); return ''; },
     corLinha:r=>COR_CHAMADO[statusCham(r)], mostrar:r=>{ const F = est.chFiltro || 'abertos', f = FECH_CHAMADO.includes(statusCham(r)); return F==='todos' || (F==='concluidos' ? f : !f); },
     cols:[col('Nº',r=>`<b>${esc(r.numero||'')}</b>`,{html:1}),col('Situação',r=>tagCham(r),{html:1}),col('Prioridade',r=>r.prioridade?tag(r.prioridade, /Urgente|Alta/.test(r.prioridade)?'d':r.prioridade==='Média'?'w':'n'):'',{html:1}),
-      col('Abertura',r=>`${dataBR(dCham(r.abertura))}${r.solicitante||r.canal?`<div class="s">${esc([r.solicitante,r.canal].filter(Boolean).join(' · '))}</div>`:''}`,{html:1}),
+      col('Emissão',r=>`${dataBR(dCham(r.abertura))}${r.solicitante||r.canal?`<div class="s">${esc([r.solicitante,r.canal].filter(Boolean).join(' · '))}</div>`:''}`,{html:1}),
       col('Tipo / local',r=>`<b>${esc(r.tipo||'')}</b><div class="s">${esc(r.local||'')}</div>`,{html:1}),col('Descrição',r=>r.descricao),
-      col('Prazo',r=>{ if(!r.prazo) return ''; const st = statusCham(r), d = diasCham(hoje(), r.prazo), atr = dCham(r.prazo) < hoje(); return `${dataBR(dCham(r.prazo))}${FECH_CHAMADO.includes(st)?'':`<div class="s" style="${atr?'color:#b42318;font-weight:600':''}">${atr?`atrasado há ${diasTxtCh(diasCham(r.prazo, hoje()))}`:d===0?'vence hoje':`faltam ${diasTxtCh(d)}`}</div>`}`; },{html:1}),
+      col('Vencimento',r=>{ if(!r.prazo) return ''; const st = statusCham(r), d = diasCham(hoje(), r.prazo), atr = dCham(r.prazo) < hoje(); return `${dataBR(dCham(r.prazo))}${FECH_CHAMADO.includes(st)?'':`<div class="s" style="${atr?'color:#b42318;font-weight:600':''}">${atr?`vencido há ${diasTxtCh(diasCham(r.prazo, hoje()))}`:d===0?'vence hoje':`faltam ${diasTxtCh(d)} para regularizar`}</div>`}`; },{html:1}),
       col('Tempo para fechar',r=>{ if(r.status==='Concluído' && r.conclusao){ const n = diasCham(r.abertura, r.conclusao); return `<b style="font-size:14px">${diasTxtCh(n)}</b>`; } if(FECH_CHAMADO.includes(statusCham(r))) return ''; return `<span class="s">aberto há ${diasTxtCh(diasCham(r.abertura, hoje()))}</span>`; },{html:1,n:1}),
       col('Responsável',r=>r.responsavel),
-      col('Conclusão',r=>r.conclusao?`${dataBR(dCham(r.conclusao))}${r.prazo?`<div class="s">${dCham(r.conclusao)<=dCham(r.prazo)?'no prazo ✓':`<span style="color:#b42318">fora do prazo (${diasTxtCh(diasCham(r.prazo, r.conclusao))} depois)</span>`}</div>`:''}`:'',{html:1}),
+      col('Conclusão',r=>r.conclusao?`${dataBR(dCham(r.conclusao))}${r.prazo?`<div class="s">${dCham(r.conclusao)<=dCham(r.prazo)?'dentro do vencimento ✓':`<span style="color:#b42318">após o vencimento (${diasTxtCh(diasCham(r.prazo, r.conclusao))} depois)</span>`}</div>`:''}`:'',{html:1}),
       col('O que foi feito',r=>[r.solucao, r.aceite?'Aprovado pela contratante: '+r.aceite:''].filter(Boolean).join(' · '))] },
   ocorrencias: { nome:'ocorrência', data:'data', campos:[
       {k:'data',l:'Data',t:'date',req:1},{k:'colabId',l:'Colaborador',t:'ref',ent:'colaboradores',filtro:ativoColab,req:1},
@@ -2501,8 +2501,8 @@ function dadosChamados(){
 function telaChamados(){
   const D = dadosChamados(), legenda = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12.5px"><span class="s">Cores:</span>${['Aberto','Em atendimento','Aguardando contratante','Atrasado','Concluído','Cancelado'].map(tagCham).join('')}</div>`;
   const F = est.chFiltro || 'abertos';
-  const kp = `<div class="kpis">${kpi('Chamados em aberto', D.abertos.length, `${D.abertos.filter(r=>/Urgente|Alta/.test(r.prioridade||'')).length} urgente(s) / alta`)}${kpi('Atrasados', `<span style="color:${D.atras.length?'#b42318':'inherit'}">${D.atras.length}</span>`, D.atras.length?'prazo vencido sem conclusão':'nenhum atrasado')}${kpi('Abertos no mês', D.novos.length, mesBR(D.m))}${kpi('Concluídos no mês', D.concl.length, D.pctPrazo===null?'':`${num(D.pctPrazo,0)}% dentro do prazo`)}${kpi('Tempo médio para fechar', D.tm===null?'—':num(D.tm,1)+' dias', 'da abertura à conclusão (concluídos no mês)')}</div>`;
-  return kp + `<div class="card"><h2>📋 Novo chamado da contratante</h2><p class="info" style="margin:0 0 8px">Lance aqui cada chamado aberto pela contratante, com o <b>número do chamado</b> que ela informou. Acompanhe a situação: <b>Aberto</b> → <b>Em atendimento</b> → <b>Concluído</b>. Se o prazo passar sem conclusão, o chamado aparece como <b>Atrasado</b> (vermelho). Ao concluir, informe a data/hora, o que foi feito e anexe as fotos de antes e depois. Para atualizar um chamado, clique em <b>Editar</b> na lista abaixo.</p>${formHTML('chamados')}</div>
+  const kp = `<div class="kpis">${kpi('Chamados em aberto', D.abertos.length, `${D.abertos.filter(r=>/Urgente|Alta/.test(r.prioridade||'')).length} urgente(s) / alta`)}${kpi('Atrasados', `<span style="color:${D.atras.length?'#b42318':'inherit'}">${D.atras.length}</span>`, D.atras.length?'vencimento passou sem conclusão':'nenhum atrasado')}${kpi('Abertos no mês', D.novos.length, mesBR(D.m))}${kpi('Concluídos no mês', D.concl.length, D.pctPrazo===null?'':`${num(D.pctPrazo,0)}% dentro do vencimento`)}${kpi('Tempo médio para fechar', D.tm===null?'—':num(D.tm,1)+' dias', 'da emissão à conclusão (concluídos no mês)')}</div>`;
+  return kp + `<div class="card"><h2>📋 Novo chamado da contratante</h2><p class="info" style="margin:0 0 8px">Lance aqui cada chamado aberto pela contratante, com o <b>número do chamado</b> que ela informou. Acompanhe a situação: <b>Aberto</b> → <b>Em atendimento</b> → <b>Concluído</b>. Se o vencimento passar sem conclusão, o chamado aparece como <b>Atrasado</b> (vermelho). Ao concluir, informe a data/hora, o que foi feito e anexe as fotos de antes e depois. Para atualizar um chamado, clique em <b>Editar</b> na lista abaixo.</p>${formHTML('chamados')}</div>
     <div class="card"><div class="filtros"><label style="flex-direction:row;align-items:center;gap:6px">Mostrar <select id="chFiltro"><option value="abertos" ${F==='abertos'?'selected':''}>Em aberto (${D.abertos.length})</option><option value="concluidos" ${F==='concluidos'?'selected':''}>Concluídos / cancelados (${D.l.length-D.abertos.length})</option><option value="todos" ${F==='todos'?'selected':''}>Todos (${D.l.length})</option></select></label><span style="flex:1"></span>${legenda}<button data-csv="chamados">Exportar CSV</button></div>
     <div class="tabela-wrap">${tabelaEnt('chamados')}</div></div>`;
 }
