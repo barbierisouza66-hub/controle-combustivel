@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '21.5';
+const VERSAO = '21.6';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -681,7 +681,7 @@ const ENT = {
     preSalvar:async (o, f)=>enviarAnexos(o, f, 'chamados', String(o.abertura||'').slice(0,10)),
     falhaSalvar:pre=>{ if(pre?.novas?.length) sb.storage.from(BUCKET_DOCS).remove(pre.novas); },
     posSalvar:async (o, pre)=>{ if(pre?.remover?.length) sb.storage.from(BUCKET_DOCS).remove(pre.remover); return ''; },
-    corLinha:r=>COR_CHAMADO[statusCham(r)], mostrar:r=>{ const F = est.chFiltro || 'todos', f = FECH_CHAMADO.includes(statusCham(r)); return F==='todos' || (F==='concluidos' ? f : !f); },
+    corLinha:r=>COR_CHAMADO[statusCham(r)], mostrar:r=>{ if(!noMesesCham(r)) return false; const F = est.chFiltro || 'todos', f = FECH_CHAMADO.includes(statusCham(r)); return F==='todos' || (F==='concluidos' ? f : !f); },
     cols:[col('Nº',r=>`<b>${esc(r.numero||'')}</b>`,{html:1}),col('Situação',r=>tagCham(r),{html:1}),
       col('Emissão',r=>`${dataBR(dCham(r.abertura))}${r.solicitante||r.canal?`<div class="s">${esc([r.solicitante,r.canal].filter(Boolean).join(' · '))}</div>`:''}`,{html:1}),
       col('Vencimento',r=>{ if(!r.prazo) return ''; const st = statusCham(r), d = diasCham(hoje(), r.prazo), atr = dCham(r.prazo) < hoje(); return `${dataBR(dCham(r.prazo))}${FECH_CHAMADO.includes(st)?'':`<div class="s" style="${atr?'color:#b42318;font-weight:600':''}">${atr?`vencido há ${diasTxtCh(diasCham(r.prazo, hoje()))}`:d===0?'vence hoje':`faltam ${diasTxtCh(d)} para regularizar`}</div>`}`; },{html:1}),
@@ -2492,24 +2492,38 @@ const tagCham = r => { const s = typeof r==='string' ? r : statusCham(r); return
 const tempoTxt = h => { if(!(h>0)) return '0 h'; if(h<24) return hhmm(h); const d = Math.floor(h/24), r = Math.round(h-d*24); return `${d} dia${d>1?'s':''}${r?` e ${r} h`:''}`; };
 const uniqCh = k => [...new Set(L('chamados').map(r=>String(r[k]||'').trim()).filter(Boolean))].sort();
 function locaisCham(){ const l = []; ['ladoar','ladoterra'].forEach(k=>L(k).forEach(r=>{ if(r.area) l.push(`${r.area}${r.localizacao?' – '+r.localizacao:''}`); })); return [...new Set([...uniqCh('local'), ...l])]; }
-function dadosChamados(){
+// Chamados: filtro de vários meses (pela emissão). Sem nenhum marcado = todos os meses.
+const mesesCham = () => (est.chMeses||[]).length ? [...est.chMeses].sort() : null;
+const noMesesCham = r => { const ms = mesesCham(); return !ms || ms.includes(String(r.abertura||'').slice(0,7)); };
+function filtroMesesChamHTML(){
+  const h = hoje().slice(0,7), set = new Set([h, ...L('chamados').map(r=>String(r.abertura||'').slice(0,7)).filter(Boolean)]);
+  const ms = [...set].sort().reverse(), sel = mesesCham() || [], n = m => L('chamados').filter(r=>String(r.abertura||'').startsWith(m)).length;
+  return `<div class="card" style="padding:10px 14px"><div class="filtros" style="align-items:center;gap:6px;margin:0;flex-wrap:wrap"><b>📅 Meses (emissão):</b>${ms.map(m=>`<label class="chk" style="border:1px solid ${sel.includes(m)?'var(--pri)':'#dfe4e1'};border-radius:16px;padding:3px 10px;background:${sel.includes(m)?'#e6f2ec':'#fff'};cursor:pointer"><input type="checkbox" data-chmes="${m}" ${sel.includes(m)?'checked':''}> ${mesBR(m)} <span class="s">(${n(m)})</span></label>`).join('')}
+    ${sel.length?`<button id="chMesLimpar" class="peq">Limpar (todos os meses)</button><span class="s">Mostrando: <b>${sel.map(mesBR).join(' + ')}</b></span>`:'<span class="s">Nenhum marcado: mostrando todos os meses</span>'}</div></div>`;
+}
+function dadosChamados(ms){
   const l = L('chamados'), abertos = l.filter(r=>!FECH_CHAMADO.includes(statusCham(r))), atras = abertos.filter(r=>statusCham(r)==='Atrasado');
-  const m = est.mes || hoje().slice(0,7), concl = l.filter(r=>r.status==='Concluído' && String(r.conclusao||'').slice(0,7)===m), novos = l.filter(r=>String(r.abertura||'').slice(0,7)===m);
+  const m = est.mes || hoje().slice(0,7), noM = (d, lista) => lista ? lista.includes(String(d||'').slice(0,7)) : String(d||'').slice(0,7)===m;
+  const listaM = ms === undefined ? undefined : ms;   // undefined = mês do topo; null = todos; array = meses marcados
+  const dentro = d => listaM === null ? true : noM(d, listaM);
+  const concl = l.filter(r=>r.status==='Concluído' && dentro(r.conclusao)), novos = l.filter(r=>dentro(r.abertura));
   const comPrazo = concl.filter(r=>r.prazo), noPrazo = comPrazo.filter(r=>dCham(r.conclusao)<=dCham(r.prazo));
   const tm = concl.length ? soma(concl, r=>diasCham(r.abertura, r.conclusao))/concl.length : null;
   return { l, abertos, atras, concl, novos, m, tm, pctPrazo: comPrazo.length ? noPrazo.length/comPrazo.length*100 : null };
 }
 function telaChamados(){
-  const D = dadosChamados(), legenda = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12.5px"><span class="s">Cores:</span>${['Aberto','Em atendimento','Aguardando contratante','Atrasado','Concluído','Cancelado'].map(tagCham).join('')}</div>`;
+  const D = dadosChamados(mesesCham()), legenda = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12.5px"><span class="s">Cores:</span>${['Aberto','Em atendimento','Aguardando contratante','Atrasado','Concluído','Cancelado'].map(tagCham).join('')}</div>`;
   const F = est.chFiltro || 'todos';
-  const kp = `<div class="kpis">${kpi('Chamados em aberto', D.abertos.length, `${D.abertos.filter(r=>/Urgente|Alta/.test(r.prioridade||'')).length} urgente(s) / alta`)}${kpi('Atrasados', `<span style="color:${D.atras.length?'#b42318':'inherit'}">${D.atras.length}</span>`, D.atras.length?'vencimento passou sem conclusão':'nenhum atrasado')}${kpi('Abertos no mês', D.novos.length, mesBR(D.m))}${kpi('Concluídos no mês', D.concl.length, D.pctPrazo===null?'':`${num(D.pctPrazo,0)}% dentro do vencimento`)}${kpi('Tempo médio para fechar', D.tm===null?'—':num(D.tm,1)+' dias', 'da emissão à conclusão (concluídos no mês)')}</div>`;
-  return kp + `<div class="card"><h2>📋 Novo chamado da contratante</h2><p class="info" style="margin:0 0 8px">Lance aqui cada chamado aberto pela contratante, com o <b>número do chamado</b> que ela informou. Acompanhe a situação: <b>Aberto</b> → <b>Em atendimento</b> → <b>Concluído</b>. Se o vencimento passar sem conclusão, o chamado aparece como <b>Atrasado</b> (vermelho). Ao concluir, informe a data/hora, o que foi feito e anexe as fotos de antes e depois. Para atualizar um chamado, clique em <b>Editar</b> na lista abaixo.</p>${formHTML('chamados')}</div>
+  const kp = `<div class="kpis">${kpi('Chamados em aberto', D.abertos.length, `${D.abertos.filter(r=>/Urgente|Alta/.test(r.prioridade||'')).length} urgente(s) / alta`)}${kpi('Atrasados', `<span style="color:${D.atras.length?'#b42318':'inherit'}">${D.atras.length}</span>`, D.atras.length?'vencimento passou sem conclusão':'nenhum atrasado')}${kpi(mesesCham()?'Emitidos nos meses':'Emitidos (todos os meses)', D.novos.length, mesesCham()?mesesCham().map(mesBR).join(' + '):'')}${kpi(mesesCham()?'Fechados nos meses':'Fechados (todos os meses)', D.concl.length, D.pctPrazo===null?'':`${num(D.pctPrazo,0)}% dentro do vencimento`)}${kpi('Tempo médio para fechar', D.tm===null?'—':num(D.tm,1)+' dias', 'da emissão ao fechamento (fechados no período)')}</div>`;
+  return filtroMesesChamHTML() + kp + `<div class="card"><h2>📋 Novo chamado da contratante</h2><p class="info" style="margin:0 0 8px">Lance aqui cada chamado aberto pela contratante, com o <b>número do chamado</b> que ela informou. Acompanhe a situação: <b>Aberto</b> → <b>Em atendimento</b> → <b>Concluído</b>. Se o vencimento passar sem conclusão, o chamado aparece como <b>Atrasado</b> (vermelho). Ao concluir, informe a data/hora, o que foi feito e anexe as fotos de antes e depois. Para atualizar um chamado, clique em <b>Editar</b> na lista abaixo.</p>${formHTML('chamados')}</div>
     <div class="card"><div class="filtros"><label style="flex-direction:row;align-items:center;gap:6px">Mostrar <select id="chFiltro"><option value="abertos" ${F==='abertos'?'selected':''}>Em aberto (${D.abertos.length})</option><option value="concluidos" ${F==='concluidos'?'selected':''}>Concluídos / cancelados (${D.l.length-D.abertos.length})</option><option value="todos" ${F==='todos'?'selected':''}>Todos (${D.l.length})</option></select></label><span style="flex:1"></span>${legenda}<button data-csv="chamados">Exportar CSV</button></div>
     <div class="tabela-wrap">${tabelaEnt('chamados')}</div></div>`;
 }
 function prepChamados(){
   prepararForm('chamados');
   $('#chFiltro')?.addEventListener('change', e=>{ est.chFiltro = e.target.value; renderTudo(); });
+  document.querySelectorAll('[data-chmes]').forEach(c=>c.addEventListener('change', ()=>{ const st = new Set(est.chMeses||[]); c.checked ? st.add(c.dataset.chmes) : st.delete(c.dataset.chmes); est.chMeses = [...st]; renderTudo(); }));
+  $('#chMesLimpar')?.addEventListener('click', ()=>{ est.chMeses = []; renderTudo(); });
   const sel = $('#form_chamados')?.elements?.status, pinta = () => { if(!sel) return; const c = COR_CHAMADO[sel.value]; sel.style.cssText = c ? `background:${c};color:#fff;font-weight:600` : ''; };
   sel?.addEventListener('change', pinta); pinta();
 }
