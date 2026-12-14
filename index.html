@@ -230,6 +230,11 @@
   b.passo{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--pri);color:#fff;font-size:11px;margin-right:2px}
   nav.mods{flex-wrap:wrap}
   nav.mods button{padding:11px 10px}
+  nav.mods.navAV{gap:0;padding:0 6px}
+  nav.mods.navAV button{padding:11px 6px;font-size:13.5px}
+  nav.mods.navAV button.navGuia{margin-left:auto;color:#1d4f91}
+  nav.mods.navAV button[data-mod="geral"]{font-weight:600}
+  @media (max-width:1100px){ nav.mods.navAV button.navGuia .navTxt{display:none} }
   .guia h3{margin:18px 0 6px}.guia ol,.guia ul{margin:4px 0 8px;padding-left:22px}.guia li{margin:4px 0;line-height:1.45}.guia .ir{font-size:12px;padding:2px 8px;margin-left:6px}
   .guia h4{margin:14px 0 4px;color:var(--pri)}
   .guia .legG{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:6px 16px;border:1px solid var(--line);border-radius:10px;padding:10px 14px;background:#fff;font-size:13px;margin:6px 0 4px}
@@ -345,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '19.4';
+const VERSAO = '19.5';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1095,7 +1100,9 @@ function abasAgrupadasHTML(grupos, abasMod, aba){
   return `<nav class="abas abasG">${grupos.map(([t, l])=>`<div class="grp"><div>${t}</div><div class="bts">${l.map(([n, ic])=>{ const i = abasMod.findIndex(a=>a.nome===n); return `<button data-aba="${i}" class="${abasMod[i]===aba?'ativo':''}"><span>${ic}</span>${esc(n)}</button>`; }).join('')}</div></div>`).join('')}</nav>`;
 }
 // Ordem por relevância / preenchimento no contrato de Áreas verdes (ABV): Cadastros → Operação → Chamados → RH → Equipamentos → Receita → Plano de ação → Visão geral
-const ORDEM_MODS_AV = ['guia','cadastros','combustivel','chamados','rh','equipamentos','containers','receita','plano','geral'];
+const ORDEM_MODS_AV = ['geral','combustivel','chamados','equipamentos','rh','receita','plano','containers','cadastros','guia'];
+// Áreas verdes: nomes curtos na barra de módulos (o nome completo fica no título ao passar o mouse)
+const NOME_CURTO_AV = { equipamentos:'Equipamentos', receita:'Receita', containers:'Containers', guia:'Guia' };
 const ORDEM_MODS_COL = ['guia','cadastros','rh','combustivel','containers','equipamentos','receita','plano','geral'];
 const ORDEM_ABAS_COL = {
   cadastros:['Colaboradores','Equipamentos','Acessos de usuários'],
@@ -1109,7 +1116,7 @@ const ehGuiado = () => opsDoContrato().includes('col');
 const ehConsulta = n => /^Painel$|^Painel e relatório$|^Limpeza e organização$|^Resumo|^Produção de fardos$|^Retirada de coletores$|^Histórico|^Custos|^Container$/.test(n);
 const MOD_GUIA = { id:'guia', nome:'Guia de uso', abas:[ {nome:'Passo a passo e rotina', painel:()=>telaGuia(), depois:()=>prepGuia()} ] };
 const modulosDoContrato0 = () => { const ac = acessoDe(contrato); if(ac) return MODULOS.filter(x=>(ac.modulos||[]).includes(x.id) && (x.id!=='chamados' || opsDoContrato().includes('av'))); const m = contrato?.modulos?.length ? contrato.modulos : MODULOS_OPCIONAIS.map(x=>x[0]); return MODULOS.filter(x=>x.id==='chamados' ? opsDoContrato().includes('av') : (x.id==='geral'||x.id==='cadastros'||x.id==='receita'||x.id==='plano'||m.includes(x.id))); };
-const modulosDoContrato = () => { const l = modulosDoContrato0(); if(contrato && !ehGuiado() && opsDoContrato().includes('av')){ const g = acessoDe(contrato) ? [] : [MOD_GUIA]; return [...g, ...l].sort((a,b)=>ORDEM_MODS_AV.indexOf(a.id)-ORDEM_MODS_AV.indexOf(b.id)); } if(!contrato || !ehGuiado()) return l; const g = acessoDe(contrato) ? [] : [MOD_GUIA]; return [...g, ...l].sort((a,b)=>ORDEM_MODS_COL.indexOf(a.id)-ORDEM_MODS_COL.indexOf(b.id)); };
+const modulosDoContrato = () => { const l = modulosDoContrato0(); if(contrato && !ehGuiado() && opsDoContrato().includes('av')){ const g = acessoDe(contrato) ? [] : [MOD_GUIA]; return [...g, ...l].filter(m=>m.id!=='containers' || L('mancont').length || est.mod==='containers').sort((a,b)=>ORDEM_MODS_AV.indexOf(a.id)-ORDEM_MODS_AV.indexOf(b.id)); } if(!contrato || !ehGuiado()) return l; const g = acessoDe(contrato) ? [] : [MOD_GUIA]; return [...g, ...l].sort((a,b)=>ORDEM_MODS_COL.indexOf(a.id)-ORDEM_MODS_COL.indexOf(b.id)); };
 
 /* ===================== BANCO DE DADOS ===================== */
 async function buscarTudo(filtro){
@@ -2460,7 +2467,7 @@ function guiaABVHTML(imprimir){
   return `<div class="guia">
   <p class="info" style="margin-top:0">Este guia explica <b>o que preencher, em que ordem e como preencher cada tela</b> no contrato <b>${esc(contrato.nome)}</b> (roçada e áreas verdes). Foi feito para que <b>qualquer pessoa, mesmo sem nunca ter usado o sistema</b>, consiga lançar as informações corretamente. Leia a <b>Parte 1</b> com calma, siga a <b>rotina das Partes 3 e 4</b> e use a <b>Parte 5</b> como consulta: ela explica cada tela campo por campo${imprimir?'':' (clique no título para abrir)'}. A <b>Parte 6</b> responde as dúvidas mais comuns.</p>
   <div class="legG">
-    <div><b class="passo">1</b>, <b class="passo">2</b>, <b class="passo">3</b>… no menu de cima = ordem de preenchimento</div>
+    <div><b class="passo">1</b>, <b class="passo">2</b>, <b class="passo">3</b>… no menu de cima = ordem de importância no dia a dia</div>
     <div>Campo com <b>*</b> = obrigatório (sem ele o sistema não salva)</div>
     <div><b>Mês</b> no topo = mês que as telas mostram · <b>Atualizar</b> = traz o que outras pessoas lançaram</div>
     <div>Abas da <b>Operação</b> em grupos: 📊 Acompanhamento · 🌿 Roçada · ⛽ Combustível e insumos · ⛔ Paradas</div>
@@ -2474,7 +2481,7 @@ function guiaABVHTML(imprimir){
     <li>Na lista de contratos, clique em <b>${esc(contrato.nome)}</b>. Para trocar de contrato depois, use o botão <b>← Contratos</b> no topo.</li>
     <li>No canto direito, o campo <b>Mês</b> define o mês que as telas mostram (listas, totais e painéis). Para ver todos os meses juntos, marque <b>todos os meses</b>.</li></ol>`)}
   ${passo('B', 'Entender a tela', `<ul>
-    <li><b>Menu de cima</b> (com números): são os módulos do contrato, na ordem em que devem ser preenchidos. Clique para trocar de módulo.</li>
+    <li><b>Menu de cima</b> (com números): são os módulos do contrato, do mais usado no dia a dia ao menos usado. A Visão geral fica em primeiro e o Guia no canto direito. Clique para trocar de módulo.</li>
     <li><b>Abas</b> (logo abaixo): cada módulo tem várias telas. Na Operação elas estão separadas em quadros por assunto.</li>
     <li><b>Quadros com números</b> (indicadores): mostram o resumo da tela e mudam sozinhos conforme você lança.</li>
     <li><b>Formulário "Novo"</b>: é onde você lança. <b>Lista</b>: fica embaixo do formulário, com tudo que já foi lançado.</li></ul>`)}
@@ -2490,15 +2497,15 @@ function guiaABVHTML(imprimir){
     <li>No celular, o campo de <b>fotos</b> abre a câmera direto. As fotos são reduzidas antes de enviar, para não gastar internet.</li></ul>`)}
   ${dica('Na dúvida, prefira <b>Editar</b> a <b>Excluir</b>. E sempre confira o <b>Mês</b> no topo quando um lançamento "sumir" da lista.')}
 
-  <h3>Parte 2 – Ordem de preenchimento (menu de cima)</h3>
-  ${passo(1, '🗂️ Cadastros – base do sistema (somente administrador)', `<p><b>Colaboradores:</b> nome, função, turno (diurno/noturno), horário de trabalho e chapa. O horário cadastrado é usado para calcular o "tempo gasto" das atividades e o efetivo do relatório diário. <b>Equipamentos:</b> frota, tipo (roçadeira, trator, giro zero, caminhão, torre de iluminação…), modelo, combustível e situação. Sem o cadastro, o equipamento ou colaborador não aparece nas outras telas. ${ir('cadastros','Colaboradores')}</p>`)}
-  ${passo(2, '🏭 Operação – lançamentos do dia a dia', `<p>É a tela mais usada. Aqui entram as <b>atividades diárias</b> (cada área trabalhada), os <b>abastecimentos</b>, o <b>nylon e faca</b>, as <b>paradas</b> (improdutividade) e o <b>relatório diário</b>. As abas Lado AR e Lado Terra mostram o andamento do ciclo de roçada. ${ir('combustivel','Atividades diárias')}</p>`)}
-  ${passo(3, '📋 Chamados – solicitações da contratante', `<p>Cada pedido que a contratante fizer (por e-mail, telefone, WhatsApp ou sistema dela) vira um chamado com o <b>número que ela informou</b>, prazo e situação, até ser concluído. ${ir('chamados','')}</p>`)}
+  <h3>Parte 2 – Os módulos do menu de cima</h3>
+  ${passo(1, '🏭 Operação – lançamentos do dia a dia', `<p>É a tela mais usada. Aqui entram as <b>atividades diárias</b> (cada área trabalhada), os <b>abastecimentos</b>, o <b>nylon e faca</b>, as <b>paradas</b> (improdutividade) e o <b>relatório diário</b>. As abas Lado AR e Lado Terra mostram o andamento do ciclo de roçada. ${ir('combustivel','Atividades diárias')}</p>`)}
+  ${passo(2, '📋 Chamados – solicitações da contratante', `<p>Cada pedido que a contratante fizer (por e-mail, telefone, WhatsApp ou sistema dela) vira um chamado com o <b>número que ela informou</b>, prazo e situação, até ser concluído. ${ir('chamados','')}</p>`)}
+  ${passo(3, '🚛 Controle de Equipamentos – manutenção e documentos', `<p>Manutenções (preventivas e corretivas), LLI, documentos (CRLV e opacidade) e custos por equipamento. A situação do equipamento (operando, em manutenção, parado) aparece na Visão geral. ${ir('equipamentos','Manutenções')}</p>`)}
   ${passo(4, '👥 RH – presença e ocorrências', `<p>Presenças, faltas, atestados, atrasos e horas extras de cada colaborador, no calendário do mês. É daqui que sai o efetivo do relatório diário e o absenteísmo da Visão geral. ${ir('rh','Ocorrências – calendário do mês')}</p>`)}
-  ${passo(5, '🚛 Controle de Equipamentos – manutenção e documentos', `<p>Manutenções (preventivas e corretivas), LLI, documentos (CRLV e opacidade) e custos por equipamento. A situação do equipamento (operando, em manutenção, parado) aparece na Visão geral. ${ir('equipamentos','Manutenções')}</p>`)}
-  ${passo(6, '💰 Receita / Contrato – faturamento (mensal)', `<p>Faturamento, recebimentos, glosas e documentos do contrato. A receita da roçada é calculada pelas áreas executadas no Lado AR e no Lado Terra.</p>`)}
-  ${passo(7, '🎯 Plano de ação – tratar problemas', `<p>Para cada problema (atraso no ciclo, reclamação da contratante, quebra recorrente…), um plano 5W2H com responsável e prazo, acompanhado até finalizar. ${ir('plano','Planos de ação (5W2H)')}</p>`)}
-  ${dica('<b>📊 Visão geral</b> (último botão) é só consulta: mostra os pontos de atenção e os indicadores principais do contrato no mês.')}
+  ${passo(5, '💰 Receita / Contrato – faturamento (mensal)', `<p>Faturamento, recebimentos, glosas e documentos do contrato. A receita da roçada é calculada pelas áreas executadas no Lado AR e no Lado Terra.</p>`)}
+  ${passo(6, '🎯 Plano de ação – tratar problemas', `<p>Para cada problema (atraso no ciclo, reclamação da contratante, quebra recorrente…), um plano 5W2H com responsável e prazo, acompanhado até finalizar. ${ir('plano','Planos de ação (5W2H)')}</p>`)}
+  ${passo(7, '🗂️ Cadastros – base do sistema (somente administrador)', `<p><b>Colaboradores:</b> nome, função, turno (diurno/noturno), horário de trabalho e chapa. O horário cadastrado é usado para calcular o "tempo gasto" das atividades e o efetivo do relatório diário. <b>Equipamentos:</b> frota, tipo (roçadeira, trator, giro zero, caminhão, torre de iluminação…), modelo, combustível e situação. Sem o cadastro, o equipamento ou colaborador não aparece nas outras telas. ${ir('cadastros','Colaboradores')}</p>`)}
+  ${dica('<b>📊 Visão geral</b> (primeiro botão, sem número) é só consulta: mostra os pontos de atenção e os indicadores principais do contrato no mês.')}
 
   <h3>Parte 3 – Rotina do dia (passo a passo)</h3>
   ${passo('☀️', 'Início do turno', `<ol>
@@ -5489,7 +5496,8 @@ function telaDoContrato(){
   $('#todosMeses').addEventListener('change', e=>{ if(freqAlterada && !confirm('Há alterações não salvas na frequência. Continuar sem salvar?')){ e.target.checked=!e.target.checked; return; } freqAlterada=false; est.mes = e.target.checked ? '' : hoje().slice(0,7); renderTudo(); });
   const nav = $('#navMods'); nav.hidden = false;
   const guiado = ehGuiado(), numerado = guiado || opsDoContrato().includes('av'); let passo = 0;
-  nav.innerHTML = mods.map(m=>{ const n = numerado && !['guia','geral'].includes(m.id) ? ++passo : 0; return `<button data-mod="${m.id}" class="${m.id===est.mod?'ativo':''}" title="${n?'Passo '+n+' – ':''}${esc(m.nome)}">${ICONE_MOD[m.id]?ICONE_MOD[m.id]+' ':''}${n?`<b class="passo">${n}</b> `:''}${esc(m.nome)}</button>`; }).join('');
+  const avNav = !guiado && opsDoContrato().includes('av'); nav.classList.toggle('navAV', avNav);
+  nav.innerHTML = mods.map(m=>{ const n = numerado && !['guia','geral'].includes(m.id) ? ++passo : 0, nm = avNav && NOME_CURTO_AV[m.id] || m.nome; return `<button data-mod="${m.id}" class="${m.id===est.mod?'ativo':''}${avNav&&m.id==='guia'?' navGuia':''}" title="${n?'Passo '+n+' – ':''}${esc(m.nome)}">${ICONE_MOD[m.id]?ICONE_MOD[m.id]+' ':''}${n?`<b class="passo">${n}</b> `:''}<span class="navTxt">${esc(nm)}</span></button>`; }).join('');
   const grupos = gruposAbas(est.mod, abasMod);
   const abas = grupos ? abasAgrupadasHTML(grupos, abasMod, aba) : abasMod.length>1 ? `<nav class="abas">${abasMod.map((a,i)=>`<button data-aba="${i}" class="${a===aba?'ativo':''}" title="${guiado?(ehConsulta(a.nome)?'Consulta / relatórios':'Lançamento / cadastro'):''}">${guiado?(ehConsulta(a.nome)?'📊 ':'✏️ '):''}${esc(a.nome)}</button>`).join('')}</nav>` : '';
   $('#conteudo').innerHTML = abas + (aba.ent ? telaEntidade(aba.ent) : aba.painel());
