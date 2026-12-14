@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '19.9';
+const VERSAO = '20.0';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1539,9 +1539,29 @@ function custosDoMes(m){
   const pes = est.recSal===false || !conta ? 0 : soma(L('colaboradores').filter(ativoColab), c=>salarioBase(c));
   return { comb, man, out, pes, tot: comb+man+out+pes };
 }
+// Medição pelo cronograma cumprido: cada ciclo do Lado AR e do Lado Terra com os preços atuais, o que já foi executado e o que falta
+function medicaoCronogramaHTML(){
+  const cs = [...new Set([...ciclosLA('ladoar'), ...ciclosLA('ladoterra')])].sort(), h = hoje();
+  if(!cs.length) return '';
+  const pct = (a,b) => b ? num(a/b*100,1)+'%' : '—';
+  let tv = 0, te = 0;
+  const linhas = cs.map(c=>{ const [i,f] = c.split('|'), st = f < h ? tag('encerrado','n') : i<=h ? (f===h ? tag('fecha hoje','w') : tag('em andamento','w')) : tag('futuro','n');
+    const lados = ['ladoar','ladoterra'].map(k=>{ const l = L(k).filter(r=>cicloLA(r)===c); if(!l.length) return null;
+      const ex = l.filter(r=>r.status==='Executada'), V = valorCiclo(k, c), E = soma(ex, r=>valorAreaLA(r,k)), t = k==='ladoterra' ? partesCicloLT(c) : null;
+      const comp = k==='ladoar' ? `mensal ${brl(precoLA().mensal)} + bimestral ${brl(precoLA().bimestral)} ÷ 2`
+        : `fixo ${brl(t.fixo)}<br>+ excedente ${num(t.m2exc,0)} m² × ${fmtBR(t.taxa)} (${t.per.toLowerCase()}) = ${brl(t.exc)}<br>+ <b>limpeza especial de vias ${brl(t.vias)}</b>`;
+      tv += V; te += E; return { k, l, ex, V, E, comp }; }).filter(Boolean);
+    return lados.map((x,j)=>`<tr>${j?'':`<td rowspan="${lados.length}"><b>${dataBR(i)} a ${dataBR(f)}</b><div>${st}</div></td>`}<td><b>${LADOS[x.k]}</b><div class="s">${x.ex.length} de ${x.l.length} áreas executadas</div></td><td><div class="s" style="white-space:normal;min-width:240px;max-width:380px;line-height:1.45">${x.comp}</div></td>
+      <td class="num">${brl(x.V)}</td><td class="num"><b style="color:#1f6f4a">${brl(x.E)}</b></td><td class="num">${pct(x.E,x.V)}</td><td class="num" style="color:#b42318">${brl(x.V-x.E)}</td></tr>`).join('')
+      + (lados.length>1 ? `<tr style="background:#f6f8f7"><td></td><td colspan="2"><b>Total do ciclo</b></td><td class="num"><b>${brl(soma(lados,x=>x.V))}</b></td><td class="num"><b style="color:#1f6f4a">${brl(soma(lados,x=>x.E))}</b></td><td class="num"><b>${pct(soma(lados,x=>x.E),soma(lados,x=>x.V))}</b></td><td class="num" style="color:#b42318"><b>${brl(soma(lados,x=>x.V-x.E))}</b></td></tr>` : ''); }).join('');
+  return `<div class="card"><h2>📐 Medição pelo cronograma cumprido <span class="s">· preços atuais</span></h2>
+    <div class="tabela-wrap"><table><thead><tr><th>Ciclo</th><th>Lado</th><th>Composição do valor</th><th class="num">Valor do ciclo</th><th class="num">Executado</th><th class="num">%</th><th class="num">Não executado</th></tr></thead>
+    <tbody>${linhas}${cs.length>1?`<tr class="total"><td colspan="3">Total de todos os ciclos</td><td class="num">${brl(tv)}</td><td class="num">${brl(te)}</td><td class="num">${pct(te,tv)}</td><td class="num">${brl(tv-te)}</td></tr>`:''}</tbody></table></div>
+    <p class="info" style="margin:6px 0 0">Cada área vale a sua parte da metragem do ciclo e entra como executada quando fica <b>Executada</b> no Lado AR / Lado Terra. A limpeza especial de vias está dentro do Lado Terra. "Não executado" = áreas em andamento ou não executadas do ciclo.</p></div>`;
+}
 function painelReceita(){
   const mes = est.mes, rec = doMes(L('receitas'),'competencia'), periodo = mes ? mesBR(mes) : 'todos os meses';
-  const cLT = cicloAtualLA('ladoterra'), vm = +contrato?.valorMensal || valorCicloLA() + (+precoVias()||0) + (cLT?valorCiclo('ladoterra', cLT):0), prodLA = receitaLAMes(mes), prodLT = receitaLadoMes('ladoterra', mes), vias = receitaViasMes(mes), outras = rec.filter(r=>r.tipo!=='Medição mensal');
+  const cLT = cicloAtualLA('ladoterra'), vm = +contrato?.valorMensal || valorCicloLA() + (cLT?valorCiclo('ladoterra', cLT):0), prodLA = receitaLAMes(mes), prodLT = receitaLadoMes('ladoterra', mes), vias = receitaViasMes(mes), outras = rec.filter(r=>r.tipo!=='Medição mensal');
   const total = prodLA + prodLT + vias + soma(outras, valRec), glosa = -soma(rec.filter(r=>valRec(r)<0), valRec);
   const pos = rec.filter(r=>valRec(r)>0), fat = soma(pos.filter(r=>(r.status||'A faturar')!=='A faturar'), valRec), recebido = soma(pos.filter(r=>r.status==='Recebida'), valRec), aFat = soma(pos.filter(r=>(r.status||'A faturar')==='A faturar'), valRec);
   const c = custosDoMes(mes), res = total - c.tot, marg = total ? res/total*100 : null;
@@ -1553,23 +1573,22 @@ function painelReceita(){
     const extra = k==='ladoterra' ? ` · ${num(soma(lc,r=>r.metragem),0)} m² no ciclo · período ${periodoLT(c).toLowerCase()}` : '';
     return `<div style="margin:10px 0 4px"><div style="display:flex;justify-content:space-between;font-size:13px;gap:10px;flex-wrap:wrap"><b>${LADOS[k]} – ciclo ${rotuloCicloLA(c)}</b><span>${brl(vE)} executado de ${brl(V)} (<b>${V?num(vE/V*100,1):0}%</b>)${extra}</span></div>
     <div class="dispbar" style="margin:4px 0"><i style="width:${V?vE/V*100:0}%;background:${COR_LA['Executada']}">${V&&vE/V>=.1?num(vE/V*100,0)+'%':''}</i><i style="width:${V?vA/V*100:0}%;background:${COR_LA['Em andamento']}">${V&&vA/V>=.1?num(vA/V*100,0)+'%':''}</i><i style="flex:1;background:#e6e9e7"></i></div></div>`; };
-  const prod = `<div class="card"><h2>Receita do contrato – Lado AR, Lado Terra e limpeza de vias</h2>
-    <div class="filtros" style="align-items:flex-end;gap:12px;margin-bottom:6px"><b style="width:100%">Lado AR</b><label>Serviço mensal (R$)<input id="plMensal" inputmode="decimal" value="${fmtBR(pl.mensal)}" style="width:130px"></label><label>Serviço bimestral (R$)<input id="plBim" inputmode="decimal" value="${fmtBR(pl.bimestral)}" style="width:130px"></label><label>Limpeza especial de vias – fixo/mês (R$)<input id="plVias" inputmode="decimal" value="${fmtBR(precoVias())}" style="width:150px"></label></div>
-    <div class="filtros" style="align-items:flex-end;gap:12px;margin-bottom:10px"><b style="width:100%">Lado Terra</b><label>Fixo mensal (R$)<input id="ltFixo" inputmode="decimal" value="${fmtBR(pt.fixo)}" style="width:130px"></label><label>Mínimo (m²)<input id="ltMin" inputmode="decimal" value="${fmtBR(pt.minimo)}" style="width:110px"></label><label>Excedente seco (R$/m²)<input id="ltSeco" inputmode="decimal" value="${fmtBR(pt.seco)}" style="width:100px"></label><label>Excedente chuvoso (R$/m²)<input id="ltChuv" inputmode="decimal" value="${fmtBR(pt.chuvoso)}" style="width:100px"></label>
+  const prod = `<div class="card"><h2>Receita do contrato – Lado AR e Lado Terra (com limpeza especial de vias)</h2>
+    <div class="filtros" style="align-items:flex-end;gap:12px;margin-bottom:6px"><b style="width:100%">Lado AR</b><label>Serviço mensal (R$)<input id="plMensal" inputmode="decimal" value="${fmtBR(pl.mensal)}" style="width:130px"></label><label>Serviço bimestral (R$)<input id="plBim" inputmode="decimal" value="${fmtBR(pl.bimestral)}" style="width:130px"></label></div>
+    <div class="filtros" style="align-items:flex-end;gap:12px;margin-bottom:10px"><b style="width:100%">Lado Terra</b><label>Fixo mensal (R$)<input id="ltFixo" inputmode="decimal" value="${fmtBR(pt.fixo)}" style="width:130px"></label><label>Mínimo (m²)<input id="ltMin" inputmode="decimal" value="${fmtBR(pt.minimo)}" style="width:110px"></label><label>Excedente seco (R$/m²)<input id="ltSeco" inputmode="decimal" value="${fmtBR(pt.seco)}" style="width:100px"></label><label>Excedente chuvoso (R$/m²)<input id="ltChuv" inputmode="decimal" value="${fmtBR(pt.chuvoso)}" style="width:100px"></label><label>Limpeza especial de vias – por ciclo (R$)<input id="plVias" inputmode="decimal" value="${fmtBR(precoVias())}" style="width:150px"></label>
       <label>Período<select id="ltPer">${['Automático','Seco','Chuvoso'].map(o=>`<option ${o===pt.periodo?'selected':''}>${o}</option>`).join('')}</select></label><button id="plSalvar">Salvar preços</button></div>
-    <p class="info" style="margin:0 0 4px">Lado AR: <b>${brl(vC)}</b> por ciclo (mensal + bimestral ÷ 2). Lado Terra: fixo de ${brl(pt.fixo)} até ${num(pt.minimo,0)} m² + excedente por m² (automático: outubro a março = chuvoso, abril a setembro = seco). Vias: <b>${brl(precoVias())}</b> fixo todo mês. Cada área vale a sua parte da metragem do ciclo; a receita entra quando a área fica <b>Executada</b>.</p>
+    <p class="info" style="margin:0 0 4px">Lado AR: <b>${brl(vC)}</b> por ciclo (mensal + bimestral ÷ 2). Lado Terra: fixo de ${brl(pt.fixo)} até ${num(pt.minimo,0)} m² + excedente por m² (automático: outubro a março = chuvoso, abril a setembro = seco). A <b>limpeza especial de vias</b> (${brl(precoVias())} por ciclo) faz parte do <b>Lado Terra</b>. Cada área vale a sua parte da metragem do ciclo; a receita entra quando a área fica <b>Executada</b>.</p>
     ${barra('ladoar')}${barra('ladoterra')}
-    ${legendaG([['Receita já executada',COR_LA['Executada']],['Em andamento (entra quando concluir)',COR_LA['Em andamento']],['A executar','#cfd6d2']])}</div>`;
-  const cfg = `<div class="card filtros" style="align-items:flex-end;gap:12px"><label>Valor mensal do contrato (R$)<input id="recVM" inputmode="decimal" value="${vm?fmtBR(vm):''}" placeholder="0,00" style="width:160px"></label><button id="recSalvarVM">Salvar valor</button>
+    ${legendaG([['Receita já executada',COR_LA['Executada']],['Em andamento (entra quando concluir)',COR_LA['Em andamento']],['A executar','#cfd6d2']])}</div>${medicaoCronogramaHTML()}`;
+  const cfg = `<div class="card filtros" style="align-items:flex-end;gap:12px"><label>Valor mensal do contrato (R$)<input id="recVM" inputmode="decimal" value="${vm?fmtBR(Math.round(vm*100)/100):''}" placeholder="0,00" style="width:160px"></label><button id="recSalvarVM">Salvar valor</button>
     <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="recSal" ${est.recSal===false?'':'checked'}> incluir salários cadastrados nos custos</label><span style="flex:1"></span><span class="info" style="margin:0">${periodo} · troque o mês no seletor do topo</span></div>`;
-  const kpis = `<div class="kpis">${kpi('Receita do período', brl(total), (mes&&vm?`${num(total/vm*100,1)}% do valor mensal · `:'')+'AR '+brl(prodLA)+' · Terra '+brl(prodLT)+' · vias '+brl(vias))}
+  const kpis = `<div class="kpis">${kpi('Receita do período', brl(total), (mes&&vm?`${num(total/vm*100,1)}% do valor mensal · `:'')+'AR '+brl(prodLA)+' · Terra '+brl(prodLT)+' (com vias)')}
     ${kpi('Faturado', brl(fat), aFat?brl(aFat)+' ainda a faturar':'nada pendente de faturar')}${kpi('Recebido', brl(recebido), fat?num(recebido/fat*100,0)+'% do faturado':'')}
     ${kpi('Custos do contrato', brl(c.tot), mes?'combustível, manutenção, outros'+(c.pes?' e salários':''):'escolha um mês para ver os custos')}
     ${kpi('Resultado', `<span style="color:${res<0?'#b42318':'#1f6f4a'}">${brl(res)}</span>`, marg===null?'':'margem de '+num(marg,1)+'%')}${kpi('Glosas / descontos', brl(glosa), '')}</div>`;
   const comp = mes ? `<div class="card"><h2>Composição do resultado – ${periodo}</h2><div class="tabela-wrap"><table><tbody>
       <tr><td>Lado AR – áreas executadas <span class="s">automático, pela execução das ordens</span></td><td class="num">${brl(prodLA)}</td></tr>
-      <tr><td>Lado Terra – áreas executadas <span class="s">automático, pela execução das ordens</span></td><td class="num">${brl(prodLT)}</td></tr>
-      <tr><td>Limpeza especial de vias <span class="s">fixo mensal</span></td><td class="num">${brl(vias)}</td></tr>
+      <tr><td>Lado Terra – áreas executadas <span class="s">inclui a limpeza especial de vias · automático, pela execução das ordens</span></td><td class="num">${brl(prodLT)}</td></tr>
       <tr><td>Serviços extras, aditivos e outros</td><td class="num">${brl(total+glosa-prodLA-prodLT-vias)}</td></tr><tr><td>(−) Glosas / descontos</td><td class="num" style="color:#b42318">${brl(-glosa)}</td></tr>
       <tr class="total"><td>= Receita líquida</td><td class="num">${brl(total)}</td></tr>
       <tr><td>(−) Combustível <span class="s">litros × valor do litro</span></td><td class="num">${brl(c.comb)}</td></tr><tr><td>(−) Manutenções</td><td class="num">${brl(c.man)}</td></tr>
@@ -3270,19 +3289,25 @@ const valorCicloLA = () => (+precoLA().mensal||0) + (+precoLA().bimestral||0)/2;
 // Lado Terra: fixo mensal até a metragem mínima (250.000 m²) + excedente por m² (período seco ou chuvoso)
 const precoLT = () => ({ fixo:89381.60, minimo:250000, seco:0.235, chuvoso:0.161, periodo:'Automático', ...(contrato?.precoLT||{}) });
 const periodoLT = c => { const p = precoLT().periodo; if(p==='Seco'||p==='Chuvoso') return p; const m = +String(c||'').split('|')[1]?.slice(5,7); return [10,11,12,1,2,3].includes(m) ? 'Chuvoso' : 'Seco'; };   // automático: out–mar chuvoso
+// Lado Terra por ciclo: fixo + excedente por m² + limpeza especial de vias (as vias fazem parte do Lado Terra)
+function partesCicloLT(c){
+  const p = precoLT(), tot = soma(L('ladoterra').filter(x=>cicloLA(x)===c), x=>x.metragem), m2exc = Math.max(0, tot - (+p.minimo||0)), per = periodoLT(c), taxa = +(per==='Seco' ? p.seco : p.chuvoso)||0;
+  return { fixo:+p.fixo||0, tot, m2exc, per, taxa, exc:m2exc*taxa, vias:+precoVias()||0 };
+}
 function valorCiclo(k, c){
   if(k==='ladoar') return valorCicloLA();
-  const p = precoLT(), tot = soma(L('ladoterra').filter(x=>cicloLA(x)===c), x=>x.metragem), exc = Math.max(0, tot - (+p.minimo||0));
-  return (+p.fixo||0) + exc * (+(periodoLT(c)==='Seco' ? p.seco : p.chuvoso)||0);
+  const t = partesCicloLT(c); return t.fixo + t.exc + t.vias;
 }
 function valorAreaLA(r, k=ladoLA){
   const c = cicloLA(r), tot = soma(L(k).filter(x=>cicloLA(x)===c), x=>x.metragem);
   return tot && +r.metragem ? valorCiclo(k, c) * (+r.metragem)/tot : 0;
 }
-// Limpeza especial de vias: valor fixo mensal (planilha), entra todo mês desde o início do contrato até o mês atual
+// Limpeza especial de vias: valor fixo por ciclo, somado ao Lado Terra (entra junto com a execução das áreas do Lado Terra).
+// receitaViasMes fica zerada para não contar em dobro.
 const precoVias = () => contrato?.precoVias ?? 19567.26;
 const inicioRec = () => (contrato?.inicio || L('ladoar').map(r=>r.cicloIni).filter(Boolean).sort()[0] || hoje()).slice(0,7);
 function receitaViasMes(m){
+  return 0;
   const ini = inicioRec(), atual = hoje().slice(0,7);
   if(m) return m>=ini && m<=atual ? +precoVias()||0 : 0;
   const [a1,m1] = ini.split('-').map(Number), [a2,m2] = atual.split('-').map(Number); return Math.max(0, (a2-a1)*12 + m2-m1 + 1) * (+precoVias()||0);
@@ -4945,7 +4970,7 @@ function painelGeralABV(){
   let fin = '';
   if(!semReceita()){ try{ const prod = receitaLAMes(mes) + receitaLadoMes('ladoterra', mes) + receitaViasMes(mes) + soma(doMes(L('receitas'),'competencia').filter(r=>r.tipo!=='Medição mensal'), valRec), c = custosDoMes(mes), res = prod - c.tot, venc = L('receitas').filter(vencidaRec);
     if(venc.length) atencao.push(`<b>Financeiro</b>: ${venc.length} fatura(s) vencida(s) sem recebimento (${brl(soma(venc, valRec))}).`);
-    fin = sec('💰 Financeiro do mês', per, `<div class="kpis">${kpi('Receita produzida', `<span style="color:#1f6f4a">${brl(prod)}</span>`, 'medição do Lado AR, Lado Terra e vias')}${kpi('Custos do mês', brl(c.tot))}${kpi('Resultado', `<span style="color:${res>=0?'#1f6f4a':'#b42318'}">${brl(res)}</span>`, prod?`margem ${num(res/prod*100,1)}%`:'')}${kpi('Faturas vencidas', venc.length, venc.length?brl(soma(venc,valRec)):'nenhuma')}</div>`); }catch(e){ console.error(e); } }
+    fin = sec('💰 Financeiro do mês', per, `<div class="kpis">${kpi('Receita produzida', `<span style="color:#1f6f4a">${brl(prod)}</span>`, 'medição do Lado AR e Lado Terra (com vias)')}${kpi('Custos do mês', brl(c.tot))}${kpi('Resultado', `<span style="color:${res>=0?'#1f6f4a':'#b42318'}">${brl(res)}</span>`, prod?`margem ${num(res/prod*100,1)}%`:'')}${kpi('Faturas vencidas', venc.length, venc.length?brl(soma(venc,valRec)):'nenhuma')}</div>`); }catch(e){ console.error(e); } }
   return `<div class="card" style="background:linear-gradient(90deg,#0b3d70,#0b4f8f);color:#fff"><div style="font-size:12px;opacity:.85">VISÃO GERAL</div><div style="font-size:22px;font-weight:700">${esc(contrato.nome)} – ${per}</div><div style="font-size:13px;opacity:.9">Indicadores essenciais do contrato · atualizado em ${new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})}</div></div>
     ${atencao.length?`<div class="card" style="border-left:5px solid #d97706"><h2 style="margin:0 0 6px">⚠️ Pontos de atenção</h2><ul style="margin:0;padding-left:20px">${atencao.map(a=>`<li style="margin:3px 0">${a}</li>`).join('')}</ul></div>`:`<div class="card" style="border-left:5px solid #1f6f4a"><b>✅ Nenhum ponto de atenção no momento.</b></div>`}
     ${lados.length?sec('🌿 Roçada – andamento do ciclo', 'mesma base das abas Lado AR / Lado Terra', `<div class="grid2">${rocada}</div>`):''}
