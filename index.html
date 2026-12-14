@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '20.8';
+const VERSAO = '20.9';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -5379,7 +5379,7 @@ function linhaPonto(c, d){
   }
   if(x?.situacao==='Ausência'){ const m = x.atestado==='Sim' ? 'ATESTADO' : String(x.motivo||'FALTA').toUpperCase(); return { txt:m, aus:true }; }
   if(desligado(c) && c.dataDeslig && d > c.dataDeslig) return { txt:'DESLIGADO' };
-  if(c.admissao && d < c.admissao) return { txt:'' };
+  if(c.admissao && d < c.admissao) return { txt:'', antes:1 };
   if(dow===0) return { txt:'DOMINGO' };
   if(fer) return { txt:'FERIADO' };
   const ab = abonoDia(c, d); if(ab) return { txt: /12x36/.test(ab) ? 'FOLGA' : dow===6 ? 'SÁBADO' : 'FOLGA' };
@@ -5413,7 +5413,7 @@ function telaPontoInd(){
   const ps = periodosPA(), def = (ps.find(p=>p.fim < hoje()) || ps[0]).m, mes = est.paMes && ps.some(p=>p.m===est.paMes) ? est.paMes : def, per = periodoPonto(mes), cs = colabsPonto(per), cfg = cfgPonto();
   if(!cs.some(c=>c.id===est.pontoColab)) est.pontoColab = cs[0]?.id;
   const c = cs.find(x=>x.id===est.pontoColab);
-  const pend = cs.filter(x=>per.datas.filter(d=>d<=hoje()).some(d=>{ const l = linhaPonto(x, d); return l.txt===''; }));
+  const pend = cs.filter(x=>per.datas.filter(d=>d<=hoje()).some(d=>{ const l = linhaPonto(x, d); return l.txt==='' && !l.antes; }));
   return `<div class="card"><div class="filtros" style="align-items:flex-end;gap:12px">
       <label>Período do ponto<select id="ptMes">${ps.map(p=>`<option value="${p.m}" ${p.m===mes?'selected':''}>${dataBR(p.ini)} a ${dataBR(p.fim)}${p.fim>=hoje()?' (em aberto)':''}</option>`).join('')}</select></label>
       <label>Colaborador (prévia)<select id="ptColab">${cs.map(x=>`<option value="${x.id}" ${x.id===est.pontoColab?'selected':''}>${esc(x.nome)}</option>`).join('')}</select></label>
