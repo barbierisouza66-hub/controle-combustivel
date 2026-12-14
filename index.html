@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '21.1';
+const VERSAO = '21.2';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1531,7 +1531,7 @@ function graficosOperacao(r, cid){
 }
 /* ===== Receita / Contrato: faturamento x custos do contrato ===== */
 function custosDoMes(m){
-  const noMes = (lista, campo) => m ? lista.filter(r=>String(r[campo]||'').slice(0,7)===m) : lista;
+  const noMes = (lista, campo) => m ? lista.filter(r=>noPeriodoRec(String(r[campo]||''), m)) : lista;
   const comb = soma(noMes(L('abastecimentos'),'data'), a=>(+a.litros||0)*(+a.valorLitro||0));
   const man = soma(noMes(L('manutencoes'),'data'), x=>x.custo), out = soma(noMes(L('custos'),'data'), x=>x.valor);
   // salários: só nos meses do contrato com receita lançada (do primeiro mês com receita até o mês atual) ou no mês escolhido
@@ -1563,7 +1563,8 @@ function medicaoCronogramaHTML(){
     <p class="info" style="margin:6px 0 0"><b>Fixos todo mês:</b> Lado AR (mensal + bimestral) e Lado Terra (fixo mensal + limpeza especial de vias). <b>Variável:</b> só o excedente do Lado Terra – metragem <b>executada</b> no ciclo acima de ${num(precoLT().minimo,0)} m², pelo valor do m² do período (seco ou chuvoso). O excedente cresce conforme as áreas do Lado Terra ficam <b>Executadas</b>.</p></div>`;
 }
 function painelReceita(){
-  const mes = est.mes, rec = doMes(L('receitas'),'competencia'), periodo = mes ? mesBR(mes) : 'todos os meses';
+  if(medicaoAV() && !est.mes) est.mes = medicaoAtual();
+  const mes = est.mes, rec = doMes(L('receitas'),'competencia'), periodo = mes ? (medicaoAV() ? `medição ${medicaoDe(mes).texto}` : mesBR(mes)) : 'todos os meses';
   const cLT = cicloAtualLA('ladoterra'), vm = +contrato?.valorMensal || valorCicloLA() + fixoMesLT(), prodLA = receitaLAMes(mes), prodLT = receitaLadoMes('ladoterra', mes), vias = receitaViasMes(mes), outras = rec.filter(r=>r.tipo!=='Medição mensal');
   const total = prodLA + prodLT + vias + soma(outras, valRec), glosa = -soma(rec.filter(r=>valRec(r)<0), valRec);
   const pos = rec.filter(r=>valRec(r)>0), fat = soma(pos.filter(r=>(r.status||'A faturar')!=='A faturar'), valRec), recebido = soma(pos.filter(r=>r.status==='Recebida'), valRec), aFat = soma(pos.filter(r=>(r.status||'A faturar')==='A faturar'), valRec);
@@ -1583,7 +1584,7 @@ function painelReceita(){
     <p class="info" style="margin:0 0 4px"><b>Fixos todo mês:</b> Lado AR <b>${brl(vC)}</b> (mensal + bimestral) e Lado Terra <b>${brl(fixoMesLT())}</b> (fixo mensal + limpeza especial de vias). <b>Variável:</b> excedente do Lado Terra acima de ${num(pt.minimo,0)} m² executados no ciclo. </p>
     ${barraExc()}</div>${medicaoCronogramaHTML()}`;
   const cfg = `<div class="card filtros" style="align-items:flex-end;gap:12px"><label>Valor mensal do contrato (R$)<input id="recVM" inputmode="decimal" value="${vm?fmtBR(Math.round(vm*100)/100):''}" placeholder="0,00" style="width:160px"></label><button id="recSalvarVM">Salvar valor</button>
-    <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="recSal" ${est.recSal===false?'':'checked'}> incluir salários cadastrados nos custos</label><span style="flex:1"></span><span class="info" style="margin:0">${periodo} · troque o mês no seletor do topo</span></div>`;
+    <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="recSal" ${est.recSal===false?'':'checked'}> incluir salários cadastrados nos custos</label><span style="flex:1"></span>${medicaoAV() ? `<label>Medição da contratante (15 a 14)<select id="recMed">${medicoesAV().map(md=>`<option value="${md.m}" ${md.m===mes?'selected':''}>${md.texto} – ${md.nome}${md.fim>=hoje()?' (em andamento)':''}</option>`).join('')}</select></label>` : `<span class="info" style="margin:0">${periodo} · troque o mês no seletor do topo</span>`}</div>`;
   const kpis = `<div class="kpis">${kpi('Receita do período', brl(total), (mes&&vm?`${num(total/vm*100,1)}% do valor mensal · `:'')+'AR '+brl(prodLA)+' · Terra '+brl(prodLT)+' (fixo + vias + excedente)')}
     ${kpi('Faturado', brl(fat), aFat?brl(aFat)+' ainda a faturar':'nada pendente de faturar')}${kpi('Recebido', brl(recebido), fat?num(recebido/fat*100,0)+'% do faturado':'')}
     ${kpi('Custos do contrato', brl(c.tot), mes?'combustível, manutenção, outros'+(c.pes?' e salários':''):'escolha um mês para ver os custos')}
@@ -1598,8 +1599,8 @@ function painelReceita(){
       <tr><td>(−) Outros custos dos equipamentos</td><td class="num">${brl(c.out)}</td></tr>${est.recSal===false?'':`<tr><td>(−) Salários cadastrados <span class="s">sem encargos e benefícios</span></td><td class="num">${brl(c.pes)}</td></tr>`}
       <tr class="total"><td>= Resultado</td><td class="num" style="color:${res<0?'#b42318':'#1f6f4a'}">${brl(res)}</td></tr></tbody></table></div></div>` : '';
   const ms = mesesAtras(mes || hoje().slice(0,7), 12);
-  const serie = ms.map(m=>{ const r = receitaLAMes(m) + receitaLadoMes('ladoterra', m) + receitaViasMes(m) + soma(L('receitas').filter(x=>String(x.competencia).slice(0,7)===m && x.tipo!=='Medição mensal'), valRec), cu = custosDoMes(m).tot; return { r:mesBR(m).split(' de ')[0].slice(0,3), t:mesBR(m), v:r, v2:cu, res:r-cu }; });
-  const graf = `<div class="card"><h2>Receita × custos – últimos 12 meses</h2>${svgBarras(serie,{cor:'#1f6f4a', cor2:'#b42318', fmt:brl, fmt2:brl, fmtEixo:v=>num(v/1000,0)+' mil', sub:p=>(p.v||p.v2)?(p.res<0?'−':'')+num(Math.abs(p.res)/1000,1)+' mil':'', corSub:'#1d2420'})}
+  const serie = ms.map(m=>{ const r = receitaLAMes(m) + receitaLadoMes('ladoterra', m) + receitaViasMes(m) + soma(L('receitas').filter(x=>String(x.competencia).slice(0,7)===m && x.tipo!=='Medição mensal'), valRec), cu = custosDoMes(m).tot; return medicaoAV() ? { r:(()=>{ const md = medicaoDe(m); return mesBR(md.ini.slice(0,7)).slice(0,3)+'/'+mesBR(m).slice(0,3); })(), t:'Medição '+medicaoDe(m).texto, v:r, v2:cu, res:r-cu } : { r:mesBR(m).split(' de ')[0].slice(0,3), t:mesBR(m), v:r, v2:cu, res:r-cu }; });
+  const graf = `<div class="card"><h2>Receita × custos – ${medicaoAV()?'últimas 12 medições (15 a 14)':'últimos 12 meses'}</h2>${svgBarras(serie,{cor:'#1f6f4a', cor2:'#b42318', fmt:brl, fmt2:brl, fmtEixo:v=>num(v/1000,0)+' mil', sub:p=>(p.v||p.v2)?(p.res<0?'−':'')+num(Math.abs(p.res)/1000,1)+' mil':'', corSub:'#1d2420'})}
     ${legendaG([['Receita',COR_G.comb],['Custos','#b42318'],['Resultado (embaixo, em R$ mil)','#1d2420']])}${vm?`<div class="s">Valor mensal do contrato: ${brl(vm)}</div>`:''}</div>`;
   const receber = `<div class="card"><h2>Contas a receber</h2>${abertas.length?`<div class="tabela-wrap"><table><thead><tr><th>Competência</th><th>NF</th><th>Descrição</th><th class="num">Valor</th><th>Vencimento</th><th>Situação</th></tr></thead><tbody>
       ${abertas.map(r=>`<tr><td>${mesBR(r.competencia)}</td><td>${esc(r.nf||'')}</td><td>${esc(r.descricao||r.tipo||'')}</td><td class="num">${brl(valRec(r))}</td><td>${dataBR(r.vencimento)}</td><td>${vencidaRec(r)?tag('Vencida há '+diasAtraso(r)+' dia(s)','d'):tag('A vencer','w')}</td></tr>`).join('')}
@@ -1730,6 +1731,7 @@ function prepAcessos(){
   }));
 }
 function prepReceita(){
+  $('#recMed')?.addEventListener('change', e=>{ est.mes = e.target.value; renderTudo(); });
   $('#recSalvarVM')?.addEventListener('click', async ()=>{
     const v = numBR($('#recVM').value); const o = { ...contrato, valorMensal: v===''?'':String(v) };
     try{ await gravar('contratos', o); contrato = o; const i = contratos.findIndex(x=>x.id===o.id); if(i>-1) contratos[i] = o; toast('Valor mensal salvo.'); renderTudo(); }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); }
@@ -3312,13 +3314,25 @@ function valorCiclo(k, c){ if(k==='ladoar') return valorCicloLA(); const t = par
 function valorAreaLA(r, k=ladoLA){ return k==='ladoterra' && r.status==='Executada' ? (excedenteLT(cicloLA(r)).porArea[r.id]||0) : 0; }
 const inicioRec = () => (contrato?.inicio || L('ladoar').map(r=>r.cicloIni).filter(Boolean).sort()[0] || hoje()).slice(0,7);
 // meses com valor fixo: do início do contrato até o mês atual
+// Medição da contratante (áreas verdes): sempre de 15 de um mês a 14 do mês seguinte. O "mês" m é o mês em que a medição fecha
+// (ex.: dezembro = medição de 15/11 a 14/12, chamada "novembro/dezembro").
+const medicaoAV = () => opsDoContrato().includes('av');
+function medicaoDe(m){ const [y,mm] = m.split('-').map(Number), a = new Date(y, mm-2, 15); const ini = `${a.getFullYear()}-${String(a.getMonth()+1).padStart(2,'0')}-15`, fim = `${m}-14`;
+  const nm = x => mesBR(x.slice(0,7)).split(' de ')[0]; return { m, ini, fim, texto:`${dataBR(ini)} a ${dataBR(fim)}`, nome:`${nm(ini)}/${nm(fim)} de ${fim.slice(0,4)}` }; }
+const medicaoAtual = () => { const h = hoje(), m = h.slice(0,7); return +h.slice(8) >= 15 ? (()=>{ const [y,mm] = m.split('-').map(Number), d = new Date(y, mm, 1); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; })() : m; };
+const inicioContratoAV = () => contrato?.inicio || L('ladoar').concat(L('ladoterra')).map(r=>r.cicloIni).filter(Boolean).sort()[0] || hoje();
+function medicoesAV(){ const out = []; let m = medicaoAtual(); for(let i=0;i<36;i++){ const md = medicaoDe(m); if(md.fim < inicioContratoAV()) break; out.push(md); const [y,mm] = m.split('-').map(Number), d = new Date(y, mm-2, 1); m = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; } return out; }
+// quantos meses de valor fixo entram: 1 por medição (do início do contrato até a medição atual)
 function mesesFixos(m){
+  if(medicaoAV()){ if(m){ const md = medicaoDe(m); return md.fim >= inicioContratoAV() && md.ini <= hoje() ? 1 : 0; } return medicoesAV().length; }
   const ini = inicioRec(), atual = hoje().slice(0,7);
   if(m) return m>=ini && m<=atual ? 1 : 0;
   const [a1,m1] = ini.split('-').map(Number), [a2,m2] = atual.split('-').map(Number); return Math.max(0, (a2-a1)*12 + m2-m1 + 1);
 }
 const receitaViasMes = () => 0;   // as vias já estão no fixo do Lado Terra
-const excedenteMes = m => soma(L('ladoterra').filter(r=>r.status==='Executada' && (!m || String(r.dataConclusao||'').slice(0,7)===m)), r=>valorAreaLA(r,'ladoterra'));
+// excedente: áreas do Lado Terra concluídas dentro da medição (15 a 14)
+const noPeriodoRec = (d, m) => { if(!m) return true; if(!medicaoAV()) return String(d||'').slice(0,7)===m; const md = medicaoDe(m); return d >= md.ini && d <= md.fim; };
+const excedenteMes = m => soma(L('ladoterra').filter(r=>r.status==='Executada' && noPeriodoRec(String(r.dataConclusao||''), m)), r=>valorAreaLA(r,'ladoterra'));
 const receitaLadoMes = (k, m) => k==='ladoar' ? mesesFixos(m)*valorCicloLA() : mesesFixos(m)*fixoMesLT() + excedenteMes(m);
 const receitaLAMes = m => receitaLadoMes('ladoar', m);
 const LADOS = { ladoar:'Lado AR', ladoterra:'Lado Terra' }; let ladoLA = 'ladoar';   // lado em exibição (mesma tela para Lado AR e Lado Terra)
