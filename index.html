@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '20.2';
+const VERSAO = '20.3';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -5394,7 +5394,7 @@ async function relatorioPresencaXLSX(){
     const ws2 = XLSX.utils.aoa_to_sheet([hd, ...det.map((r,i)=>r.map(v=>cel(v, { h:'left', fill: i%2 ? 'F6F8F7' : 'FFFFFF' })))]);
     ws2['!cols'] = [{ wch:34 }, { wch:24 }, { wch:9 }, { wch:11 }, { wch:5 }, { wch:24 }, { wch:8 }, { wch:40 }];
     XLSX.utils.book_append_sheet(wb, ws2, 'Ausências – detalhe');
-    XLSX.writeFile(wb, `Presenca_PA_${(contrato?.nome||'').replace(/[^\w]+/g,'_')}_${mes}.xlsx`);
+    XLSX.writeFile(wb, `Presenca_PA_${(contrato?.nome||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w]+/g,'_')}_${per.ini}_a_${per.fim}.xlsx`);
     toast(`Relatório gerado: ${cs.length} colaborador(es), ${dias.length} dias.`);
   }catch(e){ console.error(e); alert('Não foi possível gerar o Excel: '+(e.message||e)); }
   finally{ carregando(false); }
