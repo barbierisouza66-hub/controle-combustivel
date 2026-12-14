@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '20.9';
+const VERSAO = '21.0';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1064,7 +1064,7 @@ const MODULOS = [
   { id:'geral', nome:'Visão geral', abas:[ {nome:'Resumo do mês', painel:()=>painelGeral(), depois:()=>prepDiretoria()} ] },
   { id:'combustivel', nome:'Operação', abas:[ {nome:'Produção de fardos', op:'col', painel:()=>telaPrensagem('painel'), depois:()=>prepProdFardos()}, {nome:'Prensagem – lançamento', op:'col', painel:()=>telaPrensagem('lanc'), depois:()=>prepPrensagem()}, {nome:'Retirada de coletores', op:'col', painel:()=>telaRetiradas('painel'), depois:()=>prepPeriodoOp('rt', ()=>gerarRelOp('retiradas'))}, {nome:'Coletores – lançamento', op:'col', painel:()=>telaRetiradas('lanc'), depois:()=>prepRetiradas()}, {nome:'Abertura e fechamento de turno', op:'col', painel:()=>telaTurnos(), depois:()=>prepTurnos()}, {nome:'Check list de containers', op:'col', painel:()=>telaChecklist(), depois:()=>{ prepararForm('checklist'); prepPeriodoOp('ck', ()=>gerarPdfChecklist()); $('#ckFotos')?.addEventListener('change', e=>{ est.ckFotos = e.target.checked; }); }}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>mediaVeiculosPostoHTML()+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>{ prepararForm('improdutividade'); prepImprod(); }}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
   { id:'chamados', nome:'Chamados', abas:[ {nome:'Chamados da contratante', painel:()=>telaChamados(), depois:()=>prepChamados()} ] },
-  { id:'rh', nome:'RH', abas:[ {nome:'Painel', painel:()=>painelRH(), depois:()=>prepMovRH()}, {nome:'Ocorrências – calendário do mês', painel:()=>telaCalendarioRH(), depois:()=>prepCalendarioRH()}, {nome:'Ponto individual', painel:()=>telaPontoInd(), depois:()=>prepPontoInd()}, {nome:'Quadro previsto e vagas', painel:()=>telaQuadroVagas(), depois:()=>{ prepararForm('quadro'); prepararForm('vagas'); prepSugVagas(); }}, {nome:'Histórico de vagas', painel:()=>telaHistVagas(), depois:()=>prepPeriodoOp('hv', ()=>gerarPdfHistVagas())}, {nome:'Desligamentos', painel:()=>telaDeslig(), depois:()=>prepDeslig()}, {nome:'Equipes', painel:()=>telaEquipes(), depois:()=>prepEquipes()} ] },
+  { id:'rh', nome:'RH', abas:[ {nome:'Painel', painel:()=>painelRH(), depois:()=>prepMovRH()}, {nome:'Ocorrências – calendário do mês', painel:()=>telaCalendarioRH(), depois:()=>prepCalendarioRH()}, {nome:'Ponto individual', painel:()=>telaPontoInd(), depois:()=>prepPontoInd()}, {nome:'Custo da folha', painel:()=>telaCustoFolha(), depois:()=>prepCustoFolha()}, {nome:'Quadro previsto e vagas', painel:()=>telaQuadroVagas(), depois:()=>{ prepararForm('quadro'); prepararForm('vagas'); prepSugVagas(); }}, {nome:'Histórico de vagas', painel:()=>telaHistVagas(), depois:()=>prepPeriodoOp('hv', ()=>gerarPdfHistVagas())}, {nome:'Desligamentos', painel:()=>telaDeslig(), depois:()=>prepDeslig()}, {nome:'Equipes', painel:()=>telaEquipes(), depois:()=>prepEquipes()} ] },
   { id:'equipamentos', nome:'Controle de Equipamentos', abas:[ {nome:'Painel', painel:()=>cardDispDiaria()+painelEquip(), depois:()=>prepDispDiaria()}, {nome:'Manutenções', painel:()=>graficoDispEquip() + telaEntidade('manutencoes'), depois:()=>prepararForm('manutencoes')}, {nome:'Documentos – CRLV e opacidade', painel:()=>telaDocsEquip(), depois:()=>prepDocsEquip()}, {nome:'Custos por equipamento', painel:()=>telaCustosEquip(), depois:()=>prepararForm('custos')}, {nome:'LLI', painel:()=>telaLLI(), depois:()=>prepLLI()} ] },
   { id:'containers', nome:'Manutenção de Containers', abas:[ {nome:'Painel', painel:()=>painelCont(), depois:()=>prepPainelCont()}, {nome:'Manutenção de container', painel:()=>telaMancont(), depois:()=>{ prepararForm('mancont'); prepMancont(); }}, {nome:'Container', painel:()=>telaListaCont()} ] },
   { id:'receita', nome:'Receita / Contrato', abas:[ {nome:'Painel', painel:()=>painelReceita(), depois:()=>prepReceita()}, {nome:'Faturamento e recebimentos', painel:()=>telaEntidade('receitas'), depois:()=>prepReceitas()}, {nome:'Documentos do contrato', painel:()=>telaDocsContrato(), depois:()=>prepDocsContrato()} ] },
@@ -1111,7 +1111,7 @@ const NOME_CURTO_AV = { equipamentos:'Equipamentos', receita:'Receita', containe
 const ORDEM_MODS_COL = ['guia','cadastros','rh','combustivel','containers','equipamentos','receita','plano','geral'];
 const ORDEM_ABAS_COL = {
   cadastros:['Colaboradores','Equipamentos','Acessos de usuários'],
-  rh:['Quadro previsto e vagas','Equipes','Ocorrências – calendário do mês','Ponto individual','Desligamentos','Histórico de vagas','Painel'],
+  rh:['Quadro previsto e vagas','Equipes','Ocorrências – calendário do mês','Ponto individual','Custo da folha','Desligamentos','Histórico de vagas','Painel'],
   combustivel:['Abertura e fechamento de turno','Check list de containers','Prensagem – lançamento','Coletores – lançamento','Produção de fardos','Retirada de coletores'],
   containers:['Manutenção de container','Container','Painel'],
   equipamentos:['Manutenções','LLI','Documentos – CRLV e opacidade','Custos por equipamento','Painel'],
@@ -2862,7 +2862,7 @@ function movimentacaoRHHTML(){
     <p class="info" style="margin:6px 0 0">Clique em 30, 60 ou 90 dias para mudar a lista dos dois lados. Contratações contam pela <b>data de admissão</b>; demissões pela <b>data do desligamento</b> (colaboradores com situação Desligado).</p></div>
     <div class="grid2">${lado('a','🟢 Últimas contratações', adm)}${lado('d','🔴 Últimas demissões', dem)}</div>`;
 }
-function prepMovRH(){ document.querySelectorAll('[data-rhmes]').forEach(c=>c.addEventListener('change', ()=>{ const s = new Set(est.rhMeses||[]); c.checked ? s.add(c.dataset.rhmes) : s.delete(c.dataset.rhmes); est.rhMeses = [...s]; renderTudo(); })); $('#rhMesLimpar')?.addEventListener('click', ()=>{ est.rhMeses = []; renderTudo(); }); document.querySelectorAll('[data-permov]').forEach(b=>b.addEventListener('click', ()=>{ PER_MOV = +b.dataset.permov; renderTudo(); })); }
+function prepMovRH(){ document.querySelectorAll('[data-irmod]').forEach(b=>b.addEventListener('click', ()=>{ const m = modulosDoContrato().find(x=>x.id===b.dataset.irmod); if(!m) return; est.mod = m.id; const i = abasDe(m).findIndex(a=>a.nome===b.dataset.iraba); est.aba = i<0 ? 0 : i; renderTudo(); window.scrollTo(0,0); })); document.querySelectorAll('[data-rhmes]').forEach(c=>c.addEventListener('change', ()=>{ const s = new Set(est.rhMeses||[]); c.checked ? s.add(c.dataset.rhmes) : s.delete(c.dataset.rhmes); est.rhMeses = [...s]; renderTudo(); })); $('#rhMesLimpar')?.addEventListener('click', ()=>{ est.rhMeses = []; renderTudo(); }); document.querySelectorAll('[data-permov]').forEach(b=>b.addEventListener('click', ()=>{ PER_MOV = +b.dataset.permov; renderTudo(); })); }
 // Painel do RH: marcar vários meses juntos (somam ocorrências, faltas, hora extra e absenteísmo)
 const mesesRH = () => (est.rhMeses||[]).length ? [...est.rhMeses].sort() : null;
 function filtroMesesRHHTML(){
@@ -2882,7 +2882,7 @@ function painelRH(){
   r.oc.forEach(o=>{ const p=porColab[o.colabId]=porColab[o.colabId]||{aus:0,faltas:0,he:0}; const h=r.horasOc(o);
     if(AUSENCIAS.includes(o.tipo)) p.aus+=h; if(o.tipo==='Falta') p.faltas+=(+o.dias||0); p.he += heOc(o); });
   const linhasC = Object.entries(porColab).sort((a,b)=>(b[1].aus+b[1].he)-(a[1].aus+a[1].he)).map(([id,p])=>`<tr><td>${nomeColabH(id)}</td><td class="num">${num(p.faltas,1)}</td><td class="num">${num(p.aus)}</td><td class="num">${num(p.he)}</td></tr>`);
-  return `${filtroMesesRHHTML()}<div class="kpis">${kpi('Efetivo ativo', r.ativos.length, 'previsto: '+num(r.previsto,0))}${kpi('Vagas em aberto', r.vagas, 'funções abaixo do previsto')}
+  return `<div style="display:flex;justify-content:flex-end;margin:0 0 8px">${irBtn('rh','Custo da folha','💰 Custo total da folha')}</div>${filtroMesesRHHTML()}<div class="kpis">${kpi('Efetivo ativo', r.ativos.length, 'previsto: '+num(r.previsto,0))}${kpi('Vagas em aberto', r.vagas, 'funções abaixo do previsto')}
     ${kpi('Absenteísmo', r.abs===null?'—':num(r.abs,1)+'%', r.abs===null?'escolha um mês':num(r.ausH)+' h de ausência'+(fmRH&&fmRH.length>1?` · ${fmRH.length} meses`:''))}${kpi('Faltas', num(r.faltas,1)+' dias')}
     ${kpi('Hora extra 50%', num(r.he50)+' h')}${kpi('Hora extra 100%', num(r.he100)+' h')}</div>
     ${movimentacaoRHHTML()}
@@ -5444,6 +5444,79 @@ function prepPontoInd(){
   $('#ptSecao')?.addEventListener('change', async e=>{ try{ await salvarContrato({ pontoCfg:{ ...(contrato.pontoCfg||{}), secao:e.target.value.trim() } }); toast('Seção salva.'); renderTudo(); }catch(er){ alert('Não foi possível salvar: '+(er.message||er)); } });
   $('#ptPdfUm')?.addEventListener('click', ()=>gerarPdfPonto(false));
   $('#ptPdfTodos')?.addEventListener('click', ()=>gerarPdfPonto(true));
+}
+// ===== RH → Custo da folha: cálculo por colaborador no período do ponto (mesma regra do demonstrativo do calendário) =====
+function folhaColab(c, per){
+  const salCad = salarioBase(c), vh = salCad / (divisorHora(c)||220), f50 = 1 + pctHE()/100, f100 = 1 + pctHE100()/100;
+  const ini = c.admissao && c.admissao > per.ini ? c.admissao : per.ini, fim = desligado(c) && c.dataDeslig && c.dataDeslig < per.fim ? c.dataDeslig : per.fim;
+  const diasVinc = Math.max(0, Math.round((new Date(fim+'T12:00:00') - new Date(ini+'T12:00:00'))/864e5) + 1), prop = Math.min(1, diasVinc / per.datas.length);
+  const sal = r2(salCad * prop);
+  let h50 = 0, h100 = 0, hNao = 0, faltas = 0, pres = 0, atest = 0; const semanas = new Set();
+  per.datas.forEach(d=>{ const rec = ocDoDia(c.id, d); if(!rec) return; const x = situacaoOc(rec);
+    if(x.situacao==='Presença'){ pres++; const r = calcDia(c, d, rec.horasTrab); h50 += r.he50; h100 += r.he100; hNao += r.naoTrab; }
+    else if(x.situacao==='Ausência'){ if(x.atestado==='Sim') atest++; else if(!abonoDia(c, d) && (x.motivo||'Falta')==='Falta'){ faltas++; semanas.add(semanaDe(d)[0]); } } });
+  const domFer = per.datas.filter(d=>['dom','fer'].includes(tipoDia(d))).length, uteis = per.datas.length - domFer;
+  const vHE50 = h50*vh*f50, vHE100 = h100*vh*f100, dsrHE = uteis ? (vHE50+vHE100)/uteis*domFer : 0, vDia = salCad/30;
+  const desc = faltas*vDia + semanas.size*vDia + hNao*vh;
+  const bruto = Math.max(0, r2(sal + vHE50 + vHE100 + dsrHE - desc)), inss = inssEmpregado(bruto), ir = irrfMensal(bruto, inss, +c.dependentes||0), liquido = r2(bruto - inss - ir.irrf);
+  const enc = encargosEmpresa(bruto), prov13 = r2(bruto/12), provFer = r2(bruto/12*4/3), encProv = r2((prov13+provFer)*enc.pTotal/100);
+  return { c, salCad, sal, prop, diasVinc, vh, h50, h100, vHE: r2(vHE50+vHE100), dsrHE:r2(dsrHE), faltas, semanas:semanas.size, hNao, desc:r2(desc), bruto, inss, irrf:ir.irrf, liquido, enc:enc.total, pEnc:enc.pTotal, regime:enc.regime, prov:r2(prov13+provFer+encProv), custo:r2(bruto + enc.total + prov13 + provFer + encProv), pres, atest,
+    alerta: !salCad ? 'sem salário no cadastro' : salCad > 20000 ? 'salário muito alto – confira o cadastro (valor/hora?)' : salCad < 500 ? 'salário muito baixo – confira o cadastro' : '' };
+}
+function dadosFolha(mes){
+  const per = periodoPonto(mes), cs = colabsPonto(per), linhas = cs.map(c=>folhaColab(c, per)), vis = linhas.filter(l=>!salOculto(l.c));
+  const T = k => r2(soma(vis, l=>l[k]));
+  return { per, linhas, vis, ocultos: linhas.length - vis.length, tot:{ sal:T('sal'), vHE:T('vHE'), dsrHE:T('dsrHE'), desc:T('desc'), bruto:T('bruto'), inss:T('inss'), irrf:T('irrf'), liquido:T('liquido'), enc:T('enc'), prov:T('prov'), custo:T('custo') } };
+}
+function telaCustoFolha(){
+  const ps = periodosPA(), def = (ps.find(p=>p.fim < hoje()) || ps[0]).m, mes = est.paMes && ps.some(p=>p.m===est.paMes) ? est.paMes : def, D = dadosFolha(mes), t = D.tot;
+  const alertas = D.vis.filter(l=>l.alerta);
+  const ord = [...D.linhas].sort((a,b)=>(salOculto(a.c)?-1:b.custo)-(salOculto(b.c)?-1:a.custo));
+  const linha = l => salOculto(l.c) ? `<tr><td><b>${esc(l.c.nome)}</b><div class="s">${esc(l.c.funcao||'')} · ${esc(turnoDe(l.c))}</div></td><td colspan="9" class="s">🔒 valores restritos para o seu usuário</td></tr>`
+    : `<tr${l.alerta?' style="background:#fff4e5"':''}><td><b>${esc(l.c.nome)}</b><div class="s">${esc(l.c.funcao||'')} · ${esc(turnoDe(l.c))}${l.prop<1?` · ${l.diasVinc} dia(s) no período`:''}${desligado(l.c)?' · desligado':''}</div>${l.alerta?`<div style="color:#b45309;font-size:11.5px;font-weight:600">⚠️ ${l.alerta}</div>`:''}</td>
+      <td class="num">${brl(l.sal)}${l.prop<1?`<div class="s">de ${brl(l.salCad)}</div>`:''}</td><td class="num">${l.vHE?brl(l.vHE+l.dsrHE):'—'}${l.vHE?`<div class="s">${hhmm(l.h50)} 50% · ${hhmm(l.h100)} 100%</div>`:''}</td>
+      <td class="num" style="color:${l.desc?'#b42318':'inherit'}">${l.desc?'−'+brl(l.desc):'—'}${l.faltas?`<div class="s">${l.faltas} falta(s) + ${l.semanas} DSR</div>`:''}</td><td class="num"><b>${brl(l.bruto)}</b></td>
+      <td class="num">${brl(l.inss+l.irrf)}</td><td class="num">${brl(l.liquido)}</td><td class="num">${brl(l.enc)}<div class="s">${num(l.pEnc,1)}%</div></td><td class="num">${brl(l.prov)}</td><td class="num"><b style="color:#0b3d70">${brl(l.custo)}</b></td></tr>`;
+  return `<div class="card"><div class="filtros" style="align-items:flex-end;gap:12px">
+      <label>Período do ponto<select id="cfMes">${ps.map(p=>`<option value="${p.m}" ${p.m===mes?'selected':''}>${dataBR(p.ini)} a ${dataBR(p.fim)}${p.fim>=hoje()?' (em aberto)':''}</option>`).join('')}</select></label>
+      <span style="flex:1"></span><button class="pri" id="cfXlsx">📊 Exportar custo da folha (Excel)</button></div>
+    <div class="kpis" style="margin-top:10px">${kpi('Custo total da folha', `<span style="color:#0b3d70">${brl(t.custo)}</span>`, `${D.vis.length} colaborador(es) · média ${brl(D.vis.length?t.custo/D.vis.length:0)}`)}
+      ${kpi('Folha bruta', brl(t.bruto), `salários ${brl(t.sal)} + HE/DSR ${brl(t.vHE+t.dsrHE)} − descontos ${brl(t.desc)}`)}${kpi('Encargos da empresa', brl(t.enc), D.vis[0]?esc(D.vis[0].regime):'')}
+      ${kpi('Provisões 13º e férias', brl(t.prov), 'com encargos')}${kpi('Líquido a pagar', brl(t.liquido), `INSS + IRRF retidos ${brl(t.inss+t.irrf)}`)}</div>
+    ${alertas.length?`<p class="alerta" style="margin:8px 0 0">⚠️ ${alertas.length} colaborador(es) com salário a conferir (linhas em laranja): ${alertas.map(l=>`<b>${esc(l.c.nome.split(' ')[0])}</b> – ${l.alerta}`).join('; ')}. Corrija em Cadastros → Colaboradores para o total ficar certo.</p>`:''}
+    ${D.ocultos?`<p class="info" style="margin:6px 0 0">🔒 ${D.ocultos} colaborador(es) com salário restrito para o seu usuário não entram nos totais.</p>`:''}</div>
+    <div class="card"><h2>Resumo por colaborador <span class="s">· ${D.per.texto} · ordenado pelo custo</span></h2><div class="tabela-wrap"><table><thead><tr><th>Colaborador</th><th class="num">Salário</th><th class="num">Horas extras + DSR</th><th class="num">Descontos</th><th class="num">Bruto</th><th class="num">INSS + IRRF</th><th class="num">Líquido</th><th class="num">Encargos</th><th class="num">Provisões</th><th class="num">Custo total</th></tr></thead>
+    <tbody>${ord.map(linha).join('')}<tr class="total"><td>Total (${D.vis.length})</td><td class="num">${brl(t.sal)}</td><td class="num">${brl(t.vHE+t.dsrHE)}</td><td class="num">${t.desc?'−'+brl(t.desc):'—'}</td><td class="num">${brl(t.bruto)}</td><td class="num">${brl(t.inss+t.irrf)}</td><td class="num">${brl(t.liquido)}</td><td class="num">${brl(t.enc)}</td><td class="num">${brl(t.prov)}</td><td class="num">${brl(t.custo)}</td></tr></tbody></table></div>
+    <p class="info" style="margin:8px 0 0">Mesma regra do demonstrativo do calendário de ocorrências: salário do cadastro (proporcional a admissão/desligamento no período) + horas extras ${num(pctHE(),0)}% e ${num(pctHE100(),0)}% + DSR sobre HE − faltas sem atestado (dia + DSR) e horas não trabalhadas; INSS e IRRF pelas tabelas 2026; encargos pelo regime do contrato; provisões de 13º e férias + 1/3 com encargos. Não inclui adicional noturno, insalubridade, vale-transporte, benefícios nem convenção coletiva. Valores estimados – confira com a contabilidade.</p></div>`;
+}
+async function exportarCustoFolha(){
+  const mes = $('#cfMes')?.value || est.paMes, D = dadosFolha(mes); carregando(true);
+  try{
+    await carregarScript('https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js');
+    const b = { top:{style:'thin',color:{rgb:'D0D5D2'}}, bottom:{style:'thin',color:{rgb:'D0D5D2'}}, left:{style:'thin',color:{rgb:'D0D5D2'}}, right:{style:'thin',color:{rgb:'D0D5D2'}} };
+    const cel = (v, o={}) => ({ v, t: typeof v==='number' ? 'n' : 's', ...(typeof v==='number' && !o.int ? { z:'R$ #,##0.00' } : {}), s:{ font:{ name:'Calibri', sz:10, ...(o.font||{}) }, alignment:{ vertical:'center', horizontal: typeof v==='number' ? 'right' : 'left', wrapText:!!o.wrap }, border:b, ...(o.fill?{ fill:{ patternType:'solid', fgColor:{ rgb:o.fill } } }:{}) } });
+    const cab = t => cel(t, { font:{ bold:true, color:{rgb:'FFFFFF'} }, fill:'0B4F8F', wrap:true });
+    const rows = [[{ v:`Custo da folha – ${contrato?.nome||''}`, t:'s', s:{ font:{ name:'Calibri', sz:14, bold:true, color:{rgb:'0B3D70'} } } }], [{ v:`Período do ponto: ${D.per.texto} · emitido em ${new Date().toLocaleString('pt-BR')} · valores estimados`, t:'s', s:{ font:{ name:'Calibri', sz:10, italic:true, color:{rgb:'5F6B65'} } } }], []];
+    rows.push(['Colaborador','Função','Turno','Salário cadastro','Salário no período','HE 50% (h)','HE 100% (h)','Horas extras (R$)','DSR s/ HE','Faltas (dias)','Descontos','Salário bruto','INSS','IRRF','Líquido','Encargos empresa','Provisões 13º/férias','Custo total','Observação'].map(cab));
+    const ord = [...D.vis].sort((a,b)=>b.custo-a.custo);
+    ord.forEach((l,i)=>{ const z = l.alerta ? 'FFF4E5' : i%2 ? 'F6F8F7' : 'FFFFFF';
+      rows.push([cel(l.c.nome,{fill:z,font:{bold:true}}), cel(l.c.funcao||'',{fill:z}), cel(turnoDe(l.c),{fill:z}), cel(l.salCad,{fill:z}), cel(l.sal,{fill:z}), cel(+l.h50.toFixed(2),{fill:z,int:1}), cel(+l.h100.toFixed(2),{fill:z,int:1}), cel(l.vHE,{fill:z}), cel(l.dsrHE,{fill:z}), cel(l.faltas,{fill:z,int:1}), cel(-l.desc,{fill:z,font:{color:{rgb:'B42318'}}}), cel(l.bruto,{fill:z,font:{bold:true}}), cel(l.inss,{fill:z}), cel(l.irrf,{fill:z}), cel(l.liquido,{fill:z}), cel(l.enc,{fill:z}), cel(l.prov,{fill:z}), cel(l.custo,{fill:z,font:{bold:true,color:{rgb:'0B3D70'}}}), cel([l.prop<1?`${l.diasVinc} dia(s) no período`:'', desligado(l.c)?'desligado':'', l.alerta].filter(Boolean).join(' · '),{fill:z,font:{color:{rgb:'B45309'}}})]); });
+    const t = D.tot, tf = { font:{ bold:true }, fill:'E6ECF3' };
+    rows.push([cel(`TOTAL (${D.vis.length})`,tf), cel('',tf), cel('',tf), cel(r2(soma(D.vis,l=>l.salCad)),tf), cel(t.sal,tf), cel(+soma(D.vis,l=>l.h50).toFixed(2),{...tf,int:1}), cel(+soma(D.vis,l=>l.h100).toFixed(2),{...tf,int:1}), cel(t.vHE,tf), cel(t.dsrHE,tf), cel(soma(D.vis,l=>l.faltas),{...tf,int:1}), cel(-t.desc,tf), cel(t.bruto,tf), cel(t.inss,tf), cel(t.irrf,tf), cel(t.liquido,tf), cel(t.enc,tf), cel(t.prov,tf), cel(t.custo,{...tf,font:{bold:true,color:{rgb:'0B3D70'}}}), cel('',tf)]);
+    if(D.ocultos) rows.push([], [{ v:`${D.ocultos} colaborador(es) com salário restrito para este usuário não entram no relatório.`, t:'s' }]);
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws['!cols'] = [{wch:34},{wch:22},{wch:9},{wch:13},{wch:13},{wch:8},{wch:8},{wch:13},{wch:11},{wch:8},{wch:12},{wch:13},{wch:11},{wch:10},{wch:13},{wch:13},{wch:13},{wch:14},{wch:36}];
+    ws['!rows'] = [{hpt:22},{hpt:16},{hpt:6},{hpt:32}]; ws['!views'] = [{ state:'frozen', xSplit:1, ySplit:4, topLeftCell:'B5' }];
+    ws['!merges'] = [{ s:{r:0,c:0}, e:{r:0,c:10} }, { s:{r:1,c:0}, e:{r:1,c:18} }];
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Custo da folha');
+    XLSX.writeFile(wb, `Custo_folha_${(contrato?.nome||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w]+/g,'_')}_${D.per.ini}_a_${D.per.fim}.xlsx`);
+    toast('Excel do custo da folha gerado.');
+  }catch(e){ console.error(e); alert('Não foi possível gerar o Excel: '+(e.message||e)); }
+  finally{ carregando(false); }
+}
+function prepCustoFolha(){
+  $('#cfMes')?.addEventListener('change', e=>{ est.paMes = e.target.value; renderTudo(); });
+  $('#cfXlsx')?.addEventListener('click', ()=>exportarCustoFolha());
 }
 // ===== RH → Ocorrências: relatório em Excel – cada colaborador × cada dia do período do ponto, P (presente) / A (ausente) =====
 // períodos do ponto para o relatório: os últimos 12; o padrão é o último período já fechado
