@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '19.7';
+const VERSAO = '19.8';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -2959,6 +2959,11 @@ async function gerarPdfEquipesAV(){
   finally{ carregando(false); caixa.remove(); }
 }
 // ===== RH → Equipes (escala 12x36): Equipe 01 e Equipe 02 se revezam dia sim, dia não em cada turno =====
+// vagas abertas ligadas a um colaborador (campo "Colaborador que corresponde à vaga")
+const vagasDoColab = id => L('vagas').filter(v=>vagaAberta(v) && faltamVaga(v)>0 && v.colabRef===id);
+const tagVagaColab = c => vagasDoColab(c.id).map(v=>`<div><span class="tag d" title="${esc(v.motivo||'')}">🔁 Vaga Nº ${esc(v.numero||'')} em aberto · desde ${dataBR(v.abertura)}</span></div>`).join('');
+const selSituacaoColab = c => { const af = c.ativo==='Afastado';
+  return !ehVisitante() && !usuarioRestrito() ? `<select data-eqstatus="${c.id}" style="font-weight:600;color:${af?'#b45309':'#1f6f4a'};background:${af?'#fff4e5':'#eaf6ef'}"><option ${af?'':'selected'}>Ativo</option><option ${af?'selected':''}>Afastado</option></select>` : tag(af?'Afastado':'Ativo', af?'w':''); };
 function telaEquipes(){
   if(!ehGuiado() && opsDoContrato().includes('av')) return telaEquipesAV();
   const c12 = L('colaboradores').filter(c=>ativoColab(c) && c.escala==='12x36').sort(ENT.colaboradores.ordem), m = contrato.equipesBase || {}, turnos = ['Diurno','Noturno'];
@@ -2968,15 +2973,15 @@ function telaEquipes(){
     const funcs = [...new Set(doT.map(c=>c.funcao||'—'))].sort(ordPt), temAdm = doT.some(c=>c.equipe===ADM_EQ);
     const linhas = funcs.map(f=>{ const prev = soma(L('quadro').filter(q=>normF(q.funcao)===normF(f) && turnoDe(q)===t), q=>q.previsto), porEq = prev ? Math.ceil(prev/2) : 0;
       const cel = e => { const l = doT.filter(c=>(c.funcao||'—')===f && (c.equipe||'')===e); const falta = EQUIPES.includes(e) && porEq ? porEq - l.length : 0;
-        return `<td>${l.map(c=>{ const n = c.nome.trim().split(/\s+/); return nomeEsc(c, n.length>1 ? n[0]+' '+n[n.length-1] : n[0]) + (c.obsEscala?' <span class="tag w" title="'+esc(c.obsEscala)+'">obs.</span>':''); }).join('<br>')||'<span class="s">—</span>'}${falta>0?`<div><span class="tag d">faltando ${falta}</span></div>`:''}</td>`; };
+        return `<td>${l.map(c=>{ const n = c.nome.trim().split(/\s+/); return nomeEsc(c, n.length>1 ? n[0]+' '+n[n.length-1] : n[0]) + (c.ativo==='Afastado'?' <span class="tag w">afastado</span>':'') + (c.obsEscala?' <span class="tag w" title="'+esc(c.obsEscala)+'">obs.</span>':'') + tagVagaColab(c); }).join('<br>')||'<span class="s">—</span>'}${falta>0?`<div><span class="tag d">faltando ${falta}</span></div>`:''}</td>`; };
       return `<tr><td><b>${esc(f)}</b>${prev?`<div class="s">quadro ${prev} (${porEq} por equipe)</div>`:''}</td>${cel('Equipe 01')}${cel('Equipe 02')}${temAdm?cel(ADM_EQ):''}${cel('')}</tr>`; }).join('');
     return `<div class="card"><h2>Turno ${t}</h2><div class="tabela-wrap"><table><thead><tr><th>Função</th><th>Equipe 01</th><th>Equipe 02</th>${temAdm?'<th style="color:var(--warn)">Horário ADM (temporário)</th>':''}<th>Sem equipe</th></tr></thead><tbody>${linhas}</tbody></table></div></div>`; }).join('');
-  const lista = c12.map(c=>`<tr><td>${nomeEsc(c, c.nome)}${c.obsEscala?`<div class="s">${esc(c.obsEscala)}</div>`:''}</td><td>${esc(c.funcao||'')}</td><td>${turnoDe(c)}</td><td><select data-eqcolab="${c.id}"><option value="">Sem equipe</option>${EQUIPES_OP.map(e=>`<option ${c.equipe===e?'selected':''}>${e}</option>`).join('')}</select></td><td>${c.equipe===ADM_EQ?'<span class="tag w">horário ADM</span>':baseDe(c)?(plantaoNoDia(c, hoje())?'<span class="tag">plantão</span>':'<span class="tag n">folga</span>'):'<span class="tag w">sem data</span>'}</td></tr>`).join('');
+  const lista = c12.map(c=>`<tr><td>${nomeEsc(c, c.nome)}${c.obsEscala?`<div class="s">${esc(c.obsEscala)}</div>`:''}${tagVagaColab(c)}</td><td>${esc(c.funcao||'')}</td><td>${turnoDe(c)}</td><td>${selSituacaoColab(c)}</td><td><select data-eqcolab="${c.id}"><option value="">Sem equipe</option>${EQUIPES_OP.map(e=>`<option ${c.equipe===e?'selected':''}>${e}</option>`).join('')}</select></td><td>${c.equipe===ADM_EQ?'<span class="tag w">horário ADM</span>':baseDe(c)?(plantaoNoDia(c, hoje())?'<span class="tag">plantão</span>':'<span class="tag n">folga</span>'):'<span class="tag w">sem data</span>'}</td></tr>`).join('');
   return `<div class="card"><h2>Equipes da escala 12x36</h2><p class="info">A Equipe 01 e a Equipe 02 de cada turno se revezam: quando uma trabalha, a outra folga. Informe <b>uma data em que a Equipe 01 trabalhou</b> em cada turno (a Equipe 02 fica automaticamente no dia seguinte). O calendário do RH usa isso para saber o dia de plantão e de folga de cada um.</p>
     <div class="tabela-wrap"><table><thead><tr><th>Turno</th><th>Equipe 01 – data de um plantão</th><th>Equipe 02 – data de um plantão</th><th>Hoje</th></tr></thead><tbody>${datas}</tbody></table></div>
     <div class="linha-botoes"><button class="pri" id="eqSalvarDatas">Salvar datas</button></div></div>
     ${blocos || '<div class="card"><p class="info" style="margin:0">Nenhum colaborador ativo com escala 12x36 neste contrato.</p></div>'}
-    ${c12.length?`<div class="card"><h2>Colaboradores 12x36 – trocar de equipe</h2><p class="info">Mude a equipe na lista: grava na hora.</p><div class="tabela-wrap"><table><thead><tr><th>Colaborador</th><th>Função</th><th>Turno</th><th>Equipe</th><th>Hoje</th></tr></thead><tbody>${lista}</tbody></table></div></div>`:''}`;
+    ${c12.length?`<div class="card"><h2>Colaboradores 12x36 – trocar de equipe</h2><p class="info">Mude a equipe ou a situação (Ativo / Afastado) na lista: grava na hora. Vagas abertas com <b>colaborador correspondente</b> (RH → Quadro previsto e vagas) aparecem em vermelho embaixo do nome dele.</p><div class="tabela-wrap"><table><thead><tr><th>Colaborador</th><th>Função</th><th>Turno</th><th>Situação</th><th>Equipe</th><th>Hoje</th></tr></thead><tbody>${lista}</tbody></table></div></div>`:''}`;
 }
 function prepEquipes(){
   $('#eqAvPDF')?.addEventListener('click', ()=>gerarPdfEquipesAV());
