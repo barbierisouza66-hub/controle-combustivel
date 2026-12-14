@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '20.1';
+const VERSAO = '20.2';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -5351,10 +5351,58 @@ function calcDia(c, d, htInformado){
   return { h, normais:Math.min(h, jd), he50:Math.max(0, h-jd), he100:0, naoTrab:Math.max(0, jd-h) };
 }
 function ocDoDia(colabId, d){ return L('ocorrencias').find(r=>r.colabId===colabId && r.data===d && r.id===`oc_${colabId}_${d}`) || L('ocorrencias').find(r=>r.colabId===colabId && r.data===d); }
+// ===== RH → Ocorrências: relatório em Excel – cada colaborador × cada dia do período do ponto, P (presente) / A (ausente) =====
+async function relatorioPresencaXLSX(){
+  const mes = mesDaGrade(), per = periodoPonto(mes);
+  const cs = L('colaboradores').filter(c=>ativoColab(c) || (desligado(c) && c.dataDeslig && c.dataDeslig >= per.ini)).sort(ENT.colaboradores.ordem);
+  if(!cs.length){ alert('Nenhum colaborador para o período.'); return; }
+  carregando(true);
+  try{
+    await carregarScript('https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js');
+    const DS = ['dom','seg','ter','qua','qui','sex','sáb'], dias = per.datas;
+    const borda = { top:{style:'thin',color:{rgb:'D0D5D2'}}, bottom:{style:'thin',color:{rgb:'D0D5D2'}}, left:{style:'thin',color:{rgb:'D0D5D2'}}, right:{style:'thin',color:{rgb:'D0D5D2'}} };
+    const st = (o={}) => ({ font:{ name:'Calibri', sz:10, ...(o.font||{}) }, alignment:{ vertical:'center', horizontal:o.h||'center', wrapText:!!o.wrap }, border:borda, ...(o.fill?{ fill:{ patternType:'solid', fgColor:{ rgb:o.fill } } }:{}) });
+    const cel = (v, o) => ({ v, t: typeof v==='number' ? 'n' : 's', s: st(o) });
+    const rows = [], det = [];
+    rows.push([{ v:`Relatório de presença – ${contrato?.nome||''}`, t:'s', s:{ font:{ name:'Calibri', sz:14, bold:true, color:{rgb:'0B3D70'} } } }]);
+    rows.push([{ v:`Período: ${per.texto} · P = presente · A = ausente · em branco = sem lançamento, folga ou dia não trabalhado · emitido em ${new Date().toLocaleString('pt-BR')}`, t:'s', s:{ font:{ name:'Calibri', sz:10, italic:true, color:{rgb:'5F6B65'} } } }]);
+    rows.push([]);
+    const cab = { font:{ bold:true, color:{rgb:'FFFFFF'} }, fill:'0B4F8F' };
+    rows.push([cel('Colaborador', {...cab, h:'left'}), cel('Função', {...cab, h:'left'}), cel('Turno', cab), ...dias.map(d=>{ const dow = new Date(d+'T12:00:00').getDay(), fer = feriado(d); return cel(`${+d.slice(8)}\n${fer?'fer':DS[dow]}`, { ...cab, wrap:true, fill: fer ? 'B45309' : [0,6].includes(dow) ? '5B6B7F' : '0B4F8F' }); }), cel('Total P', {...cab, fill:'1F6F4A'}), cel('Total A', {...cab, fill:'B42318'})]);
+    let tP = 0, tA = 0; const porDia = dias.map(()=>({ p:0, a:0 }));
+    cs.forEach((c, i)=>{
+      let nP = 0, nA = 0; const zebra = i%2 ? 'F6F8F7' : 'FFFFFF';
+      const linha = dias.map((d, j)=>{ const rec = ocDoDia(c.id, d), x = rec ? situacaoOc(rec) : null, dow = new Date(d+'T12:00:00').getDay(), cinza = [0,6].includes(dow) || feriado(d) || abonoDia(c, d);
+        if(x?.situacao==='Presença'){ nP++; porDia[j].p++; return cel('P', { font:{ bold:true, color:{rgb:'1F6F4A'} }, fill:'DCF2E4' }); }
+        if(x?.situacao==='Ausência'){ nA++; porDia[j].a++; det.push([c.nome, c.funcao||'', turnoDe(c), dataBR(d), DS[dow], x.atestado==='Sim' ? 'Atestado' : (x.motivo||'Falta'), rec.cid||'', rec.obs||'']); return cel('A', { font:{ bold:true, color:{rgb:'B42318'} }, fill:'FDE2E2' }); }
+        return cel('', { fill: cinza ? 'EEF0F2' : zebra }); });
+      tP += nP; tA += nA;
+      rows.push([cel(c.nome + (desligado(c) ? ' (desligado)' : c.ativo==='Afastado' ? ' (afastado)' : ''), { h:'left', fill:zebra, font:{ bold:true } }), cel(c.funcao||'', { h:'left', fill:zebra }), cel(turnoDe(c), { fill:zebra }), ...linha, cel(nP, { font:{ bold:true, color:{rgb:'1F6F4A'} }, fill:zebra }), cel(nA, { font:{ bold:true, color:{rgb:'B42318'} }, fill:zebra })]);
+    });
+    const tot = { font:{ bold:true }, fill:'E6ECF3' };
+    rows.push([cel('Presentes no dia (P)', {...tot, h:'left'}), cel('', tot), cel('', tot), ...porDia.map(x=>cel(x.p, { ...tot, font:{ bold:true, color:{rgb:'1F6F4A'} } })), cel(tP, { ...tot, font:{ bold:true, color:{rgb:'1F6F4A'} } }), cel('', tot)]);
+    rows.push([cel('Ausentes no dia (A)', {...tot, h:'left'}), cel('', tot), cel('', tot), ...porDia.map(x=>cel(x.a, { ...tot, font:{ bold:true, color:{rgb:'B42318'} } })), cel('', tot), cel(tA, { ...tot, font:{ bold:true, color:{rgb:'B42318'} } })]);
+    rows.push([]);
+    rows.push([{ v:'A = qualquer ausência lançada no calendário (falta, falta justificada, atestado, abonado, afastamento, férias, folga/banco de horas, atraso etc.). O motivo de cada A está na aba "Ausências – detalhe". Dias em cinza: fim de semana, feriado ou folga da escala.', t:'s', s:{ font:{ name:'Calibri', sz:9, italic:true, color:{rgb:'5F6B65'} } } }]);
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws['!cols'] = [{ wch:34 }, { wch:24 }, { wch:9 }, ...dias.map(()=>({ wch:4.2 })), { wch:8 }, { wch:8 }];
+    ws['!rows'] = [{ hpt:22 }, { hpt:16 }, { hpt:6 }, { hpt:30 }];
+    ws['!merges'] = [{ s:{ r:0, c:0 }, e:{ r:0, c:Math.min(dias.length+4, 20) } }, { s:{ r:1, c:0 }, e:{ r:1, c:dias.length+4 } }, { s:{ r:rows.length-1, c:0 }, e:{ r:rows.length-1, c:dias.length+4 } }];
+    ws['!freeze'] = { xSplit:3, ySplit:4 }; ws['!views'] = [{ state:'frozen', xSplit:3, ySplit:4, topLeftCell:'D5' }];
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Presença P-A');
+    const hd = ['Colaborador','Função','Turno','Data','Dia','Motivo','CID','Observação'].map(t=>cel(t, { ...cab, h:'left' }));
+    const ws2 = XLSX.utils.aoa_to_sheet([hd, ...det.map((r,i)=>r.map(v=>cel(v, { h:'left', fill: i%2 ? 'F6F8F7' : 'FFFFFF' })))]);
+    ws2['!cols'] = [{ wch:34 }, { wch:24 }, { wch:9 }, { wch:11 }, { wch:5 }, { wch:24 }, { wch:8 }, { wch:40 }];
+    XLSX.utils.book_append_sheet(wb, ws2, 'Ausências – detalhe');
+    XLSX.writeFile(wb, `Presenca_PA_${(contrato?.nome||'').replace(/[^\w]+/g,'_')}_${mes}.xlsx`);
+    toast(`Relatório gerado: ${cs.length} colaborador(es), ${dias.length} dias.`);
+  }catch(e){ console.error(e); alert('Não foi possível gerar o Excel: '+(e.message||e)); }
+  finally{ carregando(false); }
+}
 function telaCalendarioRH(){
   const colabs = L('colaboradores').filter(ativoColab).sort(ENT.colaboradores.ordem);
   const lista = `<div class="card"><h2>Novo: ocorrência (lançamento detalhado)</h2>${formHTML('ocorrencias')}</div>
-    <div class="card"><div class="filtros"><span class="info" style="margin:0">${est.mes?'Ocorrências de '+mesBR(est.mes):'Todas as ocorrências'}</span><span style="flex:1"></span><button data-csv="ocorrencias">Exportar CSV</button></div>
+    <div class="card"><div class="filtros"><span class="info" style="margin:0">${est.mes?'Ocorrências de '+mesBR(est.mes):'Todas as ocorrências'}</span><span style="flex:1"></span><button class="pri" data-xlsxpa="1">📊 Relatório de presença P / A (Excel)</button><button data-csv="ocorrencias">Exportar CSV</button></div>
     <div class="tabela-wrap">${tabelaEnt('ocorrencias')}</div></div>`;
   if(!colabs.length) return `<div class="card"><p style="margin:0">Cadastre os colaboradores em <b>Cadastros → Colaboradores</b> para usar o calendário.</p></div>` + lista;
   if(!colabs.some(c=>c.id===est.calColab)) est.calColab = colabs[0].id;
@@ -5637,6 +5685,7 @@ document.addEventListener('click', async e=>{
     try{ await gravar('vagas', o); }catch(err){ alert('Não foi possível salvar: '+(err.message||err)); return; }
     toast(o.status==='Preenchida' ? `Vaga ${v.numero} concluída: todas as ${qtdVaga(v)} posições preenchidas.` : `Vaga ${v.numero}: ${preenchVaga(o).length} de ${qtdVaga(o)} preenchidas.`); renderTudo(); }
   else if(b.dataset.limpar){ limparForm(b.dataset.limpar); }
+  else if(b.dataset.xlsxpa){ relatorioPresencaXLSX(); }
   else if(b.dataset.csv){ exportarCSV(b.dataset.csv); }
   else if(b.dataset.csvtab){ exportarTabelaCSV(b.dataset.csvtab); }
   else if(b.dataset.abrir){ contrato = contratos.find(c=>c.id===b.dataset.abrir); est.mod = acessoDe(contrato) ? (acessoDe(contrato).modulos||[])[0] : 'geral'; est.aba=0; db={}; await carregarContrato(); renderTudo(); window.scrollTo(0,0); }
