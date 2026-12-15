@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '23.4';
+const VERSAO = '23.5';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1427,7 +1427,7 @@ const TIPOS_SEM_COMB = /arraste/i;   // roçadeira de arraste não consome combu
 function kmSuspeito(o){
   const km = +o.km; if(!km || !o.equipId) return '';
   const outros = L('abastposto').filter(r=>r.equipId===o.equipId && r.id!==o.id && +r.km).sort((a,b)=>String(a.data).localeCompare(String(b.data)) || (+a.km)-(+b.km));
-  const ant = outros.filter(r=>String(r.data) <= String(o.data)).pop(), dep = outros.find(r=>String(r.data) > String(o.data));
+  const ant = outros.filter(r=>String(r.data) < String(o.data)).pop(), dep = outros.find(r=>String(r.data) > String(o.data));
   if(ant && km < +ant.km) return `Menor que o lançamento anterior: ${num(+ant.km,1)} em ${dataBR(ant.data)}.`;
   if(ant && km > +ant.km*1.5 && km-(+ant.km) > 100) return `Muito acima do lançamento anterior: ${num(+ant.km,1)} em ${dataBR(ant.data)}${km/10 >= +ant.km && (!dep || km/10 <= +dep.km) ? ` – talvez falte a vírgula (${num(km/10,1)})` : ''}.`;
   if(dep && km > +dep.km) return `Maior que o lançamento seguinte: ${num(+dep.km,1)} em ${dataBR(dep.data)}.`;
