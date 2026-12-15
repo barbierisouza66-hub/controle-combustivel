@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '23.9';
+const VERSAO = '24.0';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -3096,33 +3096,52 @@ function movimentacaoRHHTML(){
     <p class="info" style="margin:6px 0 0">Clique em 30, 60 ou 90 dias para mudar a lista dos dois lados. Contratações contam pela <b>data de admissão</b>; demissões pela <b>data do desligamento</b> (colaboradores com situação Desligado).</p></div>
     <div class="grid2">${lado('a','🟢 Últimas contratações', adm)}${lado('d','🔴 Últimas demissões', dem)}</div>`;
 }
-function prepMovRH(){ document.querySelectorAll('[data-irmod]').forEach(b=>b.addEventListener('click', ()=>{ const m = modulosDoContrato().find(x=>x.id===b.dataset.irmod); if(!m) return; est.mod = m.id; const i = abasDe(m).findIndex(a=>a.nome===b.dataset.iraba); est.aba = i<0 ? 0 : i; renderTudo(); window.scrollTo(0,0); })); document.querySelectorAll('[data-rhmes]').forEach(c=>c.addEventListener('change', ()=>{ const s = new Set(est.rhMeses||[]); c.checked ? s.add(c.dataset.rhmes) : s.delete(c.dataset.rhmes); est.rhMeses = [...s]; renderTudo(); })); $('#rhMesLimpar')?.addEventListener('click', ()=>{ est.rhMeses = []; renderTudo(); }); document.querySelectorAll('[data-permov]').forEach(b=>b.addEventListener('click', ()=>{ PER_MOV = +b.dataset.permov; renderTudo(); })); }
+function prepMovRH(){ document.querySelectorAll('[data-irmod]').forEach(b=>b.addEventListener('click', ()=>{ const m = modulosDoContrato().find(x=>x.id===b.dataset.irmod); if(!m) return; est.mod = m.id; const i = abasDe(m).findIndex(a=>a.nome===b.dataset.iraba); est.aba = i<0 ? 0 : i; renderTudo(); window.scrollTo(0,0); })); document.querySelectorAll('[data-rhmes]').forEach(c=>c.addEventListener('change', ()=>{ const s = new Set(est.rhMeses||[]); c.checked ? s.add(c.dataset.rhmes) : s.delete(c.dataset.rhmes); est.rhMeses = [...s]; renderTudo(); })); $('#rhMesLimpar')?.addEventListener('click', ()=>{ est.rhMeses = []; renderTudo(); }); $('#rhMesBox')?.addEventListener('toggle', e=>{ est.rhMesAberto = e.target.open; }); document.querySelectorAll('[data-rhrapido]').forEach(b=>b.addEventListener('click', ()=>{ est.rhMeses = mesesAtras(hoje().slice(0,7), +b.dataset.rhrapido); renderTudo(); })); document.querySelectorAll('[data-permov]').forEach(b=>b.addEventListener('click', ()=>{ PER_MOV = +b.dataset.permov; renderTudo(); })); }
 // Painel do RH: marcar vários meses juntos (somam ocorrências, faltas, hora extra e absenteísmo)
 const mesesRH = () => (est.rhMeses||[]).length ? [...est.rhMeses].sort() : null;
 function filtroMesesRHHTML(){
   const h = hoje().slice(0,7), set = new Set([h, ...L('ocorrencias').map(r=>String(r.data||'').slice(0,7)).filter(Boolean)]);
   for(let i=1;i<12;i++){ const d = new Date(+h.slice(0,4), +h.slice(5,7)-1-i, 1); set.add(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')); }
-  const ms = [...set].sort().reverse().slice(0,18), sel = mesesRH() || [], n = m => L('ocorrencias').filter(r=>String(r.data||'').startsWith(m)).length;
-  return `<div class="card" style="padding:10px 14px"><div class="filtros" style="align-items:center;gap:6px;margin:0;flex-wrap:wrap"><b>📅 Meses:</b>${ms.map(m=>`<label class="chk" style="border:1px solid ${sel.includes(m)?'var(--pri)':'#dfe4e1'};border-radius:16px;padding:3px 10px;background:${sel.includes(m)?'#e6f2ec':'#fff'};cursor:pointer"><input type="checkbox" data-rhmes="${m}" ${sel.includes(m)?'checked':''}> ${mesBR(m)}${n(m)?` <span class="s">(${n(m)})</span>`:''}</label>`).join('')}
-    ${sel.length?`<button id="rhMesLimpar" class="peq">Limpar (voltar ao mês do topo)</button>`:`<span class="s">Nenhum marcado: mostrando ${est.mes?mesBR(est.mes):'todos os meses'} (mês do topo)</span>`}</div>
-    ${sel.length?`<div class="s" style="margin-top:6px">Período somado: <b>${sel.map(mesBR).join(' + ')}</b> · faltas, ausências, hora extra e absenteísmo somam os ${sel.length} mês(es).</div>`:''}</div>`;
+  const ms = [...set].sort().reverse().slice(0,12), sel = mesesRH() || [], n = m => L('ocorrencias').filter(r=>String(r.data||'').startsWith(m) && r.tipo!=='Presença').length;
+  const curto = m => mesBR(m).split(' de ')[0].slice(0,3), anos = [...new Set(ms.map(m=>m.slice(0,4)))];
+  const rotulo = sel.length ? (sel.length===1 ? mesBR(sel[0]) : `${sel.map(m=>curto(m)+'/'+m.slice(2,4)).join(' + ')} (${sel.length} meses)`) : (est.mes ? mesBR(est.mes) : 'todos os meses');
+  return `<details class="card" id="rhMesBox" style="padding:8px 14px" ${est.rhMesAberto?'open':''}><summary style="cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;font-size:14px"><span>📅 Período:</span><b style="color:var(--pri)">${rotulo}</b><span class="s">▾ alterar</span></summary>
+    <div style="margin-top:8px;display:grid;gap:6px">${anos.map(a=>`<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap"><span class="s" style="width:38px">${a}</span>${ms.filter(m=>m.startsWith(a)).sort().map(m=>`<label title="${mesBR(m)}${n(m)?' · '+n(m)+' ocorrência(s)':''}" style="flex-direction:row;align-items:center;gap:0;cursor:pointer;border:1px solid ${sel.includes(m)?'var(--pri)':'#dfe4e1'};background:${sel.includes(m)?'var(--pri)':'#fff'};color:${sel.includes(m)?'#fff':'inherit'};border-radius:6px;padding:2px 8px;font-size:12.5px;min-width:44px;justify-content:center"><input type="checkbox" data-rhmes="${m}" ${sel.includes(m)?'checked':''} style="display:none">${curto(m)}</label>`).join('')}</div>`).join('')}
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:2px"><button class="peq" data-rhrapido="1">Mês atual</button><button class="peq" data-rhrapido="3">Últimos 3 meses</button><button class="peq" data-rhrapido="6">Últimos 6 meses</button>${sel.length?'<button class="peq" id="rhMesLimpar">Limpar</button>':''}</div>
+      <div class="s">Marque um ou mais meses: faltas, ausências, hora extra e absenteísmo somam os meses marcados.</div></div></details>`;
+}
+function ocorrColabRHHTML(r){
+  const pc = {};
+  r.oc.forEach(o=>{ if(!o.colabId) return; const p = pc[o.colabId] ||= { pres:0, falta:0, atest:0, just:0, abon:0, afast:0, atraso:0, he50:0, he100:0 }; const d = +o.dias||1;
+    if(o.tipo==='Presença') p.pres += 1; else if(o.tipo==='Atestado' || o.atestado==='Sim') p.atest += d; else if(o.tipo==='Falta') p.falta += d; else if(o.tipo==='Falta justificada') p.just += d;
+    else if(o.tipo==='Abonado') p.abon += d; else if(/Afast|Doen|Acidente/.test(o.tipo||'')) p.afast += d; else if(/Atraso/.test(o.tipo||'')) p.atraso += 1;
+    p.he50 += he50Oc(o); p.he100 += he100Oc(o); });
+  const cs = L('colaboradores'), linhas = Object.entries(pc).map(([id,p])=>{ const c = cs.find(x=>x.id===id)||{}, fa = p.falta+p.atest, base = p.pres+fa; return { id, c, ...p, fa, pct: base ? fa/base*100 : null }; })
+    .filter(x=>x.fa || x.just || x.abon || x.afast || x.atraso || x.he50 || x.he100).sort((a,b)=>b.fa-a.fa || b.afast-a.afast || (b.he50+b.he100)-(a.he50+a.he100) || String(a.c.nome).localeCompare(String(b.c.nome)));
+  const mx = Math.max(1, ...linhas.map(x=>x.fa)), v = (n, cor) => n ? `<b style="color:${cor||'inherit'}">${num(n,0)}</b>` : '<span class="s">—</span>';
+  const tot = k => soma(linhas, x=>x[k]);
+  return `<div class="card"><h2>Ocorrências por colaborador <span class="s">· ${linhas.length} colaborador(es) com ocorrência</span></h2>
+    <div class="tabela-wrap" style="max-height:520px;overflow:auto"><table><thead><tr><th>Colaborador</th><th style="min-width:150px">Faltas + atestados (dias)</th><th class="num">Faltas</th><th class="num">Atestados</th><th class="num">Falta justif.</th><th class="num">Abonos</th><th class="num">Afastamento</th><th class="num">Atrasos</th><th class="num">HE 50% (h)</th><th class="num">HE 100% (h)</th><th class="num">% ausência</th></tr></thead>
+    <tbody>${linhas.map(x=>`<tr><td><b>${esc(x.c.nome||nomeColabH(x.id))}</b><div class="s">${esc(x.c.funcao||'')}${x.c.turno?' · '+esc(x.c.turno):''}</div></td>
+      <td>${x.fa?`<div style="display:flex;align-items:center;gap:6px"><div style="flex:1;background:#eef1ef;border-radius:4px;height:10px;min-width:60px"><div style="width:${x.fa/mx*100}%;background:${x.fa>=3?'#b42318':'#d97706'};height:10px;border-radius:4px"></div></div><b>${num(x.fa,0)}</b></div>`:'<span class="s">—</span>'}</td>
+      <td class="num">${v(x.falta,'#b42318')}</td><td class="num">${v(x.atest,'#d97706')}</td><td class="num">${v(x.just)}</td><td class="num">${v(x.abon)}</td><td class="num">${v(x.afast,'#7c3aed')}</td><td class="num">${v(x.atraso)}</td><td class="num">${x.he50?num(x.he50,1):'<span class="s">—</span>'}</td><td class="num">${x.he100?num(x.he100,1):'<span class="s">—</span>'}</td>
+      <td class="num">${x.pct===null||!x.fa?'<span class="s">—</span>':`<span class="tag" style="background:${x.pct>=10?'#fdecea':x.pct>=5?'#fff4e5':'#eef1ef'};color:${x.pct>=10?'#b42318':x.pct>=5?'#b45309':'#5f6b65'}">${num(x.pct,1)}%</span>`}</td></tr>`).join('') || '<tr><td class="vazio" colspan="11">Sem ocorrências no período.</td></tr>'}</tbody>
+    ${linhas.length?`<tfoot><tr><td><b>Total</b></td><td><b>${num(tot('fa'),0)}</b></td><td class="num">${num(tot('falta'),0)}</td><td class="num">${num(tot('atest'),0)}</td><td class="num">${num(tot('just'),0)}</td><td class="num">${num(tot('abon'),0)}</td><td class="num">${num(tot('afast'),0)}</td><td class="num">${num(tot('atraso'),0)}</td><td class="num">${num(tot('he50'),1)}</td><td class="num">${num(tot('he100'),1)}</td><td></td></tr></tfoot>`:''}</table></div>
+    <div class="s" style="margin-top:6px">Ordenado por faltas + atestados. % ausência = (faltas + atestados) ÷ (dias com presença + faltas + atestados) lançados no calendário do RH. Abono, falta justificada e afastamento aparecem só como informação. Barra vermelha: 3 dias ou mais.</div></div>`;
 }
 function painelRH(){
   const fmRH = mesesRH(), r = resumoRH(fmRH);
   const fs = [...new Set([...L('quadro').map(chaveQ), ...r.ativos.map(chaveQ)])].sort();
   const linhasQ = fs.map(ch=>{ const [fn,tu] = ch.split('|'), p=soma(L('quadro').filter(q=>chaveQ(q)===ch),q=>q.previsto), a=r.ativos.filter(c=>chaveQ(c)===ch).length, d=a-p;
     return `<tr><td>${esc(fn)}</td><td>${esc(tu)}</td><td class="num">${num(p,0)}</td><td class="num">${num(a,0)}</td><td class="num">${d===0?tag('completo'):d<0?tag(d,'d'):tag('+'+d,'w')}</td></tr>`; });
-  const porColab = {};
-  r.oc.forEach(o=>{ const p=porColab[o.colabId]=porColab[o.colabId]||{aus:0,faltas:0,he:0}; const h=r.horasOc(o);
-    if(AUSENCIAS.includes(o.tipo)) p.aus+=h; if(o.tipo==='Falta') p.faltas+=(+o.dias||0); p.he += heOc(o); });
-  const linhasC = Object.entries(porColab).sort((a,b)=>(b[1].aus+b[1].he)-(a[1].aus+a[1].he)).map(([id,p])=>`<tr><td>${nomeColabH(id)}</td><td class="num">${num(p.faltas,1)}</td><td class="num">${num(p.aus)}</td><td class="num">${num(p.he)}</td></tr>`);
   return `<div style="display:flex;justify-content:flex-end;margin:0 0 8px">${irBtn('rh','Custo da folha','💰 Custo total da folha')}</div>${filtroMesesRHHTML()}<div class="kpis">${kpi('Efetivo ativo', r.ativos.length, 'previsto: '+num(r.previsto,0))}${kpi('Vagas em aberto', r.vagas, 'funções abaixo do previsto')}
     ${kpi('Absenteísmo', r.abs===null?'—':num(r.abs,1)+'%', r.abs===null?'escolha um mês':num(r.ausH)+' h de ausência'+(fmRH&&fmRH.length>1?` · ${fmRH.length} meses`:''))}${kpi('Faltas', num(r.faltas,1)+' dias')}
     ${kpi('Hora extra 50%', num(r.he50)+' h')}${kpi('Hora extra 100%', num(r.he100)+' h')}</div>
     ${movimentacaoRHHTML()}
     ${graficoVagas(false)}
-    <div class="grid2"><div class="card"><h2>Quadro previsto x efetivo</h2><div class="tabela-wrap"><table><thead><tr><th>Função</th><th>Turno</th><th class="num">Previsto</th><th class="num">Ativos</th><th class="num">Diferença</th></tr></thead><tbody>${linhasQ.join('')||'<tr><td class="vazio" colspan="5">Cadastre o quadro previsto e os colaboradores.</td></tr>'}</tbody></table></div></div>
-    <div class="card"><h2>Ocorrências por colaborador</h2><div class="tabela-wrap"><table><thead><tr><th>Colaborador</th><th class="num">Faltas (dias)</th><th class="num">Ausência (h)</th><th class="num">Hora extra (h)</th></tr></thead><tbody>${linhasC.join('')||'<tr><td class="vazio" colspan="4">Sem ocorrências no período.</td></tr>'}</tbody></table></div></div></div>
+    <div><div class="card"><h2>Quadro previsto x efetivo</h2><div class="tabela-wrap"><table><thead><tr><th>Função</th><th>Turno</th><th class="num">Previsto</th><th class="num">Ativos</th><th class="num">Diferença</th></tr></thead><tbody>${linhasQ.join('')||'<tr><td class="vazio" colspan="5">Cadastre o quadro previsto e os colaboradores.</td></tr>'}</tbody></table></div></div>
+</div>
+    ${ocorrColabRHHTML(r)}
     <p class="info">Absenteísmo = horas de falta, falta justificada, atestado e atraso ÷ (efetivo ativo × ${diasUteis()} dias úteis × ${num(jornada())} h${fmRH&&fmRH.length>1?` × ${fmRH.length} meses`:''}). Dias úteis e jornada são ajustados no cadastro do contrato.</p>`;
 }
 function resumoEquip(){
