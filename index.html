@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '22.5';
+const VERSAO = '22.6';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1484,7 +1484,7 @@ function painelOperacaoAV(){
   const tabOS = `<div class="tabela-wrap" style="max-height:460px;overflow:auto"><table><thead><tr><th>OS</th><th>Lado / turno</th><th>Localização</th><th>Início</th><th>Finalizada</th><th class="num">Dias</th><th class="num">m²</th><th class="num">Equipe</th><th class="num">Homem-hora</th><th class="num">m²/HH</th></tr></thead><tbody>${ord.map(o=>`<tr><td><b>${esc(o.r.numero||'—')}</b></td><td>${esc(o.r.lado||'')}<div class="s">${esc(o.r.turno||'Diurno')}</div></td><td>${esc(o.r.local||'')}</td><td>${o.r.inicio?dataBR(o.r.inicio):'—'}</td><td>${dataBR(dFim(o.r))}</td><td class="num">${o.dias===null||o.dias===undefined?'—':o.dias}</td><td class="num">${num(o.m2,0)}</td><td class="num">${o.semAtv?'<span class="tag n">sem atividade</span>':o.colab||'<span class="tag w">sem nº</span>'}</td><td class="num">${num(o.hh,1)}<div class="s">${hhmm(o.h)}</div></td><td class="num">${o.prod===null?'—':`<b style="color:${prod&&o.prod<prod*0.6?'#b42318':prod&&o.prod>prod*1.4?'#1f6f4a':'inherit'}">${num(o.prod,0)}</b>`}</td></tr>`).join('') || '<tr><td class="vazio" colspan="10">Nenhuma área finalizada no período.</td></tr>'}</tbody></table></div>`;
   const lados = progLado('ladoar') + progLado('ladoterra');
   return filtro + aviso + kp + `<div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(480px,1fr))">
-      <div class="card"><h2>Área roçada por dia – medição ${md.texto}</h2>${svgBarras(diario,{cor:'#2563eb', cor2:'#1f6f4a', media:!dois, fmt:v=>num(v,0)+' m²', fmt2:v=>num(v,0)+' m²', fmtEixo:v=>num(v/1000,0)+' mil', maxRot:16})}${dois?legendaG([['Lado AR','#2563eb'],['Lado Terra','#1f6f4a']]):''}<div class="s">m² das áreas finalizadas em cada dia, de 15 a 14.</div></div>
+      <div class="card"><h2>Área roçada por dia – medição ${md.texto}</h2>${svgBarras(diario,{cor:'#2563eb', cor2:'#1f6f4a', media:!dois, fmt:v=>num(v,0)+' m²', fmt2:v=>num(v,0)+' m²', fmtEixo:v=>num(v/1000,0)+' mil', maxRot:31})}${dois?legendaG([['Lado AR','#2563eb'],['Lado Terra','#1f6f4a']]):''}<div class="s">m² das áreas finalizadas em cada dia, de 15 a 14.</div></div>
       <div class="card"><h2>Evolução por medição – área roçada e produtividade</h2>${svgBarras(mensal,{cor:'#1f6f4a', valores:1, fmt:v=>num(v,0)+' m²', fmtVal:v=>num(v/1000,0)+' mil', fmtEixo:v=>num(v/1000,0)+' mil', sub:p=>p.p===null?'—':num(p.p,0)+' m²/HH', corSub:'#2563eb'})}<div class="s">Barras: m² roçados em cada medição (15 a 14). Embaixo, em azul: produtividade (m² por homem-hora).</div></div>
     </div>${comp2}
     <div class="card"><h2>Produção por lado e turno <span class="s">· ${per}</span></h2>${tabLT}<div class="s" style="margin-top:6px">Homem-hora = horas de serviço dentro da escala do turno × número de colaboradores da atividade. Área roçada = m² das <b>baixas</b> do Lado AR / Lado Terra (áreas Executadas no período). Produtividade = esses m² ÷ homem-hora lançado nas Atividades diárias da mesma área.</div></div>
@@ -5094,7 +5094,7 @@ function painelGeralABV(){
       ${k('Produtividade', C.prod===null?'—':num(C.prod,0)+' m²/HH', 'm² por homem-hora', C.prod||0, A?.C.prod)}${k('Homem-hora', num(C.hhP,1)+' HH', C.diasTrab+' dia(s) com atividade · '+C.atvP.length+' atividade(s)', C.hhP, A?.C.hhP)}</div>
     ${D.ciclo.length?`<div class="grid2" style="margin:10px 0">${D.ciclo.map(cardLado).join('')}</div>`:''}
     <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(440px,1fr))">
-      <div><h3 style="margin:6px 0">Área roçada por dia</h3>${svgBarras(diario,{cor:'#2563eb', cor2:'#1f6f4a', fmt:v=>num(v,0)+' m²', fmt2:v=>num(v,0)+' m²', fmtEixo:v=>num(v/1000,0)+' mil', maxRot:16})}${legendaG([['Lado AR','#2563eb'],['Lado Terra','#1f6f4a']])}</div>
+      <div><h3 style="margin:6px 0">Área roçada por dia</h3>${svgBarras(diario,{cor:'#2563eb', cor2:'#1f6f4a', fmt:v=>num(v,0)+' m²', fmt2:v=>num(v,0)+' m²', fmtEixo:v=>num(v/1000,0)+' mil', maxRot:31})}${legendaG([['Lado AR','#2563eb'],['Lado Terra','#1f6f4a']])}</div>
       <div><h3 style="margin:6px 0">Evolução por medição</h3>${svgBarras(evol,{cor:'#1f6f4a', valores:1, fmt:v=>num(v,0)+' m²', fmtVal:v=>num(v/1000,0)+' mil', fmtEixo:v=>num(v/1000,0)+' mil', sub:p=>p.p===null?'—':num(p.p,0)+' m²/HH', corSub:'#2563eb'})}<div class="s">Barras: m² roçados por medição. Em azul: produtividade (m²/HH).</div></div></div>`);
   // ---------- 2. Combustível e insumos
   const litDia = (l, d) => soma(l.filter(r=>String(r.data).slice(0,10)===d), r=>r.litros);
