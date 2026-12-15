@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '23.8';
+const VERSAO = '23.9';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -2713,13 +2713,12 @@ function graficosChamadosHTML(D){
   const fx = [['No mesmo dia',d=>d===0],['1 a 3 dias',d=>d>=1&&d<=3],['4 a 7 dias',d=>d>=4&&d<=7],['8 a 15 dias',d=>d>=8&&d<=15],['Mais de 15 dias',d=>d>15]], cores = ['#15803d','#65a30d','#ca8a04','#d97706','#dc2626'];
   const dF = D.concl.map(r=>diasCham(r.abertura, r.conclusao)).filter(v=>v!==null), tempo = fx.map(([n,f],i)=>[n, dF.filter(f).length, cores[i]]);
   // 4) por tipo de serviço e por local (período)
-  const porTipo = agrupa(l, r=>r.tipo||'—', ()=>1).slice(0,8), porLocal = agrupa(l, r=>String(r.local||'—').split(' – ')[0], ()=>1).slice(0,8);
+  const porTipo = agrupa(l, r=>r.tipo||'—', ()=>1).slice(0,8);
   return `<div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(420px,1fr))">
     <div class="card"><h2>Emitidos × fechados por mês</h2>${svgBarras(evol,{cor:'#2563eb', cor2:'#15803d', valores:1})}${legendaG([['Emitidos','#2563eb'],['Fechados','#15803d']])}</div>
     <div class="card"><h2>Situação dos chamados <span class="s">· emitidos no período (${tot})</span></h2>${sit}
       <h3 style="margin:14px 0 6px">Tempo para fechar <span class="s">· ${dF.length} fechado(s)${D.pctPrazo===null?'':` · ${num(D.pctPrazo,0)}% dentro do vencimento`}</span></h3>${barH(tempo,'#15803d')}</div>
-    <div class="card"><h2>Por tipo de serviço</h2>${barH(porTipo,'#0e7490')}</div>
-    <div class="card"><h2>Por local / área <span class="s">· os mais recorrentes</span></h2>${barH(porLocal,'#7c3aed')}</div></div>`;
+    <div class="card"><h2>Por tipo de serviço</h2>${barH(porTipo,'#0e7490')}</div></div>`;
 }
 function alertaChamadosHTML(D){
   const hj = hoje(), lim = addDias(hj, 3), venc = D.abertos.filter(r=>statusCham(r)!=='Atrasado' && r.prazo && dCham(r.prazo) <= lim);
