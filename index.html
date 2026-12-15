@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '23.3';
+const VERSAO = '23.4';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -735,10 +735,12 @@ const ENT = {
       {k:'equipId',l:'Veículo / equipamento',t:'ref',ent:'equipamentos',filtro:ativoEquip,se:o=>o.destino===DESTINOS_POSTO[1]},{k:'colabId',l:'Quem abasteceu',t:'ref',ent:'colaboradores',filtro:ativoColab},
       {k:'combustivel',l:'Combustível',t:'select',op:OPT_COMB},{k:'litros',l:'Litros',t:'number',step:'0.01',req:1},{k:'valorLitro',l:'Valor por litro (R$)',t:'moeda'},
       {k:'nota',l:'Nº do cupom fiscal'},{k:'km',l:'Km / horímetro do veículo',t:'number',step:'0.1',se:o=>o.destino===DESTINOS_POSTO[1]},{k:'obs',l:'Observação',t:'textarea'}],
-    validar:o=>o.destino===DESTINOS_POSTO[1] && !o.equipId ? 'Informe o veículo abastecido.' : '',
+    validar:o=>{ if(o.destino===DESTINOS_POSTO[1] && !o.equipId) return 'Informe o veículo abastecido.'; const p = kmSuspeito(o);
+      return p && !confirm(`Atenção ao km / horímetro informado (${num(+o.km,1)}):\n\n${p}\n\nConfira o valor (use vírgula para a casa decimal, ex.: 1.266,5). Clique em OK para salvar assim mesmo ou Cancelar para corrigir.`) ? 'Corrija o km / horímetro e salve de novo.' : ''; },
     cols:[col('Data',r=>dataBR(r.data)),col('Turno',r=>r.turno||'—'),col('Posto',r=>r.posto),col('Destino',r=>(r.destino||DESTINOS_POSTO[0])===DESTINOS_POSTO[0]?'Estoque (galões)':'Veículo: '+nomeEquip(r.equipId)),col('Quem abasteceu',r=>r.colabId?nomeColab(r.colabId):''),col('Combustível',r=>r.combustivel),
       col('Litros',r=>num(r.litros),{n:1,tot:l=>num(soma(l,r=>r.litros))}),col('R$/L',r=>r.valorLitro?brl(r.valorLitro):'—',{n:1}),
       col('Total R$',r=>(+r.litros*+r.valorLitro)?brl(+r.litros*+r.valorLitro):'—',{n:1,tot:l=>brl(soma(l,r=>(+r.litros||0)*(+r.valorLitro||0)))}),
+      col('Km / horímetro',r=>{ if(!+r.km) return ''; const p = kmSuspeito(r); return p ? `<span style="color:#b42318;font-weight:600" title="${esc(p)}">⚠️ ${num(+r.km,1)}</span>` : num(+r.km,1); },{n:1,html:1}),
       col('Nº cupom',r=>r.nota),col('Cupom fiscal',r=>celCupom(r),{html:1})] },
 
   receitas: { nome:'lançamento de receita', data:'competencia', manter:['nfArq','bmArq'], ordem:(a,b)=>String(b.competencia).localeCompare(String(a.competencia)), campos:[
@@ -1421,6 +1423,16 @@ function painelCombustivelBase(){
 }
 // ===== Operação → Painel (ABV): detalhamento da medição – combustível (roçadeiras + posto), indicadores, gráficos e resumo por colaborador =====
 const TIPOS_SEM_COMB = /arraste/i;   // roçadeira de arraste não consome combustível (é puxada pelo trator)
+// Km / horímetro do abastecimento no posto: compara com o lançamento anterior do mesmo veículo
+function kmSuspeito(o){
+  const km = +o.km; if(!km || !o.equipId) return '';
+  const outros = L('abastposto').filter(r=>r.equipId===o.equipId && r.id!==o.id && +r.km).sort((a,b)=>String(a.data).localeCompare(String(b.data)) || (+a.km)-(+b.km));
+  const ant = outros.filter(r=>String(r.data) <= String(o.data)).pop(), dep = outros.find(r=>String(r.data) > String(o.data));
+  if(ant && km < +ant.km) return `Menor que o lançamento anterior: ${num(+ant.km,1)} em ${dataBR(ant.data)}.`;
+  if(ant && km > +ant.km*1.5 && km-(+ant.km) > 100) return `Muito acima do lançamento anterior: ${num(+ant.km,1)} em ${dataBR(ant.data)}${km/10 >= +ant.km && (!dep || km/10 <= +dep.km) ? ` – talvez falte a vírgula (${num(km/10,1)})` : ''}.`;
+  if(dep && km > +dep.km) return `Maior que o lançamento seguinte: ${num(+dep.km,1)} em ${dataBR(dep.data)}.`;
+  return '';
+}
 const ehEstoqueGalao = r => !r.equipId && /estoque|gal[aã]o/i.test(r.destino||'');
 function medOpAV(){
   const meds = medicoesAV(); if(est.opMed && meds.some(m=>m.m===est.opMed)) return est.opMed;
