@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '22.1';
+const VERSAO = '22.2';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -3679,7 +3679,15 @@ async function sincronizarLA(o, ant){
   if(o.osArea && o.osArea!=='outro') msgs.push(await recalcularLA(o.osArea, o.data, tirouFinal, o.dataFim));
   const m = msgs.filter(Boolean); return m.length ? 'Salvo! '+m.join(' ') : '';
 }
-function filtroAtv(){ return est.atv ||= { de:(cicloAtualLA('ladoterra')||cicloAtualLA('ladoar')||'').split('|')[0] || addDias(hoje(),-1), ate:hoje(), turno:'', lado:'Lado Terra' }; }
+// Período padrão do relatório: início do ciclo atual até hoje. Enquanto o usuário não mexer nas datas, ele acompanha a virada do dia e do ciclo
+// (antes, com a tela aberta desde o dia anterior, o "Até" ficava parado na véspera e as atividades do dia não entravam no PDF).
+const deCicloAtv = () => (cicloAtualLA('ladoterra')||cicloAtualLA('ladoar')||'').split('|')[0] || addDias(hoje(),-1);
+function filtroAtv(){
+  const F = est.atv ||= { de:deCicloAtv(), ate:hoje(), turno:'', lado:'Lado Terra', deAuto:1, ateAuto:1 };
+  if(F.ateAuto && F.ate !== hoje()) F.ate = hoje();
+  if(F.deAuto){ const d = deCicloAtv(); if(F.de !== d) F.de = d; }
+  return F;
+}
 const ordemAtv = r => `${r.data}|${r.turno==='Noturno' && (r.hIni||'') < '12:00' ? '1' : '0'}${r.hIni||''}`;
 function atividadesRel(){
   const F = filtroAtv();
@@ -3778,13 +3786,14 @@ function telaAtividades(){
 function prepAtividades(){
   prepararForm('atividades');
   const F = filtroAtv();
-  [['atvDe','de'],['atvAte','ate'],['atvTurno','turno'],['atvLado','lado']].forEach(([id,k])=>$('#'+id)?.addEventListener('change', e=>{ F[k] = e.target.value; renderTudo(); }));
+  [['atvDe','de'],['atvAte','ate'],['atvTurno','turno'],['atvLado','lado']].forEach(([id,k])=>$('#'+id)?.addEventListener('change', e=>{ F[k] = e.target.value; if(k==='de') F.deAuto = 0; if(k==='ate') F.ateAuto = 0; renderTudo(); }));
   $('#atvPDF')?.addEventListener('click', ()=>gerarPdfAtv());
   $('#atvDia')?.addEventListener('change', e=>{ est.atvDia = e.target.value || hoje(); renderTudo(); });
   $('#atvPDFDia')?.addEventListener('click', async ()=>{ const d = est.atvDia || hoje(), bk = { de:F.de, ate:F.ate }; F.de = d; F.ate = d;
-    if(!atividadesRel().length && !confirm(`Nenhuma atividade lançada em ${dataBR(d)}${F.lado?' no '+F.lado:''}.\n\nGerar o PDF mesmo assim (só com a situação das áreas do ciclo)?`)){ Object.assign(F, bk); return; }
+    const outras = L('atividades').filter(r=>r.data<=d && (r.dataFim||r.data)>=d).length - atividadesRel().length;
+    if(!atividadesRel().length && !confirm(`Nenhuma atividade lançada em ${dataBR(d)}${F.lado?' no '+F.lado:''}${F.turno?' no turno '+F.turno:''}.${outras>0?`\n\nAtenção: há ${outras} atividade(s) neste dia em outro lado/turno. Troque o filtro "Lado" (ou "Turno") para incluí-las.`:''}\n\nGerar o PDF mesmo assim (só com a situação das áreas do ciclo)?`)){ Object.assign(F, bk); return; }
     try{ await gerarPdfAtv(true); } finally { Object.assign(F, bk); } });
-  $('#atvCiclo')?.addEventListener('change', e=>{ const c = e.target.value, [i, f] = c.split('|'); est.cicloLA ||= {}; ['ladoar','ladoterra'].forEach(k=>{ if(ciclosLA(k).includes(c)) est.cicloLA[k] = c; }); F.de = i; F.ate = f < hoje() ? f : hoje(); renderTudo(); });
+  $('#atvCiclo')?.addEventListener('change', e=>{ const c = e.target.value, [i, f] = c.split('|'); est.cicloLA ||= {}; ['ladoar','ladoterra'].forEach(k=>{ if(ciclosLA(k).includes(c)) est.cicloLA[k] = c; }); F.de = i; F.ate = f < hoje() ? f : hoje(); F.deAuto = 0; F.ateAuto = f >= hoje() ? 1 : 0; renderTudo(); });
   $('#atvStLA')?.addEventListener('change', e=>{ est.atvStLA = e.target.value; renderTudo(); });
   document.querySelectorAll('[data-lancaros]').forEach(b=>b.addEventListener('click', ()=>{
     const f = $('#form_atividades'); if(!f) return; limparForm('atividades');
