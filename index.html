@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '24.0';
+const VERSAO = '24.1';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -3116,7 +3116,7 @@ function ocorrColabRHHTML(r){
     if(o.tipo==='Presença') p.pres += 1; else if(o.tipo==='Atestado' || o.atestado==='Sim') p.atest += d; else if(o.tipo==='Falta') p.falta += d; else if(o.tipo==='Falta justificada') p.just += d;
     else if(o.tipo==='Abonado') p.abon += d; else if(/Afast|Doen|Acidente/.test(o.tipo||'')) p.afast += d; else if(/Atraso/.test(o.tipo||'')) p.atraso += 1;
     p.he50 += he50Oc(o); p.he100 += he100Oc(o); });
-  const cs = L('colaboradores'), linhas = Object.entries(pc).map(([id,p])=>{ const c = cs.find(x=>x.id===id)||{}, fa = p.falta+p.atest, base = p.pres+fa; return { id, c, ...p, fa, pct: base ? fa/base*100 : null }; })
+  const nm = (mesesRH()||[]).length || 1, du = diasUteis()*nm, cs = L('colaboradores'), linhas = Object.entries(pc).map(([id,p])=>{ const c = cs.find(x=>x.id===id)||{}, fa = p.falta+p.atest; return { id, c, ...p, fa, pct: du ? fa/du*100 : null }; })
     .filter(x=>x.fa || x.just || x.abon || x.afast || x.atraso || x.he50 || x.he100).sort((a,b)=>b.fa-a.fa || b.afast-a.afast || (b.he50+b.he100)-(a.he50+a.he100) || String(a.c.nome).localeCompare(String(b.c.nome)));
   const mx = Math.max(1, ...linhas.map(x=>x.fa)), v = (n, cor) => n ? `<b style="color:${cor||'inherit'}">${num(n,0)}</b>` : '<span class="s">—</span>';
   const tot = k => soma(linhas, x=>x[k]);
@@ -3127,7 +3127,7 @@ function ocorrColabRHHTML(r){
       <td class="num">${v(x.falta,'#b42318')}</td><td class="num">${v(x.atest,'#d97706')}</td><td class="num">${v(x.just)}</td><td class="num">${v(x.abon)}</td><td class="num">${v(x.afast,'#7c3aed')}</td><td class="num">${v(x.atraso)}</td><td class="num">${x.he50?num(x.he50,1):'<span class="s">—</span>'}</td><td class="num">${x.he100?num(x.he100,1):'<span class="s">—</span>'}</td>
       <td class="num">${x.pct===null||!x.fa?'<span class="s">—</span>':`<span class="tag" style="background:${x.pct>=10?'#fdecea':x.pct>=5?'#fff4e5':'#eef1ef'};color:${x.pct>=10?'#b42318':x.pct>=5?'#b45309':'#5f6b65'}">${num(x.pct,1)}%</span>`}</td></tr>`).join('') || '<tr><td class="vazio" colspan="11">Sem ocorrências no período.</td></tr>'}</tbody>
     ${linhas.length?`<tfoot><tr><td><b>Total</b></td><td><b>${num(tot('fa'),0)}</b></td><td class="num">${num(tot('falta'),0)}</td><td class="num">${num(tot('atest'),0)}</td><td class="num">${num(tot('just'),0)}</td><td class="num">${num(tot('abon'),0)}</td><td class="num">${num(tot('afast'),0)}</td><td class="num">${num(tot('atraso'),0)}</td><td class="num">${num(tot('he50'),1)}</td><td class="num">${num(tot('he100'),1)}</td><td></td></tr></tfoot>`:''}</table></div>
-    <div class="s" style="margin-top:6px">Ordenado por faltas + atestados. % ausência = (faltas + atestados) ÷ (dias com presença + faltas + atestados) lançados no calendário do RH. Abono, falta justificada e afastamento aparecem só como informação. Barra vermelha: 3 dias ou mais.</div></div>`;
+    <div class="s" style="margin-top:6px">Ordenado por faltas + atestados. % ausência = (faltas + atestados) ÷ ${du} dias úteis do período (${diasUteis()} por mês). Abono, falta justificada e afastamento aparecem só como informação. Barra vermelha: 3 dias ou mais.</div></div>`;
 }
 function painelRH(){
   const fmRH = mesesRH(), r = resumoRH(fmRH);
