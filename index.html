@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '22.7';
+const VERSAO = '22.8';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1398,7 +1398,7 @@ function resumoCombustivel(cid){
   return { ab, ny, os, lit, custo, roc:porTipo('Roçadeira'), tra:porTipo('Trator'), giro:porTipo('Giro Zero'), arrS:porTipo('Roçadeira de Arraste – Simples')+porTipo('Roçadeira de Arraste'), arrD:porTipo('Roçadeira de Arraste – Dupla'), arrH:porTipo('Roçadeira de Arraste – Hidráulica'), moto:porTipo('Motociclo'), cam:porTipo('Caminhão'), nylon:soma(ny,r=>r.nylon), faca:soma(ny,r=>r.faca), horas, hh };
 }
 function painelCombustivel(){
-  if(!ehGuiado() && opsDoContrato().includes('av')) return painelOperacaoAV() + `<details class="card" ${est.painelColab||est.opDet?'open':''} id="opDet"><summary style="cursor:pointer;font-weight:600">⛽ Combustível, nylon e faca por equipamento e por colaborador (detalhamento)</summary><div style="margin-top:10px">${painelCombustivelBase()}</div></details>`;
+  if(!ehGuiado() && opsDoContrato().includes('av')) return painelOperacaoAV() + detalheOperacaoAV();
   return painelCombustivelBase();
 }
 function painelCombustivelBase(){
@@ -1418,6 +1418,76 @@ function painelCombustivelBase(){
     ${graficosOperacao(r, cid)}
     <div class="grid2"><div class="card"><h2>Combustível por equipamento</h2><div class="tabela-wrap">${tabelaBarras(['Equipamento','Litros'], agrupa(r.ab,a=>nomeEquip(a.equipId),a=>a.litros), v=>num(v)+' L')}</div></div>
     <div class="card"><h2>Combustível por colaborador</h2><div class="tabela-wrap">${tabelaBarras(['Colaborador','Litros'], agrupa(r.ab,a=>nomeColab(a.colabId),a=>a.litros), v=>num(v)+' L')}</div></div></div>` + tabColab;
+}
+// ===== Operação → Painel (ABV): detalhamento da medição – combustível (roçadeiras + posto), indicadores, gráficos e resumo por colaborador =====
+const TIPOS_SEM_COMB = /arraste/i;   // roçadeira de arraste não consome combustível (é puxada pelo trator)
+const ehEstoqueGalao = r => !r.equipId && /estoque|gal[aã]o/i.test(r.destino||'');
+function medOpAV(){
+  const meds = medicoesAV(); if(est.opMed && meds.some(m=>m.m===est.opMed)) return est.opMed;
+  // padrão: a medição do cronograma em que se está apontando (ciclo do Lado AR / Lado Terra escolhido ou atual)
+  const c = cicloAtualLA('ladoar') || cicloAtualLA('ladoterra'), f = c ? c.split('|')[1] : '';
+  return (f && meds.find(m=>m.fim===f)?.m) || meds[0]?.m || medicaoAtual();
+}
+function combMedicaoAV(md){
+  const no = d => { d = String(d||'').slice(0,10); return d >= md.ini && d <= md.fim; };
+  const roc = L('abastecimentos').filter(r=>no(r.data) && !TIPOS_SEM_COMB.test(tipoEquip(equip(r.equipId))||''));
+  const posto = L('abastposto').filter(r=>no(r.data)), pEq = posto.filter(r=>r.equipId && !TIPOS_SEM_COMB.test(tipoEquip(equip(r.equipId))||'')), galao = posto.filter(ehEstoqueGalao);
+  const lin = [...roc.map(r=>({ ...r, fonte:'roc' })), ...pEq.map(r=>({ ...r, fonte:'posto' }))];
+  const tipo = r => tipoEquip(equip(r.equipId)) || 'Sem tipo', custo = r => (+r.litros||0)*(+r.valorLitro||0);
+  return { roc, posto, pEq, galao, lin, tipo, custo, lit: soma(lin, r=>r.litros), custoT: soma(lin, custo), porTipo: agrupa(lin, tipo, r=>r.litros), litGalao: soma(galao, r=>r.litros) };
+}
+function detalheOperacaoAV(){
+  const md = medicaoDe(medOpAV()), C = calcOpAV(md.ini, md.fim), K = combMedicaoAV(md), m2 = C.m2, por1k = v => m2 ? v/m2*1000 : null;
+  const no = d => { d = String(d||'').slice(0,10); return d >= md.ini && d <= md.fim; };
+  const lt = t => soma(K.lin.filter(r=>K.tipo(r)===t), r=>r.litros);
+  // --- combustível na medição
+  const cores = { 'Roçadeira':'#1f6f4a', 'Trator':'#2563eb', 'Giro Zero':'#7c3aed', 'Caminhão':'#d97706', 'Motociclo':'#0e7490', 'Torre de Iluminação':'#9aa5a0' };
+  const kComb = `<div class="kpis">${kpi('Combustível total', num(K.lit)+' L', K.custoT?brl(K.custoT):'sem valor informado')}${K.porTipo.map(([t,v])=>kpi(t==='Roçadeira'?'Roçadeiras costais':t==='Trator'?'Tratores':t, num(v)+' L', t==='Roçadeira'?'abastecimento de equipamento':'abastecido no posto')).join('')}</div>
+    <p class="info" style="margin:6px 0 0">Roçadeiras: lançamentos de <b>abastecimento de equipamento</b>. Tratores, giro zero e demais: <b>abastecimento no posto</b> com o equipamento informado. A <b>roçadeira de arraste</b> não entra (não consome combustível, é puxada pelo trator).${K.litGalao?` A gasolina comprada no posto para os galões (${num(K.litGalao)} L) não é somada de novo – ela já aparece no consumo das roçadeiras.`:''}</p>`;
+  // --- indicadores gerenciais
+  const comPreco = K.lin.filter(r=>+r.valorLitro), precoMed = soma(comPreco,r=>r.litros) ? soma(comPreco,K.custo)/soma(comPreco,r=>r.litros) : null;
+  const nRoc = new Set(K.roc.map(r=>r.equipId)).size, ny = L('nylon').filter(r=>no(r.data)), nylon = soma(ny, r=>r.nylon), facas = soma(ny, r=>r.faca);
+  const imp = L('improdutividade').filter(r=>no(r.data)), dImp = new Set(imp.map(r=>r.data)).size, dChuva = new Set(imp.filter(r=>r.motivo==='Mau tempo / chuva').map(r=>r.data)).size, dEq = new Set(imp.filter(motivoEquip).map(r=>r.data)).size;
+  const sal = (()=>{ const mv = movEstoque().filter(m=>m.comb==='Gasolina'); return mv.length ? soma(mv,m=>m.q) : null; })();
+  const ind = `<div class="kpis">
+    ${kpi('Combustível por 1.000 m²', por1k(K.lit)===null?'—':num(por1k(K.lit),2)+' L', m2?`${num(m2,0)} m² roçados na medição`:'sem área roçada')}
+    ${kpi('Custo do combustível por 1.000 m²', K.custoT&&m2?brl(K.custoT/m2*1000):'—', precoMed?'litro médio '+brl(precoMed):'')}
+    ${kpi('Tratores + giro zero por 1.000 m²', por1k(lt('Trator')+lt('Giro Zero'))===null?'—':num(por1k(lt('Trator')+lt('Giro Zero')),2)+' L', `${num(lt('Trator')+lt('Giro Zero'))} L no período`)}
+    ${kpi('Roçadeiras por 1.000 m²', por1k(lt('Roçadeira'))===null?'—':num(por1k(lt('Roçadeira')),2)+' L', nRoc?`${nRoc} roçadeira(s) · média ${num(lt('Roçadeira')/nRoc)} L cada`:'')}
+    ${kpi('Nylon por 1.000 m²', por1k(nylon)===null?'—':num(por1k(nylon),2), `${num(nylon)} de nylon · ${num(facas,0)} faca(s) no período`)}
+    ${kpi('Dias com parada', `<span style="color:${dImp?'#b42318':'inherit'}">${dImp}</span>`, `${hhmm(soma(imp,horasImp))} parados · ${dChuva} por chuva · ${dEq} por equipamento`)}
+    ${sal===null?'':kpi('Saldo de gasolina (galões)', `<span style="color:${sal<0?'#b42318':'inherit'}">${num(sal)} L</span>`, 'estoque das roçadeiras hoje')}</div>`;
+  // --- gráficos (só o necessário): litros por dia por tipo e paradas por motivo
+  const dias = []; for(let d = md.ini; d <= md.fim; d = addDias(d,1)) dias.push(d);
+  const tiposG = K.porTipo.map(x=>x[0]), litDia = dias.map(d=>{ const l = K.lin.filter(r=>String(r.data).slice(0,10)===d); return { d, por: tiposG.map(t=>soma(l.filter(r=>K.tipo(r)===t), r=>r.litros)) }; });
+  const W = 760, H = 250, pl = 46, pr = 10, pt = 18, pb = 28, iw = W-pl-pr, ih = H-pt-pb, bw = iw/Math.max(1,dias.length), mx = Math.max(1, ...litDia.map(x=>soma(x.por,v=>v))) * 1.12, y = v => pt + ih - v/mx*ih;
+  let g = [0,.5,1].map(f=>`<line x1="${pl}" x2="${W-pr}" y1="${y(mx/1.12*f)}" y2="${y(mx/1.12*f)}" stroke="#e6e9e7"/><text x="${pl-6}" y="${y(mx/1.12*f)+4}" text-anchor="end" font-size="10.5" fill="#6b7570">${num(mx/1.12*f,0)} L</text>`).join('');
+  litDia.forEach((x,i)=>{ let base = 0; const bx = pl + i*bw + bw*.15, w = bw*.7, dw = new Date(x.d+'T12:00:00').getDay();
+    if(dw===0||dw===6) g = `<rect x="${pl+i*bw}" y="${pt}" width="${bw}" height="${ih}" fill="#f3f4f6"/>` + g;
+    x.por.forEach((v,j)=>{ if(!v) return; g += `<rect x="${bx}" y="${y(base+v)}" width="${w}" height="${y(base)-y(base+v)}" fill="${cores[tiposG[j]]||'#64748b'}"><title>${dataBR(x.d)} – ${tiposG[j]}: ${num(v)} L</title></rect>`; base += v; });
+    if(base) g += `<text x="${bx+w/2}" y="${y(base)-3}" text-anchor="middle" font-size="9" fill="#1d2420">${num(base,0)}</text>`;
+    if(i%2===0) g += `<text x="${bx+w/2}" y="${H-8}" text-anchor="middle" font-size="10.5" fill="#4b5550">${dataBR(x.d).slice(0,5)}</text>`; });
+  const gComb = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">${g}</svg>${legendaG(tiposG.map(t=>[t==='Roçadeira'?'Roçadeiras costais':t, cores[t]||'#64748b']))}`;
+  const motivos = agrupa(imp, r=>r.motivo||'—', horasImp), mxM = Math.max(1e-9, ...motivos.map(x=>x[1]));
+  const gImp = motivos.length ? `<div style="display:grid;gap:6px">${motivos.map(([n,v])=>`<div style="display:grid;grid-template-columns:minmax(140px,36%) 1fr auto;gap:8px;align-items:center;font-size:13px"><span>${esc(n)}</span><div style="background:#eef1ef;border-radius:4px;height:12px"><div style="width:${v/mxM*100}%;background:#b42318;height:12px;border-radius:4px"></div></div><b>${hhmm(v)}</b></div>`).join('')}</div>` : '<p class="s" style="margin:0">Nenhuma parada lançada na medição.</p>';
+  // --- combustível por equipamento (roçadeiras + posto)
+  const porEq = agrupa(K.lin, r=>nomeEquip(r.equipId)+' · '+K.tipo(r), r=>r.litros);
+  // --- resumo por colaborador: só operadores de roçadeira e jardineiros operadores
+  const FUNC_RES = /operador de ro[çc]adeira|jardineiro operador/i;
+  const cs = L('colaboradores').filter(c=>FUNC_RES.test(c.funcao||'') && (ativoColab(c) || K.roc.some(a=>a.colabId===c.id) || ny.some(n=>n.colabId===c.id)));
+  const linhas = cs.map(c=>{ const ab = K.roc.filter(a=>a.colabId===c.id), n = ny.filter(x=>x.colabId===c.id); return { c, nab:ab.length, lit:soma(ab,a=>a.litros), eqs:new Set(ab.map(a=>a.equipId)).size, nylon:soma(n,x=>x.nylon), faca:soma(n,x=>x.faca) }; })
+    .sort((a,b)=>b.lit-a.lit || String(a.c.nome).localeCompare(String(b.c.nome)));
+  const tabColab = `<div class="tabela-wrap"><table><thead><tr><th>Colaborador</th><th>Função</th><th>Turno</th><th class="num">Abastecimentos</th><th class="num">Litros</th><th class="num">Roçadeiras usadas</th><th class="num">Nylon</th><th class="num">Faca</th></tr></thead>
+    <tbody>${linhas.map(l=>`<tr><td><b>${esc(l.c.nome)}</b></td><td>${esc(l.c.funcao||'')}</td><td>${esc(l.c.turno||'Diurno')}</td><td class="num">${l.nab||'—'}</td><td class="num">${l.lit?num(l.lit)+' L':'—'}</td><td class="num">${l.eqs||'—'}</td><td class="num">${l.nylon?num(l.nylon):'—'}</td><td class="num">${l.faca?num(l.faca,0):'—'}</td></tr>`).join('') || '<tr><td class="vazio" colspan="8">Nenhum operador de roçadeira ou jardineiro operador.</td></tr>'}</tbody>
+    <tfoot><tr><td><b>Total (${linhas.length})</b></td><td></td><td></td><td class="num">${soma(linhas,l=>l.nab)}</td><td class="num">${num(soma(linhas,l=>l.lit))} L</td><td></td><td class="num">${num(soma(linhas,l=>l.nylon))}</td><td class="num">${num(soma(linhas,l=>l.faca),0)}</td></tr></tfoot></table></div>`;
+  const per = `<span class="s">· medição ${md.texto}</span>`;
+  return `<div class="card"><h2>⛽ Combustível na medição ${per}</h2>${kComb}</div>
+    <div class="card"><h2>📊 Indicadores gerenciais ${per}</h2>${ind}</div>
+    <div class="card"><h2>Litros por dia, por tipo de equipamento ${per}</h2>${gComb}</div>
+    <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(440px,1fr))">
+      <div class="card"><h2>Combustível por equipamento ${per}</h2><div class="tabela-wrap" style="max-height:420px;overflow:auto">${tabelaBarras(['Equipamento','Litros'], porEq, v=>num(v)+' L')}</div></div>
+      <div class="card"><h2>Horas paradas por motivo ${per}</h2>${gImp}</div></div>
+    <div class="card"><h2>👷 Resumo por colaborador ${per}</h2><p class="info" style="margin:0 0 6px">Somente <b>operadores de roçadeira</b> e <b>jardineiros operadores</b>: abastecimentos de roçadeira e nylon/faca lançados em nome de cada um na medição.</p>${tabColab}</div>`;
 }
 // ===== Operação → Painel (áreas verdes): produção da roçada – m², homem-hora e produtividade =====
 // Indicadores da operação num período (ini–fim), por lado e turno
@@ -1441,7 +1511,7 @@ function calcOpAV(ini, fim, fL, fT){
   return { ini, fim, porOS, m2, comp, prod, atvP, hhP, hP, diasTrab, semQtd, litPosto, custoPosto, litRoc, nylon, facas, imp, hImp, hhAtv, dFim };
 }
 function painelOperacaoAV(){
-  const meds = medicoesAV(), mAt = medicaoAtual(), mSel = est.opMed && meds.some(m=>m.m===est.opMed) ? est.opMed : (meds[0]?.m || mAt), md = medicaoDe(mSel);
+  const meds = medicoesAV(), mSel = medOpAV(), md = medicaoDe(mSel);
   const fL = est.opLado||'', fT = est.opTurno||'', fimEf = md.fim < hoje() ? md.fim : hoje();
   const C = calcOpAV(md.ini, md.fim, fL, fT), ant = medicaoDe((()=>{ const [y,m] = mSel.split('-').map(Number), d = new Date(y, m-2, 1); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`; })());
   const P = ant.fim >= inicioContratoAV() ? calcOpAV(ant.ini, ant.fim, fL, fT) : null;
@@ -1481,15 +1551,23 @@ function painelOperacaoAV(){
   const tabLT = `<div class="tabela-wrap"><table><thead><tr><th>Lado</th><th>Turno</th><th class="num">Áreas</th><th class="num">m² roçados</th><th class="num">Homem-hora</th><th>Produtividade (m²/HH)</th></tr></thead><tbody>${grupos.map(g=>`<tr><td><b>${g.l}</b></td><td>${g.t==='Noturno'?'🌙':'☀️'} ${g.t}</td><td class="num">${g.n}</td><td class="num">${num(g.m2,0)}</td><td class="num">${num(g.hh,1)}</td><td>${g.prod===null?'<span class="s">—</span>':`<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;background:#eef1ef;border-radius:4px;height:10px"><div style="width:${g.prod/maxP*100}%;background:#1f6f4a;height:10px;border-radius:4px"></div></div><b>${num(g.prod,0)}</b></div>`}</td></tr>`).join('')}</tbody></table></div>`;
   // tabela: áreas finalizadas
   const ord = [...porOS].sort((a,b)=>String(dFim(b.r)).localeCompare(String(dFim(a.r))) || b.m2-a.m2);
-  const tabOS = `<div class="tabela-wrap" style="max-height:460px;overflow:auto"><table><thead><tr><th>OS</th><th>Lado / turno</th><th>Localização</th><th>Início</th><th>Finalizada</th><th class="num">Dias</th><th class="num">m²</th><th class="num">Equipe</th><th class="num">Homem-hora</th><th class="num">m²/HH</th></tr></thead><tbody>${ord.map(o=>`<tr><td><b>${esc(o.r.numero||'—')}</b></td><td>${esc(o.r.lado||'')}<div class="s">${esc(o.r.turno||'Diurno')}</div></td><td>${esc(o.r.local||'')}</td><td>${o.r.inicio?dataBR(o.r.inicio):'—'}</td><td>${dataBR(dFim(o.r))}</td><td class="num">${o.dias===null||o.dias===undefined?'—':o.dias}</td><td class="num">${num(o.m2,0)}</td><td class="num">${o.semAtv?'<span class="tag n">sem atividade</span>':o.colab||'<span class="tag w">sem nº</span>'}</td><td class="num">${num(o.hh,1)}<div class="s">${hhmm(o.h)}</div></td><td class="num">${o.prod===null?'—':`<b style="color:${prod&&o.prod<prod*0.6?'#b42318':prod&&o.prod>prod*1.4?'#1f6f4a':'inherit'}">${num(o.prod,0)}</b>`}</td></tr>`).join('') || '<tr><td class="vazio" colspan="10">Nenhuma área finalizada no período.</td></tr>'}</tbody></table></div>`;
-  const lados = progLado('ladoar') + progLado('ladoterra');
+  const faixaP = p => p===null || !prod ? null : p >= prod*1.2 ? ['Acima da média','#1f6f4a','#e6f4ec'] : p <= prod*0.8 ? ['Abaixo da média','#b42318','#fdecea'] : ['Na média','#5f6b65','#eef1ef'];
+  const CORF = { 'Acima da média':['#1f6f4a','#e6f4ec'], 'Na média':['#5f6b65','#eef1ef'], 'Abaixo da média':['#b42318','#fdecea'] };
+  const cont = Object.keys(CORF).map(n=>[n, ord.filter(o=>faixaP(o.prod)?.[0]===n).length]), mxP = Math.max(1, ...ord.map(o=>o.prod||0));
+  const tabOS = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 8px">${prod?`<span class="tag" style="background:#e8eefc;color:#1e40af">Média da medição: <b>${num(prod,0)} m²/HH</b></span>`:''}${cont.map(([n,c])=>`<span class="tag" style="background:${CORF[n][1]};color:${CORF[n][0]}">${n}: <b>${c}</b></span>`).join('')}<span class="s">Acima = 20% ou mais acima da média · Abaixo = 20% ou mais abaixo</span></div>
+  <div class="tabela-wrap" style="max-height:460px;overflow:auto"><table><thead><tr><th>Área (OS)</th><th>Lado / turno</th><th>Localização</th><th>Início</th><th>Finalizada</th><th class="num">Dias</th><th class="num">m²</th><th class="num">Equipe</th><th class="num">Homem-hora</th><th style="min-width:210px">Produtividade (m²/HH)</th></tr></thead><tbody>${ord.map(o=>{ const f = faixaP(o.prod);
+    return `<tr><td><b>${esc(o.r.numero||'—')}</b></td><td>${esc(o.r.lado||'')}<div class="s">${esc(o.r.turno||'Diurno')}</div></td><td>${esc(o.r.local||'')}</td><td>${o.r.inicio?dataBR(o.r.inicio):'—'}</td><td>${dataBR(dFim(o.r))}</td><td class="num">${o.dias===null||o.dias===undefined?'—':o.dias}</td><td class="num">${num(o.m2,0)}</td><td class="num">${o.semAtv?'<span class="tag n">sem atividade</span>':o.colab||'<span class="tag w">sem nº</span>'}</td><td class="num">${num(o.hh,1)}<div class="s">${hhmm(o.h)}</div></td>
+      <td>${!f?`<span class="s">${o.semAtv?'sem atividade lançada':'falta nº de colaboradores'}</span>`:`<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;background:#eef1ef;border-radius:4px;height:10px;min-width:60px;position:relative"><div style="width:${Math.min(100,o.prod/mxP*100)}%;background:${f[1]};height:10px;border-radius:4px"></div><span style="position:absolute;top:-3px;bottom:-3px;left:${prod/mxP*100}%;border-left:2px dashed #1e40af" title="média ${num(prod,0)}"></span></div><b style="color:${f[1]}">${num(o.prod,0)}</b></div><span class="tag" style="background:${f[2]};color:${f[1]};font-size:11px">${f[0]}</span>`}</td></tr>`; }).join('') || '<tr><td class="vazio" colspan="10">Nenhuma área finalizada no período.</td></tr>'}</tbody></table></div>
+  <div class="s" style="margin-top:6px">A barra mostra a produtividade da área; a linha tracejada azul é a média da medição.</div>`;
+  const cicloMed = k => ciclosLA(k).find(c=>c.split('|')[0]===md.ini) || '';
+  const lados = progLado('ladoar', cicloMed('ladoar')) + progLado('ladoterra', cicloMed('ladoterra'));
   return filtro + aviso + kp + `<div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(480px,1fr))">
       <div class="card" style="grid-column:1/-1"><h2>Área roçada por dia – medição ${md.texto}</h2>${svgRocadaDia(diario, dois ? {} : { um: fL, cor: fL==='Lado Terra' ? '#1f6f4a' : '#2563eb' })}</div></div>
       <div class="card"><h2>Evolução por medição – área roçada e produtividade</h2>${svgBarras(mensal,{cor:'#1f6f4a', valores:1, fmt:v=>num(v,0)+' m²', fmtVal:v=>num(v/1000,0)+' mil', fmtEixo:v=>num(v/1000,0)+' mil', sub:p=>p.p===null?'—':num(p.p,0)+' m²/HH', corSub:'#2563eb'})}<div class="s">Barras: m² roçados em cada medição (15 a 14). Embaixo, em azul: produtividade (m² por homem-hora).</div></div>
     </div>${comp2}
     <div class="card"><h2>Produção por lado e turno <span class="s">· ${per}</span></h2>${tabLT}<div class="s" style="margin-top:6px">Homem-hora = horas de serviço dentro da escala do turno × número de colaboradores da atividade. Área roçada = m² das <b>baixas</b> do Lado AR / Lado Terra (áreas Executadas no período). Produtividade = esses m² ÷ homem-hora lançado nas Atividades diárias da mesma área.</div></div>
-    <div class="card"><h2>Áreas finalizadas na medição <span class="s">· ${porOS.length} área(s) · em vermelho: produtividade bem abaixo da média; em verde: bem acima</span></h2>${tabOS}</div>
-    ${lados?`<div class="card"><h2>Andamento da roçada – ciclo atual</h2>${lados}${legendaG([['Executada',COR_LA['Executada']],['Em andamento',COR_LA['Em andamento']],['Não executada',COR_LA['Não executada']],['Linha tracejada: ritmo esperado hoje','#1d2420']])}</div>`:''}`;
+    <div class="card"><h2>Áreas finalizadas na medição <span class="s">· ${porOS.length} área(s) · ${md.texto}</span></h2>${tabOS}</div>
+    ${lados?`<div class="card"><h2>Andamento da roçada – cronograma ${md.texto}</h2>${lados}${legendaG([['Executada',COR_LA['Executada']],['Em andamento',COR_LA['Em andamento']],['Não executada',COR_LA['Não executada']],['Linha tracejada: ritmo esperado hoje','#1d2420']])}</div>`:''}`;
 }
 /* ===== Gráficos gerenciais da Operação (respeitam o mês e o colaborador escolhidos) ===== */
 const COR_G = { comb:'#1f6f4a', custo:'#2563eb', nylon:'#7c3aed', faca:'#d97706', os:'#0e7490', meta:'#9aa5a0' };
@@ -1536,8 +1614,8 @@ function svgRocadaDia(pts, o={}){
 }
 const legendaG = itens => `<div class="faixas" style="margin-top:4px">${itens.map(([t,c])=>`<div><i style="background:${c}"></i>${t}</div>`).join('')}</div>`;
 const mesesAtras = (ref, n) => { const [a,m] = ref.split('-').map(Number); return Array.from({length:n},(_,i)=>{ const d = new Date(a, m-1-(n-1-i), 1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }); };
-function progLado(k){
-  const cs = ciclosLA(k), h = hoje(), c = cs.find(x=>{ const [i,f]=x.split('|'); return i<=h && h<=f; }) || cs[0]; if(!c) return '';
+function progLado(k, cForca){
+  const cs = ciclosLA(k), h = hoje(), c = cForca !== undefined ? cForca : (cs.find(x=>{ const [i,f]=x.split('|'); return i<=h && h<=f; }) || cs[0]); if(!c) return '';
   const l = L(k).filter(r=>cicloLA(r)===c), prev = soma(l,r=>r.metragem)||0; if(!prev) return '';
   const e = soma(l.filter(r=>r.status==='Executada'),r=>+r.metragemFinal||+r.metragem), a = soma(l.filter(r=>r.status==='Em andamento'),r=>r.metragem);
   const [ini, fim] = c.split('|'), dias = Math.round((new Date(fim)-new Date(ini))/864e5)+1, dec = Math.min(dias, Math.max(0, Math.round((new Date(h)-new Date(ini))/864e5)+1));
