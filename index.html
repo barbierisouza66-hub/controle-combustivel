@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '22.9';
+const VERSAO = '23.0';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1558,7 +1558,12 @@ function painelOperacaoAV(){
   <div class="tabela-wrap" style="max-height:460px;overflow:auto"><table><thead><tr><th>Área (OS)</th><th>Lado / turno</th><th>Localização</th><th>Início</th><th>Finalizada</th><th class="num">Dias</th><th class="num">m²</th><th class="num">Equipe</th><th class="num">Homem-hora</th><th style="min-width:210px">Produtividade (m²/HH)</th></tr></thead><tbody>${ord.map(o=>{ const f = faixaP(o.prod);
     return `<tr><td><b>${esc(o.r.numero||'—')}</b></td><td>${esc(o.r.lado||'')}<div class="s">${esc(o.r.turno||'Diurno')}</div></td><td>${esc(o.r.local||'')}</td><td>${o.r.inicio?dataBR(o.r.inicio):'—'}</td><td>${dataBR(dFim(o.r))}</td><td class="num">${o.dias===null||o.dias===undefined?'—':o.dias}</td><td class="num">${num(o.m2,0)}</td><td class="num">${o.semAtv?'<span class="tag n">sem atividade</span>':o.colab||'<span class="tag w">sem nº</span>'}</td><td class="num">${num(o.hh,1)}<div class="s">${hhmm(o.h)}</div></td>
       <td>${!f?`<span class="s">${o.semAtv?'sem atividade lançada':'falta nº de colaboradores'}</span>`:`<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;background:#eef1ef;border-radius:4px;height:10px;min-width:60px;position:relative"><div style="width:${Math.min(100,o.prod/mxP*100)}%;background:${f[1]};height:10px;border-radius:4px"></div><span style="position:absolute;top:-3px;bottom:-3px;left:${prod/mxP*100}%;border-left:2px dashed #1e40af" title="média ${num(prod,0)}"></span></div><b style="color:${f[1]}">${num(o.prod,0)}</b></div><span class="tag" style="background:${f[2]};color:${f[1]};font-size:11px">${f[0]}</span>`}</td></tr>`; }).join('') || '<tr><td class="vazio" colspan="10">Nenhuma área finalizada no período.</td></tr>'}</tbody></table></div>
-  <div class="s" style="margin-top:6px">A barra mostra a produtividade da área; a linha tracejada azul é a média da medição.</div>`;
+  <div class="s" style="margin-top:6px">A barra mostra a produtividade da área; a linha tracejada azul é a média da medição.</div>${(()=>{ if(!prod || !comp.length) return ''; const ex = [...comp].sort((a,b)=>b.m2-a.m2)[0], fora = porOS.length - comp.length;
+    return `<details style="margin-top:6px;font-size:12.5px;color:#4b5550"><summary style="cursor:pointer;color:#1e40af">ℹ️ Como é calculada a produtividade e a média?</summary>
+      <div style="margin:6px 0 0 4px;line-height:1.55"><b>1. Homem-hora de cada área</b> – soma das atividades diárias daquela área: horas de serviço dentro da escala × nº de colaboradores.<br>
+      Exemplo da <b>${esc(ex.r.numero)}</b>: ${num(ex.h,1)} h de serviço × ${ex.colab} colaboradores = <b>${num(ex.hh,1)} HH</b> · ${num(ex.m2,0)} m² ÷ ${num(ex.hh,1)} HH = <b>${num(ex.prod,0)} m²/HH</b><br>
+      <b>2. Média da medição (${dataBR(md.ini).slice(0,5)} a ${dataBR(md.fim).slice(0,5)})</b> – total de m² ÷ total de homem-hora das áreas com dados completos:<br>
+      ${num(soma(comp,o=>o.m2),0)} m² ÷ ${num(soma(comp,o=>o.hh),1)} HH = <b>${num(prod,0)} m²/HH</b> (${comp.length} de ${porOS.length} áreas${fora?` · ${fora} ficam fora por falta de atividade ou do nº de colaboradores`:''})</div></details>`; })()}`;
   const cicloMed = k => ciclosLA(k).find(c=>c.split('|')[0]===md.ini) || '';
   const lados = progLado('ladoar', cicloMed('ladoar')) + progLado('ladoterra', cicloMed('ladoterra'));
   return filtro + aviso + kp + `${comp2}
