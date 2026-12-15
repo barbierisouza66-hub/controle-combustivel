@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '23.0';
+const VERSAO = '23.1';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -4964,7 +4964,7 @@ function relDiarioHTML(d){
   const lEf = D.linhas.map(x=>`<tr><td>${esc(x.funcao)}</td><td>${esc(x.turno)}</td><td ${tr}>${x.previsto||'—'}</td><td ${tr}>${x.ativos}</td><td ${tr}><b>${x.presentes}</b></td><td ${tr}>${x.ausentes+x.afast||''}</td><td ${tr}>${x.semReg||''}</td><td ${tr}>${dif(x.presentes-x.previsto)}</td></tr>`).join('');
   const lAus = D.ausentes.map(a=>`<tr><td>${esc(a.nome)}</td><td>${esc(a.funcao)}</td><td>${esc(a.turno)}</td><td>${esc(a.motivo||a.sit)}</td></tr>`).join('');
   const lProd = D.conc.map(x=>`<tr><td>${esc(x.lado)}</td><td style="font-weight:700">${esc(x.area)}</td><td>${esc(x.local)}</td><td>${esc(x.turno||'')}</td><td>${esc(x.horario||'')}</td><td ${tr}>${x.m2?brN(x.m2):'—'}</td><td><span style="color:${x.status==='Finalizado'?verde:lar};font-weight:700">${esc(x.status)}</span></td></tr>`).join('');
-  const ciclo = ['ladoar','ladoterra'].map(k=>{ const c = cicloAtualLA(k); if(!c) return ''; const a = L(k).filter(r=>cicloLA(r)===c), prev = soma(a,r=>r.metragem), mE = soma(a.filter(r=>r.status==='Executada' && (r.dataConclusao||'')<=d),r=>+r.metragemFinal||+r.metragem);
+  const ciclo = ['ladoar','ladoterra'].map(k=>{ const c = ciclosLA(k).find(x=>{ const [i,f] = x.split('|'); return i<=d && d<=f; }); if(!c) return ''; const a = L(k).filter(r=>cicloLA(r)===c), prev = soma(a,r=>r.metragem), mE = soma(a.filter(r=>r.status==='Executada' && (r.dataConclusao||'')<=d),r=>+r.metragemFinal||+r.metragem);
     return `<tr><td><b>${LADOS[k]}</b></td><td>${rotuloCicloLA(c).split(' (')[0]}</td><td ${tr}>${brN(mE)} de ${brN(prev)} m²</td><td ${tr} style="text-align:right;font-weight:700;color:${verde}">${prev?brN(mE/prev*100,1)+'%':'—'}</td></tr>`; }).join('');
   const ordT = t => { const i = TIPOS_EQ.indexOf(t); return i<0 ? 99 : i; }, tipos = [...new Set(R.eq.map(tipoEquip))].sort((a,b)=>ordT(a)-ordT(b) || String(a).localeCompare(b));
   const lEq = tipos.map(t=>{ const l = R.eq.filter(e=>tipoEquip(e)===t), c = s2 => l.filter(e=>R.st.get(e.id)===s2).length, p = l.length ? c('Disponível')/l.length*100 : 0;
@@ -4978,7 +4978,7 @@ function relDiarioHTML(d){
     D.m2 ? `Foram concluídas <b>${D.conc.filter(x=>x.status==='Finalizado').length} área(s) de corte de vegetação, somando ${brN(D.m2)} m²</b>${D.prodPessoa?`, o que dá ${brN(D.prodPessoa)} m² por operador presente`:''}.` : 'Não houve área de corte concluída no dia.',
     D.m2Exec ? `Outros ${brN(D.m2Exec)} m² ficaram em execução.` : '',
     R.pct===null ? '' : `A disponibilidade de equipamentos foi de <b>${brN(R.pct,1)}%</b> (${R.disp} de ${R.tot}; meta ${brN(meta)}%).`,
-    D.os.length ? `${D.os.length===1?'Foi fechada <b>1 ordem de serviço</b>':`Foram fechadas <b>${D.os.length} ordens de serviço</b>`} (${D.os.map(o=>esc(o.numero||o.local||'—')).join(', ')}), com ${brN(soma(D.os,o=>horasEntre(o.inicio,o.fim)*(+o.qtdColab||0)),1)} homem-hora.` : 'Nenhuma ordem de serviço foi fechada no dia.',
+    D.os.length ? `${D.os.length===1?'Foi fechada <b>1 ordem de serviço</b>':`Foram fechadas <b>${D.os.length} ordens de serviço</b>`} (${D.os.map(o=>esc(o.numero||o.local||'—')).join(', ')}), com ${brN(soma(D.os,o=>horasEntre(o.inicio,o.fim)*(+o.qtdColab||0)),1)} homem-hora.` : '',
     D.imp.length ? `Houve improdutividade registrada: ${D.imp.map(r=>(r.motivo||'').toLowerCase()).join(', ')}.` : ''
   ].filter(Boolean).join(' ');
   const h2 = t => `<div style="font-size:14px;font-weight:700;margin:14px 0 4px">${t}</div>`;
@@ -4997,8 +4997,8 @@ function relDiarioHTML(d){
     ${lAus?`<div style="font-size:12px;font-weight:700;margin:8px 0 3px">Ausências do dia</div><table class="relTab" style="width:100%;border-collapse:collapse;font-size:9.5px"><thead><tr><th ${th}>Colaborador</th><th ${th}>Função</th><th ${th}>Turno</th><th ${th}>Motivo</th></tr></thead><tbody>${lAus}</tbody></table>`:''}
     ${h2('Produção – corte de vegetação')}
     ${lProd?`<table class="relTab" style="width:100%;border-collapse:collapse;font-size:9.5px"><thead><tr><th ${th}>Lado</th><th ${th}>Área</th><th ${th}>Localização</th><th ${th}>Turno</th><th ${th}>Horário</th><th ${th}>m²</th><th ${th}>Status</th></tr></thead><tbody>${lProd}<tr style="background:#f3f5f4;font-weight:700"><td>Total concluído</td><td></td><td></td><td></td><td></td><td ${tr}>${brN(D.m2)}</td><td></td></tr></tbody></table>`:`<p style="font-size:11px;color:${mut};margin:0">Nenhuma área concluída nem atividade lançada no dia.</p>`}
-    ${h2('Ordens de serviço fechadas no dia')}
-    ${D.os.length?`<table class="relTab" style="width:100%;border-collapse:collapse;font-size:9.5px"><thead><tr><th ${th}>OS / Área</th><th ${th}>Local</th><th ${th}>Lado</th><th ${th}>Tipo</th><th ${th}>Início</th><th ${th}>Fim</th><th ${th}>Horas</th><th ${th}>Colab.</th><th ${th}>Homem-hora</th><th ${th}>m²</th></tr></thead><tbody>${D.os.map(o=>{ const h = horasEntre(o.inicio,o.fim); return `<tr><td style="font-weight:700">${esc(o.numero||'—')}</td><td>${esc(o.local||'')}</td><td>${esc(o.lado||'')}</td><td>${esc(o.tipo||'')}</td><td style="white-space:nowrap">${dtBR(o.inicio)}</td><td style="white-space:nowrap">${dtBR(o.fim)}</td><td ${tr}>${hhmm(h)}</td><td ${tr}>${o.qtdColab||''}</td><td ${tr}>${brN(h*(+o.qtdColab||0),1)}</td><td ${tr}>${o.area?brN(o.area):''}</td></tr>`; }).join('')}<tr style="background:#f3f5f4;font-weight:700"><td>Total (${D.os.length})</td><td></td><td></td><td></td><td></td><td></td><td ${tr}>${hhmm(soma(D.os,o=>horasEntre(o.inicio,o.fim)))}</td><td></td><td ${tr}>${brN(soma(D.os,o=>horasEntre(o.inicio,o.fim)*(+o.qtdColab||0)),1)}</td><td ${tr}>${brN(soma(D.os,o=>o.area))}</td></tr></tbody></table>`:`<p style="font-size:11px;color:${mut};margin:0">Nenhuma ordem de serviço fechada neste dia.</p>`}
+    ${D.os.length?h2('Ordens de serviço fechadas no dia'):''}
+    ${D.os.length?`<table class="relTab" style="width:100%;border-collapse:collapse;font-size:9.5px"><thead><tr><th ${th}>OS / Área</th><th ${th}>Local</th><th ${th}>Lado</th><th ${th}>Tipo</th><th ${th}>Início</th><th ${th}>Fim</th><th ${th}>Horas</th><th ${th}>Colab.</th><th ${th}>Homem-hora</th><th ${th}>m²</th></tr></thead><tbody>${D.os.map(o=>{ const h = horasEntre(o.inicio,o.fim); return `<tr><td style="font-weight:700">${esc(o.numero||'—')}</td><td>${esc(o.local||'')}</td><td>${esc(o.lado||'')}</td><td>${esc(o.tipo||'')}</td><td style="white-space:nowrap">${dtBR(o.inicio)}</td><td style="white-space:nowrap">${dtBR(o.fim)}</td><td ${tr}>${hhmm(h)}</td><td ${tr}>${o.qtdColab||''}</td><td ${tr}>${brN(h*(+o.qtdColab||0),1)}</td><td ${tr}>${o.area?brN(o.area):''}</td></tr>`; }).join('')}<tr style="background:#f3f5f4;font-weight:700"><td>Total (${D.os.length})</td><td></td><td></td><td></td><td></td><td></td><td ${tr}>${hhmm(soma(D.os,o=>horasEntre(o.inicio,o.fim)))}</td><td></td><td ${tr}>${brN(soma(D.os,o=>horasEntre(o.inicio,o.fim)*(+o.qtdColab||0)),1)}</td><td ${tr}>${brN(soma(D.os,o=>o.area))}</td></tr></tbody></table>`:''}
     ${ciclo?`<div style="font-size:12px;font-weight:700;margin:8px 0 3px">Posição do ciclo até o dia</div><table class="relTab" style="border-collapse:collapse;font-size:9.5px"><thead><tr><th ${th}>Lado</th><th ${th}>Ciclo</th><th ${th}>Executado</th><th ${th}>% do ciclo</th></tr></thead><tbody>${ciclo}</tbody></table>`:''}
     ${h2('Disponibilidade de equipamentos')}
     <table class="relTab" style="border-collapse:collapse;font-size:9.5px;width:60%"><thead><tr><th ${th}>Tipo</th><th ${th}>Total</th><th ${th}>Disponíveis</th><th ${th}>Indisponíveis</th><th ${th}>% disp.</th></tr></thead><tbody>${lEq}<tr style="background:#f3f5f4;font-weight:700"><td>Total</td><td ${tr}>${R.tot}</td><td ${tr}>${R.disp}</td><td ${tr}>${R.man+R.par}</td><td ${tr}>${R.pct===null?'—':brN(R.pct,1)+'%'}</td></tr></tbody></table>
@@ -5006,15 +5006,63 @@ function relDiarioHTML(d){
     ${lImp?`${h2('Improdutividade')}<p style="font-size:10.5px;margin:0">${lImp}</p>`:''}
     <p style="font-size:9px;color:${mut};margin-top:12px">Efetivo pelo calendário de ocorrências do RH (presença do dia) comparado ao quadro previsto por função e turno. Produção pelas áreas do Lado AR/Terra concluídas no dia e pelas Atividades diárias. Ordens de serviço pela data de fim (fechamentos até 06h contam para o turno da noite anterior). Produtividade = m² concluídos ÷ operadores de roçadeira, tratoristas e jardineiros presentes. Disponibilidade pelo cadastro e manutenções dos equipamentos. Gerado pelo sistema.</p></div></div>`;
 }
+// ===== Relatório diário: filtro por medição (15 a 14) – dia a dia das medições marcadas =====
+function medsRelDia(){
+  const meds = medicoesAV(); if(!meds.length) return [];
+  if(!Array.isArray(est.rdMeds) || !est.rdMeds.some(m=>meds.some(x=>x.m===m))) est.rdMeds = [medOpAV()];
+  return meds.filter(m=>est.rdMeds.includes(m.m));
+}
+function linhaDiaRel(d){
+  const D = dadosDiario(d), conc = D.conc.filter(x=>x.status==='Finalizado');
+  return { d, D, pres:D.presentes, prev:D.previsto, aus:D.ausentes.length, semReg:D.semReg, temRH:D.temRH, m2:D.m2, m2AR:soma(conc.filter(x=>x.lado==='Lado AR'),x=>x.m2), m2LT:soma(conc.filter(x=>x.lado==='Lado Terra'),x=>x.m2), areas:conc.length, m2Exec:D.m2Exec, disp:D.disp.pct, hImp:soma(D.imp,horasImp), motImp:[...new Set(D.imp.map(r=>r.motivo).filter(Boolean))].join(', '), abon:D.abonado };
+}
+function resumoMedicoesRelHTML(){
+  const meds = medicoesAV(), sel = medsRelDia(), hj = hoje();
+  if(!meds.length) return '';
+  const chips = `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><b style="font-size:13px">Medições:</b>${meds.map(m=>`<label style="flex-direction:row;align-items:center;gap:5px;border:1px solid var(--line);border-radius:16px;padding:4px 10px;cursor:pointer;background:${est.rdMeds.includes(m.m)?'#e6f2ec':'#fff'}"><input type="checkbox" data-rdmed="${m.m}" ${est.rdMeds.includes(m.m)?'checked':''}> ${m.texto}${m.fim>=hj?' <span class="s">(em andamento)</span>':''}</label>`).join('')}</div>`;
+  if(!sel.length) return `<div class="card">${chips}<p class="info" style="margin:8px 0 0">Marque ao menos uma medição.</p></div>`;
+  const blocos = sel.map(md=>{ const dias = []; for(let d = md.ini; d <= md.fim && d <= hj; d = addDias(d,1)) dias.push(d); return { md, l: dias.map(linhaDiaRel) }; });
+  const todas = blocos.flatMap(b=>b.l), comRH = todas.filter(x=>x.temRH && x.prev), comDisp = todas.filter(x=>x.disp!==null), diasProd = todas.filter(x=>x.m2).length;
+  const kp = `<div class="kpis" style="margin-top:10px">${kpi('Área concluída', num(soma(todas,x=>x.m2),0)+' m²', `${soma(todas,x=>x.areas)} área(s) · ${diasProd} dia(s) com produção`)}${kpi('Média por dia com produção', diasProd?num(soma(todas,x=>x.m2)/diasProd,0)+' m²':'—')}
+    ${kpi('Efetivo médio', comRH.length?num(soma(comRH,x=>x.pres)/comRH.length,1)+' / '+num(soma(comRH,x=>x.prev)/comRH.length,0):'—', comRH.length?num(soma(comRH,x=>x.pres)/soma(comRH,x=>x.prev)*100,0)+'% do quadro (dias com RH lançado)':'sem presença lançada')}
+    ${kpi('Disponibilidade média', comDisp.length?num(soma(comDisp,x=>x.disp)/comDisp.length,1)+'%':'—', 'meta '+num(metaDisp(),0)+'%')}${kpi('Horas paradas', hhmm(soma(todas,x=>x.hImp)), todas.filter(x=>x.hImp).length+' dia(s) com parada')}${kpi('Dias sem presença no RH', todas.filter(x=>!x.temRH).length, 'efetivo zerado nesses dias')}</div>`;
+  const dsem = d => ['dom','seg','ter','qua','qui','sex','sáb'][new Date(d+'T12:00:00').getDay()];
+  const linha = x => { const pc = x.prev ? x.pres/x.prev*100 : null, fds = /dom|sáb/.test(dsem(x.d));
+    return `<tr data-rdir="${x.d}" style="cursor:pointer;${x.d===est.relDia?'background:#e6f2ec;':fds?'background:#fafafa;':''}" title="Clique para abrir o relatório deste dia"><td style="white-space:nowrap"><b>${dataBR(x.d).slice(0,5)}</b> <span class="s">${dsem(x.d)}</span>${x.abon?` <span class="tag n" title="${esc(x.abon)}">${esc(x.abon.split(' –')[0])}</span>`:''}</td>
+      <td class="num">${x.temRH?`${x.pres}${x.prev?' / '+x.prev:''}`:'<span class="tag w">sem RH</span>'}</td><td class="num">${pc===null||!x.temRH?'—':`<span style="color:${pc>=95?'#1f6f4a':pc>=80?'#d97706':'#b42318'};font-weight:600">${num(pc,0)}%</span>`}</td><td class="num">${x.aus||''}</td>
+      <td class="num">${x.m2AR?num(x.m2AR,0):''}</td><td class="num">${x.m2LT?num(x.m2LT,0):''}</td><td class="num"><b>${x.m2?num(x.m2,0):''}</b></td><td class="num">${x.areas||''}</td><td class="num">${x.m2Exec?num(x.m2Exec,0):''}</td>
+      <td class="num">${x.disp===null?'—':`<span style="color:${x.disp>=metaDisp()?'#1f6f4a':'#b42318'}">${num(x.disp,1)}%</span>`}</td><td>${x.hImp?`<b style="color:#b42318">${hhmm(x.hImp)}</b> <span class="s">${esc(x.motImp)}</span>`:''}</td></tr>`; };
+  const tab = blocos.map(b=>`<tr style="background:#0b4f8f;color:#fff"><td colspan="11" style="font-weight:700">Medição ${b.md.texto}${b.md.fim>=hj?' (em andamento – até hoje)':''}</td></tr>${b.l.map(linha).join('')}
+      <tr class="total"><td>Total da medição</td><td></td><td></td><td class="num">${soma(b.l,x=>x.aus)}</td><td class="num">${num(soma(b.l,x=>x.m2AR),0)}</td><td class="num">${num(soma(b.l,x=>x.m2LT),0)}</td><td class="num">${num(soma(b.l,x=>x.m2),0)}</td><td class="num">${soma(b.l,x=>x.areas)}</td><td></td><td></td><td>${hhmm(soma(b.l,x=>x.hImp))}</td></tr>`).join('');
+  return `<div class="card"><div class="filtros" style="align-items:center"><h2 style="margin:0">📅 Dia a dia das medições</h2><span style="flex:1"></span><button id="rdXLSX">📥 Exportar Excel</button></div>${chips}${kp}
+    <div class="tabela-wrap" style="max-height:520px;overflow:auto;margin-top:8px"><table><thead><tr><th>Dia</th><th class="num">Efetivo</th><th class="num">% quadro</th><th class="num">Ausências</th><th class="num">m² Lado AR</th><th class="num">m² Lado Terra</th><th class="num">m² concluídos</th><th class="num">Áreas</th><th class="num">m² em execução</th><th class="num">Disp. equip.</th><th>Paradas</th></tr></thead><tbody>${tab}</tbody></table></div>
+    <p class="s" style="margin:6px 0 0">Clique em um dia para abrir o relatório completo dele logo abaixo. Efetivo pelo calendário do RH; m² pelas baixas do Lado AR / Lado Terra concluídas no dia.</p></div>`;
+}
+async function exportarRelMedXLSX(){
+  const sel = medsRelDia(), hj = hoje(); if(!sel.length) return alert('Marque ao menos uma medição.');
+  carregando(true);
+  try{
+    await carregarScript('https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js');
+    const cab = ['Medição','Data','Dia','Presentes','Previsto','% quadro','Ausências','m² Lado AR','m² Lado Terra','m² concluídos','Áreas concluídas','m² em execução','Disponibilidade equip. (%)','Horas paradas','Motivo da parada'];
+    const linhas = [cab];
+    sel.forEach(md=>{ for(let d = md.ini; d <= md.fim && d <= hj; d = addDias(d,1)){ const x = linhaDiaRel(d);
+      linhas.push([md.texto, dataBR(d), ['dom','seg','ter','qua','qui','sex','sáb'][new Date(d+'T12:00:00').getDay()], x.temRH?x.pres:'', x.prev||'', x.temRH&&x.prev?+(x.pres/x.prev*100).toFixed(1):'', x.aus, Math.round(x.m2AR), Math.round(x.m2LT), Math.round(x.m2), x.areas, Math.round(x.m2Exec), x.disp===null?'':+x.disp.toFixed(1), +x.hImp.toFixed(2), x.motImp]); } });
+    const ws = XLSX.utils.aoa_to_sheet(linhas); ws['!cols'] = cab.map((c,i)=>({ wch: i===0?24:i===14?30:Math.max(10, c.length+2) }));
+    cab.forEach((c,i)=>{ const ref = XLSX.utils.encode_cell({r:0,c:i}); ws[ref].s = { font:{bold:true,color:{rgb:'FFFFFF'}}, fill:{patternType:'solid',fgColor:{rgb:'0B4F8F'}}, alignment:{wrapText:true,vertical:'center',horizontal:'center'} }; });
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Dia a dia');
+    XLSX.writeFile(wb, `Relatorio_diario_medicoes_${sel.map(m=>m.m).join('_')}.xlsx`); toast('Excel gerado.');
+  }catch(e){ console.error(e); alert('Não foi possível gerar o Excel: '+(e.message||e)); }
+  finally{ carregando(false); }
+}
 function telaRelDiario(){
   const d = est.relDia ||= addDias(hoje(), -1), D = dadosDiario(d), R = D.disp, pcEf = D.previsto ? D.presentes/D.previsto*100 : null;
-  return `<div class="card"><div class="filtros"><h2 style="margin:0">Relatório diário gerencial</h2><span style="flex:1"></span>
+  return (opsDoContrato().includes('av') ? resumoMedicoesRelHTML() : '') + `<div class="card" id="rdDiaCard"><div class="filtros"><h2 style="margin:0">Relatório diário gerencial – ${dataBR(d)}</h2><span style="flex:1"></span>
       <label style="flex-direction:row;align-items:center;gap:6px">Dia <input type="date" id="rdDia" value="${d}" max="${hoje()}"></label>
       <button id="rdAnt" title="Dia anterior">◀</button><button id="rdProx" title="Próximo dia" ${d>=hoje()?'disabled':''}>▶</button>
       <button class="pri" id="rdPDF">📄 Gerar PDF</button></div>
     ${D.abonado?`<p class="info" style="margin:8px 0 0">${esc(D.abonado)}.</p>`:''}${!D.temRH?`<p class="info" style="margin:8px 0 0">⚠️ Ainda não há presença lançada no RH para este dia: o efetivo sai zerado. Lance em RH → Ocorrências – calendário do mês.</p>`:''}
     <div class="kpis" style="margin-top:10px">${kpi('Efetivo x quadro', D.previsto?`${D.presentes} / ${D.previsto}`:D.presentes, pcEf===null?'':num(pcEf,0)+'% do quadro')}${kpi('Corte de vegetação', num(D.m2,0)+' m²', D.conc.filter(x=>x.status==='Finalizado').length+' área(s) concluída(s)')}
-      ${kpi('Produtividade', D.prodPessoa?num(D.prodPessoa,0)+' m²':'—', 'por operador presente')}${kpi('Disponibilidade equip.', R.pct===null?'—':num(R.pct,1)+'%', `${R.disp} de ${R.tot} · meta ${num(metaDisp(),0)}%`)}${kpi('OS fechadas', D.os.length, D.os.map(o=>o.numero||o.local).filter(Boolean).slice(0,4).join(', '))}</div></div>
+      ${kpi('Produtividade', D.prodPessoa?num(D.prodPessoa,0)+' m²':'—', 'por operador presente')}${kpi('Disponibilidade equip.', R.pct===null?'—':num(R.pct,1)+'%', `${R.disp} de ${R.tot} · meta ${num(metaDisp(),0)}%`)}${D.os.length?kpi('OS fechadas', D.os.length, D.os.map(o=>o.numero||o.local).filter(Boolean).slice(0,4).join(', ')):kpi('Horas paradas', hhmm(soma(D.imp,horasImp)), [...new Set(D.imp.map(r=>r.motivo).filter(Boolean))].join(', ')||'nenhuma parada')}</div></div>
     <div class="card"><h2>Prévia do relatório</h2><div class="tabela-wrap" style="border:1px solid var(--line);border-radius:6px">${relDiarioHTML(d)}</div></div>`;
 }
 function prepRelDiario(){
@@ -5023,6 +5071,9 @@ function prepRelDiario(){
   $('#rdAnt')?.addEventListener('click', ()=>ir(addDias(est.relDia,-1)));
   $('#rdProx')?.addEventListener('click', ()=>ir(addDias(est.relDia,1)));
   $('#rdPDF')?.addEventListener('click', ()=>gerarPdfDiario());
+  document.querySelectorAll('[data-rdmed]').forEach(c=>c.addEventListener('change', ()=>{ est.rdMeds = [...document.querySelectorAll('[data-rdmed]:checked')].map(x=>x.dataset.rdmed); renderTudo(); }));
+  document.querySelectorAll('[data-rdir]').forEach(tr=>tr.addEventListener('click', ()=>{ est.relDia = tr.dataset.rdir; renderTudo(); setTimeout(()=>document.getElementById('rdDiaCard')?.scrollIntoView({behavior:'smooth'}), 50); }));
+  $('#rdXLSX')?.addEventListener('click', ()=>exportarRelMedXLSX());
 }
 async function gerarPdfDiario(){
   const d = est.relDia || addDias(hoje(),-1), nome = `Relatorio_diario_${d}.pdf`, caixa = document.createElement('div');
