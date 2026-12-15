@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '21.8';
+const VERSAO = '21.9';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -3406,10 +3406,12 @@ function graficoLA(l, ini, fim){
 // Consulta do Lado AR / Terra: todas as áreas (ordens de serviço) do ciclo, separadas por status
 function gruposStatusLA(k, l){
   const cor = { 'Executada':'#1f6f4a', 'Em andamento':'#d97706', 'Não executada':'#b42318' }, ico = { 'Executada':'✅', 'Em andamento':'🟠', 'Não executada':'🔴' };
-  const ord = [...l].sort(ENT.ladoar.ordem), rec = !semReceita() && k==='ladoterra', man = l.some(laManual), edita = man && !ehVisitante();
+  const ord = [...l].sort(ENT.ladoar.ordem), rec = !semReceita() && k==='ladoterra', man = l.some(laManual), ult = !man && l.length && cicloLA(l[0]) === ultimoCicloLA(k), edita = (man || ult) && !ehVisitante();
+  const dPad = r => { const h = hoje(); return r.cicloFim && h > r.cicloFim ? r.cicloFim : h; };
   const baixa = (r, st) => { if(!edita) return '';
+    if(st==='Não executada' && !man) return `<td style="white-space:nowrap"><input type="date" data-laf="${r.id}" value="${dPad(r)}" style="width:140px" title="Data em que finalizou"> <input type="number" data-lam="${r.id}" value="${+r.metragem||''}" step="0.01" style="width:100px" title="m² executados"> <button class="peq pri" data-lafinalizar="${r.id}">✔ Finalizar</button></td>`;
     if(st==='Não executada') return `<td style="white-space:nowrap"><input type="date" data-lai="${r.id}" value="${hoje()}" style="width:140px"> <button class="peq pri" data-lainiciar="${r.id}">▶ Iniciar</button></td>`;
-    if(st==='Em andamento') return `<td style="white-space:nowrap"><input type="date" data-laf="${r.id}" value="${hoje()}" style="width:140px" title="Data em que finalizou"> <input type="number" data-lam="${r.id}" value="${+r.metragem||''}" step="0.01" style="width:100px" title="m² executados"> <button class="peq pri" data-lafinalizar="${r.id}">✔ Finalizar</button> <button class="peq" data-lavoltar="${r.id}" title="Desfazer o início">↺</button></td>`;
+    if(st==='Em andamento') return `<td style="white-space:nowrap"><input type="date" data-laf="${r.id}" value="${dPad(r)}" style="width:140px" title="Data em que finalizou"> <input type="number" data-lam="${r.id}" value="${+r.metragem||''}" step="0.01" style="width:100px" title="m² executados"> <button class="peq pri" data-lafinalizar="${r.id}">✔ Finalizar</button> ${man?`<button class="peq" data-lavoltar="${r.id}" title="Desfazer o início">↺</button>`:''}</td>`;
     return `<td><button class="peq" data-lareabrir="${r.id}" title="Volta para Em andamento">↺ Reabrir</button></td>`; };
   return ['Executada','Em andamento','Não executada'].map(st=>{
     const g = ord.filter(r=>(r.status||'Não executada')===st), m = soma(g, r=>st==='Executada' ? (+r.metragemFinal||+r.metragem) : r.metragem);
@@ -3434,7 +3436,7 @@ function telaLadoAr(k='ladoar'){
   return `<div class="card"><div class="filtros"><h2 style="margin:0">${LADOS[ladoLA]} – andamento do ciclo</h2><span style="flex:1"></span>
       ${opcoes?`<label style="flex-direction:row;align-items:center;gap:6px">Ciclo <select id="laCiclo">${opcoes}</select></label><button id="laNovoCiclo" title="Copia as áreas deste ciclo para o próximo mês, todas como Não executada">+ Novo ciclo</button><button class="pri" id="laPDF" title="Gera o relatório gerencial deste ciclo em PDF">📄 Gerar PDF</button>`:''}</div>
     ${c ? kpis + barra + graficoLA(l, ini, fim) : '<p class="info">Nenhuma área cadastrada no ciclo.</p>'}</div>
-    <div class="card"><div class="filtros"><span class="info" style="margin:0">${l.some(laManual) ? '✍️ <b>Baixa de execução por área.</b> Neste ciclo o status é dado aqui: <b>▶ Iniciar</b> (data em que começou o serviço) → <b>✔ Finalizar</b> (data em que terminou e m² executados). A área fica <b>Executada</b> e o sistema conta os <b>dias para executar</b>. As Atividades diárias <b>não alteram</b> este ciclo; os m² das baixas alimentam o painel e a receita.' : '🔒 <b>Somente consulta.</b> Neste ciclo o status e a metragem de cada área vieram <b>automaticamente das Atividades diárias</b>. Para corrigir, edite ou exclua a atividade diária.'}</span><span style="flex:1"></span><button data-csv="${ladoLA}">Exportar CSV</button></div>
+    <div class="card"><div class="filtros"><span class="info" style="margin:0">${l.some(laManual) ? '✍️ <b>Baixa de execução por área.</b> Neste ciclo o status é dado aqui: <b>▶ Iniciar</b> (data em que começou o serviço) → <b>✔ Finalizar</b> (data em que terminou e m² executados). A área fica <b>Executada</b> e o sistema conta os <b>dias para executar</b>. As Atividades diárias <b>não alteram</b> este ciclo; os m² das baixas alimentam o painel e a receita.' : (l.length && cicloLA(l[0])===ultimoCicloLA(k) && !ehVisitante() ? '🔄 Neste ciclo o status veio <b>das Atividades diárias</b>. Para fechar o cronograma, use <b>✔ Finalizar</b> nas áreas que faltam (data e m² executados) ou <b>↺ Reabrir</b> para corrigir. A baixa feita aqui não é mais alterada pelas atividades.' : '🔒 <b>Somente consulta.</b> Neste ciclo o status e a metragem de cada área vieram <b>automaticamente das Atividades diárias</b>. Para corrigir, edite ou exclua a atividade diária.')}</span><span style="flex:1"></span><button data-csv="${ladoLA}">Exportar CSV</button></div>
     ${gruposStatusLA(ladoLA, l)}</div>
     ${!usuarioRestrito() ? `<details class="card"><summary style="cursor:pointer;font-weight:600">➕ Cadastrar nova área no ciclo (somente administrador)</summary><div style="margin-top:10px">${formHTML(ladoLA)}</div></details>` : ''}`;
 }
@@ -3519,7 +3521,7 @@ function prepLadoAr(k='ladoar'){
     const o = ajustarLA({ ...r, status:s.value });
     try{ await gravar(ladoLA, o); toast(`${r.area}: ${s.value}.`); renderTudo(); }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); }
   }));
-  const salvaLA = async (id, mud, msg) => { const r = L(ladoLA).find(x=>x.id===id); if(!r) return; try{ await gravar(ladoLA, { ...r, ...mud }); toast(`${r.area}: ${msg}.`); renderTudo(); }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); } };
+  const salvaLA = async (id, mud, msg) => { const r = L(ladoLA).find(x=>x.id===id); if(!r) return; try{ await gravar(ladoLA, { ...r, ...mud, ...(laManual(r)?{}:{baixaManual:1}) }); toast(`${r.area}: ${msg}.`); renderTudo(); }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); } };
   document.querySelectorAll('[data-lainiciar]').forEach(b=>b.addEventListener('click', ()=>{ const id = b.dataset.lainiciar, d = document.querySelector(`[data-lai="${id}"]`)?.value; if(!d) return alert('Informe a data de início.'); salvaLA(id, { status:'Em andamento', dataInicio:d, dataConclusao:'', metragemFinal:'' }, 'em andamento desde '+dataBR(d)); }));
   document.querySelectorAll('[data-lafinalizar]').forEach(b=>b.addEventListener('click', ()=>{ const id = b.dataset.lafinalizar, r = L(ladoLA).find(x=>x.id===id), d = document.querySelector(`[data-laf="${id}"]`)?.value, m = +document.querySelector(`[data-lam="${id}"]`)?.value || +r?.metragem || 0;
     if(!d) return alert('Informe a data de finalização.'); if(r?.dataInicio && d < r.dataInicio) return alert('A finalização não pode ser antes do início ('+dataBR(r.dataInicio)+').');
@@ -3640,11 +3642,12 @@ function areaLADaAtv(osArea, data, dataFim){
 // completo = recalcula do zero (edição que tirou o "Finalizado", troca de área ou exclusão); senão só avança o status
 // A partir do ciclo de 15/12/2026, o Lado AR / Terra tem baixa de execução própria (início e fim) e as Atividades diárias não mexem mais nele.
 const CORTE_LA = '2026-12-15';
+const ultimoCicloLA = k => L(k).map(cicloLA).filter(c=>c.split('|')[0] < CORTE_LA).sort().pop() || '';
 const laManual = r => String(r?.cicloIni||'') >= CORTE_LA;
 const diasExecLA = r => r?.dataInicio && r?.dataConclusao ? diasCham(r.dataInicio, r.dataConclusao) + 1 : null;
 async function recalcularLA(osArea, data, completo, dataFim){
   const a = areaLADaAtv(osArea, data, dataFim); if(!a) return ''; const { k, r } = a;
-  if(laManual(r)) return '';
+  if(laManual(r) || r.baixaManual) return '';
   const atvs = L('atividades').filter(x=>x.osArea===osArea && atvNoCiclo(x, r)), fin = atvs.filter(x=>x.status==='Finalizado');
   const novo = fin.length ? 'Executada' : atvs.length ? 'Em andamento' : 'Não executada', atual = r.status || 'Não executada';
   if(!completo && RANK_LA[novo] < RANK_LA[atual]) return '';   // mesma situação: ainda atualiza a data de conclusão se a atividade foi editada
