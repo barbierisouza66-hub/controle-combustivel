@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '22.8';
+const VERSAO = '22.9';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1561,10 +1561,7 @@ function painelOperacaoAV(){
   <div class="s" style="margin-top:6px">A barra mostra a produtividade da área; a linha tracejada azul é a média da medição.</div>`;
   const cicloMed = k => ciclosLA(k).find(c=>c.split('|')[0]===md.ini) || '';
   const lados = progLado('ladoar', cicloMed('ladoar')) + progLado('ladoterra', cicloMed('ladoterra'));
-  return filtro + aviso + kp + `<div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(480px,1fr))">
-      <div class="card" style="grid-column:1/-1"><h2>Área roçada por dia – medição ${md.texto}</h2>${svgRocadaDia(diario, dois ? {} : { um: fL, cor: fL==='Lado Terra' ? '#1f6f4a' : '#2563eb' })}</div></div>
-      <div class="card"><h2>Evolução por medição – área roçada e produtividade</h2>${svgBarras(mensal,{cor:'#1f6f4a', valores:1, fmt:v=>num(v,0)+' m²', fmtVal:v=>num(v/1000,0)+' mil', fmtEixo:v=>num(v/1000,0)+' mil', sub:p=>p.p===null?'—':num(p.p,0)+' m²/HH', corSub:'#2563eb'})}<div class="s">Barras: m² roçados em cada medição (15 a 14). Embaixo, em azul: produtividade (m² por homem-hora).</div></div>
-    </div>${comp2}
+  return filtro + aviso + kp + `${comp2}
     <div class="card"><h2>Produção por lado e turno <span class="s">· ${per}</span></h2>${tabLT}<div class="s" style="margin-top:6px">Homem-hora = horas de serviço dentro da escala do turno × número de colaboradores da atividade. Área roçada = m² das <b>baixas</b> do Lado AR / Lado Terra (áreas Executadas no período). Produtividade = esses m² ÷ homem-hora lançado nas Atividades diárias da mesma área.</div></div>
     <div class="card"><h2>Áreas finalizadas na medição <span class="s">· ${porOS.length} área(s) · ${md.texto}</span></h2>${tabOS}</div>
     ${lados?`<div class="card"><h2>Andamento da roçada – cronograma ${md.texto}</h2>${lados}${legendaG([['Executada',COR_LA['Executada']],['Em andamento',COR_LA['Em andamento']],['Não executada',COR_LA['Não executada']],['Linha tracejada: ritmo esperado hoje','#1d2420']])}</div>`:''}`;
