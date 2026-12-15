@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '23.6';
+const VERSAO = '23.7';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -754,7 +754,7 @@ const ENT = {
       col('BM',r=>r.bm),col('BM anexado',r=>celAnexoRec(r,'bmArq'),{html:1}),col('NF',r=>r.nf),col('NF anexada',r=>celAnexoRec(r,'nfArq'),{html:1}),col('Emissão',r=>dataBR(r.emissao)),col('Vencimento',r=>dataBR(r.vencimento)),
       col('Situação',r=>valRec(r)<0?tag('Desconto','n'):tag(r.status==='Faturada'&&vencidaRec(r)?'Vencida':r.status||'A faturar', r.status==='Recebida'?'':r.status==='Faturada'?(vencidaRec(r)?'d':'w'):'n'),{html:1}),col('Recebida em',r=>dataBR(r.recebimento))] },
 
-  improdutividade: { nome:'dia de improdutividade', data:'data', filtroMeses:()=>mesesImp(), ordem:(a,b)=>String(b.data).localeCompare(String(a.data)), campos:[
+  improdutividade: { nome:'dia de improdutividade', data:'data', filtroFaixas:()=>faixasImp(), ordem:(a,b)=>String(b.data).localeCompare(String(a.data)), campos:[
       {k:'data',l:'Data',t:'date',req:1},{k:'motivo',l:'Motivo da parada',t:'select',op:MOTIVOS_IMP},{k:'periodo',l:'Período parado',t:'select',op:PERIODOS_IMP},
       {k:'horaIni',l:'Hora que parou (início)',t:'time'},{k:'horaFim',l:'Hora que voltou (fim)',t:'time'},
       {k:'horas',l:'Horas paradas (calcula sozinho pelo início e fim)',t:'number',step:'0.01',se:o=>o.periodo==='Parcial (informar horas)'},
@@ -1344,7 +1344,8 @@ function editarForm(k, id){
 /* ===================== LISTAGENS ===================== */
 function listaEnt(k){
   const E = ENT[k]; let l = [...L(k)];
-  const fm = E.filtroMeses?.(); if(E.data) l = fm ? l.filter(r=>fm.includes(String(r[E.data]||'').slice(0,7))) : doMes(l, E.data);
+  const fx = E.filtroFaixas?.(), fm = E.filtroMeses?.();
+  if(E.data) l = fx ? l.filter(r=>{ const d = String(r[E.data]||'').slice(0,10); return fx.some(([i,f])=>d>=i && d<=f); }) : fm ? l.filter(r=>fm.includes(String(r[E.data]||'').slice(0,7))) : doMes(l, E.data);
   if(E.filtroLista) l = l.filter(E.filtroLista);
   return l.sort(E.ordem || ((a,b)=>String(b[E.data]||'').localeCompare(String(a[E.data]||''))));
 }
@@ -1386,7 +1387,7 @@ document.addEventListener('click', e=>{ const b = e.target.closest?.('[data-limp
 function telaEntidade(k){
   const E = ENT[k];
   return `<div class="card"><h2>Novo: ${esc(E.nome)}</h2>${formHTML(k)}</div>
-    <div class="card"><div class="filtros"><span class="info" style="margin:0">${E.data?(E.filtroMeses?.() ? 'Mostrando '+E.filtroMeses().map(mesBR).join(', ') : est.mes?'Mostrando '+mesBR(est.mes):'Mostrando todos os meses'):'Cadastro do contrato'}</span><span style="flex:1"></span><button data-csv="${k}">Exportar CSV</button></div>
+    <div class="card"><div class="filtros"><span class="info" style="margin:0">${E.data?(E.filtroFaixas?.() ? 'Mostrando a(s) medição(ões) '+E.filtroFaixas().map(([i,f])=>dataBR(i).slice(0,5)+' a '+dataBR(f).slice(0,5)).join(', ') : E.filtroMeses?.() ? 'Mostrando '+E.filtroMeses().map(mesBR).join(', ') : est.mes?'Mostrando '+mesBR(est.mes):'Mostrando todos os meses'):'Cadastro do contrato'}</span><span style="flex:1"></span><button data-csv="${k}">Exportar CSV</button></div>
     <div class="tabela-wrap">${tabelaEnt(k)}</div></div>`;
 }
 
@@ -1949,20 +1950,56 @@ function filtroMesesImpHTML(){
   return `<div class="filtros" style="align-items:center;gap:6px;margin:0 0 10px;flex-wrap:wrap"><b>📅 Meses:</b>${ms.map(m=>`<label class="chk" style="border:1px solid ${sel.includes(m)?'var(--pri)':'#dfe4e1'};border-radius:16px;padding:3px 10px;background:${sel.includes(m)?'#e6f2ec':'#fff'};cursor:pointer"><input type="checkbox" data-impmes="${m}" ${sel.includes(m)?'checked':''}> ${mesBR(m)}${n(m)?` <span class="s">(${n(m)})</span>`:''}</label>`).join('')}
     ${sel.length?`<button id="impMesLimpar" class="peq">Limpar (voltar ao mês do topo)</button>`:`<span class="s">Nenhum marcado: mostrando ${est.mes?mesBR(est.mes):'todos os meses'} (mês do topo)</span>`}</div>`;
 }
-function prepImprod(){
-  document.querySelectorAll('[data-impmes]').forEach(c=>c.addEventListener('change', ()=>{ const s = new Set(est.impMeses||[]); c.checked ? s.add(c.dataset.impmes) : s.delete(c.dataset.impmes); est.impMeses = [...s]; renderTudo(); }));
-  $('#impMesLimpar')?.addEventListener('click', ()=>{ est.impMeses = []; renderTudo(); });
+// ===== Improdutividade (ABV): painel por medição (15 a 14), com gráficos =====
+const turnoImp = r => { const h = +String(r.horaIni||'').slice(0,2); return r.horaIni ? (h >= 18 || h < 6 ? 'Noturno' : 'Diurno') : '—'; };
+const COR_MOT = { 'Mau tempo / chuva':'#2563eb', 'Falta de equipamento':'#d97706', 'Equipamento quebrado / em manutenção':'#b42318', 'Outro':'#64748b' };
+function medsImp(){
+  const meds = medicoesAV(); if(!meds.length) return [];
+  if(!Array.isArray(est.impMeds) || !est.impMeds.some(m=>meds.some(x=>x.m===m))) est.impMeds = [medOpAV()];
+  return meds.filter(m=>est.impMeds.includes(m.m));
 }
+const faixasImp = () => medsImp().map(m=>[m.ini, m.fim]);
 function painelImprod(){
-  const fm = mesesImp(), l = fm ? L('improdutividade').filter(r=>fm.includes(String(r.data||'').slice(0,7))) : doMes(L('improdutividade'),'data'), periodo = fm ? fm.map(mesBR).join(' + ') : est.mes ? mesBR(est.mes) : 'todos os meses';
-  const dias = new Set(l.map(r=>r.data)).size, porM = m => l.filter(r=>r.motivo===m);
-  const diasM = f => new Set(l.filter(f).map(r=>r.data)).size, hh = soma(l, r=>horasImp(r)*(+r.qtdColab||0));
-  const kp = `<div class="kpis">${kpi('Dias com parada', dias, periodo)}${kpi('Mau tempo / chuva', diasM(r=>r.motivo==='Mau tempo / chuva')+' dia(s)', hhmm(soma(porM('Mau tempo / chuva'),horasImp))+' parados')}
-    ${kpi('Falta / quebra de equipamento', diasM(motivoEquip)+' dia(s)', hhmm(soma(l.filter(motivoEquip),horasImp))+' parados')}${kpi('Horas paradas', hhmm(soma(l,horasImp)), 'jornada de '+hhmm(jornada())+' por dia inteiro')}${kpi('Homem-hora perdido', num(hh), l.length+' lançamento(s)')}</div>`;
+  const meds = medicoesAV(), sel = medsImp(), hj = hoje();
+  const chips = `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><b style="font-size:13px">Medições:</b>${meds.map(m=>`<label style="flex-direction:row;align-items:center;gap:5px;border:1px solid var(--line);border-radius:16px;padding:4px 10px;cursor:pointer;background:${est.impMeds.includes(m.m)?'#e6f2ec':'#fff'}"><input type="checkbox" data-impmed="${m.m}" ${est.impMeds.includes(m.m)?'checked':''}> ${m.texto}${m.fim>=hj?' <span class="s">(em andamento)</span>':''}</label>`).join('')}</div>`;
+  if(!sel.length) return `<div class="card"><h2>⛔ Improdutividade</h2>${chips}<p class="info" style="margin:8px 0 0">Marque ao menos uma medição.</p></div>`;
+  const no = d => sel.some(m=>d >= m.ini && d <= m.fim), l = L('improdutividade').filter(r=>no(String(r.data||'').slice(0,10)));
+  const dias = []; sel.forEach(m=>{ for(let d = m.ini; d <= m.fim && d <= hj; d = addDias(d,1)) dias.push(d); });
+  const hT = soma(l, horasImp), hh = soma(l, r=>horasImp(r)*(+r.qtdColab||0)), dPar = new Set(l.map(r=>r.data)).size;
+  const C = calcOpAV(sel[sel.length-1].ini, sel[0].fim), prod = C.prod, m2Perd = prod ? hh*prod : null;
+  const motivos = agrupa(l, r=>r.motivo||'Outro', horasImp), mx = Math.max(1e-9, ...motivos.map(x=>x[1]));
+  const kp = `<div class="kpis">${kpi('Dias com parada', `${dPar} <span style="font-size:13px;font-weight:400">de ${dias.length}</span>`, dias.length?num(dPar/dias.length*100,0)+'% dos dias da medição':'')}
+    ${kpi('Horas paradas', hhmm(hT), l.length+' lançamento(s)')}${kpi('Homem-hora perdido', num(hh,1)+' HH', 'horas paradas × colaboradores parados')}
+    ${kpi('Chuva', hhmm(soma(l.filter(r=>r.motivo==='Mau tempo / chuva'),horasImp)), new Set(l.filter(r=>r.motivo==='Mau tempo / chuva').map(r=>r.data)).size+' dia(s)')}
+    ${kpi('Equipamento', hhmm(soma(l.filter(motivoEquip),horasImp)), new Set(l.filter(motivoEquip).map(r=>r.data)).size+' dia(s) · falta ou quebra')}
+    ${kpi('Área que deixou de ser roçada', m2Perd===null?'—':'≈ '+num(m2Perd,0)+' m²', prod?`estimativa: ${num(hh,1)} HH × ${num(prod,0)} m²/HH (produtividade média)`:'sem produtividade calculada')}</div>`;
+  // gráfico 1: horas paradas por dia, empilhadas por motivo
+  const mots = motivos.map(x=>x[0]), W = 760, H = 240, pl = 44, pr = 10, pt = 16, pb = 28, iw = W-pl-pr, ih = H-pt-pb, bw = iw/Math.max(1,dias.length);
+  const porDia = dias.map(d=>mots.map(m=>soma(l.filter(r=>r.data===d && (r.motivo||'Outro')===m), horasImp)));
+  const mxD = Math.max(1, ...porDia.map(v=>soma(v,x=>x))) * 1.15, y = v => pt + ih - v/mxD*ih;
+  let g = '';
+  dias.forEach((d,i)=>{ const dw = new Date(d+'T12:00:00').getDay(); if(dw===0||dw===6) g += `<rect x="${pl+i*bw}" y="${pt}" width="${bw}" height="${ih}" fill="#f3f4f6"/>`; if(i && d.slice(8)==='15') g += `<line x1="${pl+i*bw}" x2="${pl+i*bw}" y1="${pt}" y2="${pt+ih}" stroke="#9aa5a0" stroke-dasharray="3 3"/>`; });
+  g += [0,.5,1].map(f=>`<line x1="${pl}" x2="${W-pr}" y1="${y(mxD/1.15*f)}" y2="${y(mxD/1.15*f)}" stroke="#e6e9e7"/><text x="${pl-6}" y="${y(mxD/1.15*f)+4}" text-anchor="end" font-size="10.5" fill="#6b7570">${num(mxD/1.15*f,0)}h</text>`).join('');
+  porDia.forEach((v,i)=>{ let b = 0; const x = pl + i*bw + bw*.15, w = bw*.7;
+    v.forEach((h,j)=>{ if(!h) return; g += `<rect x="${x}" y="${y(b+h)}" width="${w}" height="${y(b)-y(b+h)}" fill="${COR_MOT[mots[j]]||'#64748b'}"><title>${dataBR(dias[i])} – ${mots[j]}: ${hhmm(h)}</title></rect>`; b += h; });
+    if(b) g += `<text x="${x+w/2}" y="${y(b)-3}" text-anchor="middle" font-size="9.5" font-weight="600" fill="#1d2420">${hhmm(b)}</text>`;
+    if(i%2===0) g += `<text x="${x+w/2}" y="${H-8}" text-anchor="middle" font-size="10.5" fill="#4b5550">${dataBR(dias[i]).slice(0,5)}</text>`; });
+  const g1 = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">${g}</svg>${legendaG([...mots.map(m=>[m, COR_MOT[m]||'#64748b']), ['Sábado e domingo','#e5e7eb']])}`;
+  // gráfico 2: por motivo (horas, dias, homem-hora)
+  const g2 = motivos.length ? `<div style="display:grid;gap:8px">${motivos.map(([m,h])=>{ const lm = l.filter(r=>(r.motivo||'Outro')===m); return `<div><div style="display:flex;justify-content:space-between;font-size:13px"><b>${esc(m)}</b><span><b>${hhmm(h)}</b> · ${num(h/hT*100,0)}%</span></div>
+      <div style="background:#eef1ef;border-radius:4px;height:14px;margin:3px 0"><div style="width:${h/mx*100}%;background:${COR_MOT[m]||'#64748b'};height:14px;border-radius:4px"></div></div><div class="s">${new Set(lm.map(r=>r.data)).size} dia(s) · ${lm.length} lançamento(s) · ${num(soma(lm,r=>horasImp(r)*(+r.qtdColab||0)),1)} HH perdidos</div></div>`; }).join('')}</div>` : '<p class="s">Nenhuma parada lançada nas medições marcadas.</p>';
+  // gráfico 3: frente × turno
+  const lados = ['Lado AR','Lado Terra','Lado AR e Lado Terra'], turnos = ['Diurno','Noturno'];
+  const cel = (ld, t) => soma(l.filter(r=>r.lado===ld && turnoImp(r)===t), horasImp), mxC = Math.max(1e-9, ...lados.flatMap(ld=>turnos.map(t=>cel(ld,t))));
+  const g3 = `<table style="width:100%"><thead><tr><th>Frente</th>${turnos.map(t=>`<th class="num">${t==='Noturno'?'🌙':'☀️'} ${t}</th>`).join('')}<th class="num">Total</th></tr></thead><tbody>${lados.filter(ld=>l.some(r=>r.lado===ld)).map(ld=>`<tr><td><b>${ld}</b></td>${turnos.map(t=>{ const v = cel(ld,t); return `<td class="num" style="background:rgba(180,35,24,${v?0.08+v/mxC*0.4:0})">${v?hhmm(v):'—'}</td>`; }).join('')}<td class="num"><b>${hhmm(soma(l.filter(r=>r.lado===ld),horasImp))}</b></td></tr>`).join('') || '<tr><td colspan="4" class="vazio">Sem paradas.</td></tr>'}</tbody></table><div class="s" style="margin-top:4px">Turno pela hora em que parou (18h às 6h = noturno). Quanto mais escura a célula, mais horas paradas.</div>`;
   const eq = agrupa(l.filter(r=>motivoEquip(r)&&r.equipId), r=>nomeEquip(r.equipId), horasImp);
-  return `<div class="card"><h2>Improdutividade – ${periodo}</h2>${filtroMesesImpHTML()}${kp}
-    <div class="grid2" style="margin-top:10px"><div><b>Horas paradas por motivo</b>${tabelaBarras(['Motivo','Horas'], agrupa(l, r=>r.motivo||'—', horasImp), v=>hhmm(v))}</div>
-    <div><b>Equipamentos que causaram parada</b>${tabelaBarras(['Equipamento','Horas'], eq, v=>hhmm(v))}</div></div></div>`;
+  const per = sel.map(m=>m.texto).join(' + ');
+  return `<div class="card"><h2>⛔ Improdutividade <span class="s">· ${per}</span></h2>${chips}${kp}</div>
+    <div class="card"><h2>Horas paradas por dia, por motivo</h2>${g1}<div class="s">Cada barra é a soma das horas paradas no dia (passe o mouse para ver o motivo). A linha tracejada marca a virada da medição.</div></div>
+    <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(380px,1fr))"><div class="card"><h2>Por motivo</h2>${g2}</div><div class="card"><h2>Por frente e turno</h2>${g3}${eq.length?`<h3 style="margin:12px 0 4px">Equipamentos que causaram parada</h3>${tabelaBarras(['Equipamento','Horas'], eq, v=>hhmm(v))}`:''}</div></div>`;
+}
+function prepImprod(){
+  document.querySelectorAll('[data-impmed]').forEach(c=>c.addEventListener('change', ()=>{ est.impMeds = [...document.querySelectorAll('[data-impmed]:checked')].map(x=>x.dataset.impmed); renderTudo(); }));
 }
 function prepPainelComb(){
   $('#pcColab')?.addEventListener('change', e=>{ est.painelColab = e.target.value; renderTudo(); });
