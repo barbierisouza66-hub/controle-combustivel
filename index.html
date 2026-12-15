@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '22.4';
+const VERSAO = '22.5';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1069,7 +1069,7 @@ const COLECOES_CONTRATO = ['colaboradores','equipamentos','custos','lli','ladoar
 
 /* ===================== MÓDULOS E ABAS ===================== */
 const MODULOS = [
-  { id:'geral', nome:'Visão geral', abas:[ {nome:'Resumo do mês', painel:()=>painelGeral(), depois:()=>prepDiretoria()} ] },
+  { id:'geral', nome:'Visão geral', abas:[ {nome:'Resumo do mês', painel:()=>painelGeral(), depois:()=>{ prepDiretoria(); prepVGAV(); }} ] },
   { id:'combustivel', nome:'Operação', abas:[ {nome:'Produção de fardos', op:'col', painel:()=>telaPrensagem('painel'), depois:()=>prepProdFardos()}, {nome:'Prensagem – lançamento', op:'col', painel:()=>telaPrensagem('lanc'), depois:()=>prepPrensagem()}, {nome:'Retirada de coletores', op:'col', painel:()=>telaRetiradas('painel'), depois:()=>prepPeriodoOp('rt', ()=>gerarRelOp('retiradas'))}, {nome:'Coletores – lançamento', op:'col', painel:()=>telaRetiradas('lanc'), depois:()=>prepRetiradas()}, {nome:'Abertura e fechamento de turno', op:'col', painel:()=>telaTurnos(), depois:()=>prepTurnos()}, {nome:'Check list de containers', op:'col', painel:()=>telaChecklist(), depois:()=>{ prepararForm('checklist'); prepPeriodoOp('ck', ()=>gerarPdfChecklist()); $('#ckFotos')?.addEventListener('change', e=>{ est.ckFotos = e.target.checked; }); }}, {nome:'Painel', op:'av', painel:()=>painelCombustivel(), depois:()=>prepPainelComb()}, {nome:'Relatório diário', op:'av', painel:()=>telaRelDiario(), depois:()=>prepRelDiario()}, {nome:'Abastecimento de equipamento', op:'av', painel:()=>cardSaldoComb()+telaEntidade('abastecimentos'), depois:()=>prepararForm('abastecimentos')}, {nome:'Abastecimento posto', op:'av', painel:()=>mediaVeiculosPostoHTML()+telaEntidade('abastposto'), depois:()=>prepAbastPosto()}, {nome:'Consumo de nylon e faca', op:'av', ent:'nylon'}, {nome:'Ordens de Serviço', op:'av', ent:'ordens'}, {nome:'Improdutividade diária', op:'av', painel:()=>painelImprod()+telaEntidade('improdutividade'), depois:()=>{ prepararForm('improdutividade'); prepImprod(); }}, {nome:'Lado AR', op:'av', painel:()=>telaLadoAr('ladoar'), depois:()=>prepLadoAr('ladoar')}, {nome:'Lado Terra', op:'av', painel:()=>telaLadoAr('ladoterra'), depois:()=>prepLadoAr('ladoterra')}, {nome:'Atividades diárias', op:'av', painel:()=>telaAtividades(), depois:()=>prepAtividades()} ] },   // abas de RH retiradas do Combustível (o RH fica no módulo RH)
   { id:'chamados', nome:'Chamados', abas:[ {nome:'Chamados da contratante', painel:()=>telaChamados(), depois:()=>prepChamados()} ] },
   { id:'rh', nome:'RH', abas:[ {nome:'Painel', painel:()=>painelRH(), depois:()=>prepMovRH()}, {nome:'Ocorrências – calendário do mês', painel:()=>telaCalendarioRH(), depois:()=>prepCalendarioRH()}, {nome:'Ponto individual', painel:()=>telaPontoInd(), depois:()=>prepPontoInd()}, {nome:'Custo da folha', painel:()=>telaCustoFolha(), depois:()=>prepCustoFolha()}, {nome:'Quadro previsto e vagas', painel:()=>telaQuadroVagas(), depois:()=>{ prepararForm('quadro'); prepararForm('vagas'); prepSugVagas(); }}, {nome:'Histórico de vagas', painel:()=>telaHistVagas(), depois:()=>prepPeriodoOp('hv', ()=>gerarPdfHistVagas())}, {nome:'Desligamentos', painel:()=>telaDeslig(), depois:()=>prepDeslig()}, {nome:'Equipes', painel:()=>telaEquipes(), depois:()=>prepEquipes()} ] },
@@ -5041,55 +5041,106 @@ function prepDiretoria(){
   });
 }
 // ===== Visão geral do contrato de ÁREAS VERDES: indicadores essenciais do mês e do ciclo =====
-function painelGeralABV(){
-  const mes = est.mes || hoje().slice(0,7), per = est.mes ? mesBR(est.mes) : 'todos os meses', hj = hoje();
-  const sec = (t, sub, corpo) => `<div class="card"><div class="filtros" style="align-items:baseline"><h2 style="margin:0">${t}</h2><span class="s">${sub||''}</span></div>${corpo}</div>`;
-  const cor = (v, bom, ruim) => v>=bom ? '#1f6f4a' : v>=ruim ? '#d97706' : '#b42318';
-  const atencao = [];
-  // --- Roçada / ciclo
-  const lados = ['ladoterra','ladoar'].map(k=>({ k, P:posicaoLA(k) })).filter(x=>x.P);
-  const rocada = lados.map(({k,P})=>{ const [ini, fim] = P.c.split('|'), dias = Math.round((new Date(fim+'T12:00:00')-new Date(ini+'T12:00:00'))/864e5)+1;
-    const h = hj < ini ? ini : hj > fim ? fim : hj, dec = Math.round((new Date(h+'T12:00:00')-new Date(ini+'T12:00:00'))/864e5)+1, rest = Math.max(1, dias-dec+1);
-    const pc = P.prev ? P.mExec/P.prev*100 : 0, pcPrazo = dec/dias*100, ritmo = (P.prev-P.mExec)/rest;
-    if(pc + 5 < pcPrazo) atencao.push(`<b>${LADOS[k]}</b>: ${num(pc,0)}% executado com ${num(pcPrazo,0)}% do prazo do ciclo – precisa de ${num(ritmo,0)} m²/dia até ${dataBR(fim).slice(0,5)}.`);
-    if(P.nao.length) atencao.push(`<b>${LADOS[k]}</b>: ${P.nao.length} área(s) ainda não executada(s) (${num(P.mNao,0)} m²) e ${rest-1} dia(s) para fechar o ciclo.`);
-    return `<div style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff">
-      <div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:15px">${k==='ladoterra'?'🛬':'🛫'} ${LADOS[k]}</b><span class="s">ciclo ${dataBR(ini).slice(0,5)} a ${dataBR(fim).slice(0,5)} · dia ${dec} de ${dias}</span></div>
-      <div style="font-size:26px;font-weight:700;color:${cor(pc, pcPrazo-2, pcPrazo-15)};margin:4px 0">${num(pc,1)}% <span style="font-size:13px;font-weight:400;color:#5f6b65">executado (prazo decorrido: ${num(pcPrazo,0)}%)</span></div>
-      <div class="dispbar" style="margin:4px 0">${[['Executada',P.mExec],['Em andamento',P.mAnd],['Não executada',P.mNao]].map(([s,v])=>v?`<i style="width:${v/P.prev*100}%;background:${COR_LA[s]}"></i>`:'').join('')}</div>
-      <div class="s">✅ ${P.exec.length} executadas · ${num(P.mExec,0)} m² &nbsp;·&nbsp; 🟠 ${P.and.length} em andamento &nbsp;·&nbsp; 🔴 ${P.nao.length} não executadas · ${num(P.mNao,0)} m²</div>
-      <div class="s" style="margin-top:3px">Ritmo necessário para fechar o ciclo: <b>${num(ritmo,0)} m²/dia</b></div></div>`; }).join('');
-  // --- Produção do mês (atividades finalizadas no mês)
-  const atvMes = L('atividades').filter(r=>String(r.dataFim||r.data).slice(0,7)===mes), finMes = atvMes.filter(r=>r.status==='Finalizado');
-  const m2Mes = soma(finMes, r=>r.area), horasMes = soma(atvMes, r=>minutosEscalaAtv(r))/60, fotosMes = soma(atvMes, r=>(r.fotos||[]).length);
-  // --- Combustível e insumos
-  const rc = resumoCombustivel(), posto = doMes(L('abastposto'),'data'), litPosto = soma(posto.filter(r=>r.equipId && !/estoque|gal[aã]o/i.test(r.destino||'')), r=>r.litros), custoPosto = soma(posto, r=>(+r.litros||0)*(+r.valorLitro||0));
-  const custoComb = custoPosto || rc.custo, custoK = m2Mes ? custoComb/m2Mes*1000 : null;
-  // --- Paradas
-  const imp = doMes(L('improdutividade'),'data'), diasImp = new Set(imp.map(r=>r.data)).size, hImp = soma(imp, horasImp);
-  const motivos = agrupa(imp, r=>r.motivo||'—', horasImp), motTop = motivos[0];
-  if(diasImp >= 3) atencao.push(`<b>Improdutividade</b>: ${diasImp} dia(s) com parada no mês (${hhmm(hImp)})${motTop?` – principal motivo: ${esc(motTop[0])}`:''}.`);
-  // --- Chamados
-  const CH = dadosChamados(); if(CH.atras.length) atencao.push(`<b>Chamados</b>: ${CH.atras.length} chamado(s) da contratante com prazo vencido.`);
-  // --- RH / equipamentos / planos
-  let rh = null; try{ rh = resumoRH(); }catch(e){}
-  const eq = resumoEquip(); if(eq.manut + eq.parado) atencao.push(`<b>Equipamentos</b>: ${eq.manut} em manutenção e ${eq.parado} parado(s) de ${eq.eq.length}.`);
-  const planos = L('planos').filter(abertoPlano), plAtr = planos.filter(r=>statusPlano(r)==='Atrasado'); if(plAtr.length) atencao.push(`<b>Plano de ação</b>: ${plAtr.length} plano(s) atrasado(s).`);
-  if(rh && rh.abs!==null && rh.abs > 3) atencao.push(`<b>RH</b>: absenteísmo de ${num(rh.abs,1)}% no mês.`);
-  // --- Financeiro
-  let fin = '';
-  if(!semReceita()){ try{ const prod = receitaLAMes(mes) + receitaLadoMes('ladoterra', mes) + receitaViasMes(mes) + soma(doMes(L('receitas'),'competencia').filter(r=>r.tipo!=='Medição mensal'), valRec), c = custosDoMes(mes), res = prod - c.tot, venc = L('receitas').filter(vencidaRec);
-    if(venc.length) atencao.push(`<b>Financeiro</b>: ${venc.length} fatura(s) vencida(s) sem recebimento (${brl(soma(venc, valRec))}).`);
-    fin = sec('💰 Financeiro do mês', per, `<div class="kpis">${kpi('Receita produzida', `<span style="color:#1f6f4a">${brl(prod)}</span>`, 'medição do Lado AR e Lado Terra (com vias)')}${kpi('Custos do mês', brl(c.tot))}${kpi('Resultado', `<span style="color:${res>=0?'#1f6f4a':'#b42318'}">${brl(res)}</span>`, prod?`margem ${num(res/prod*100,1)}%`:'')}${kpi('Faturas vencidas', venc.length, venc.length?brl(soma(venc,valRec)):'nenhuma')}</div>`); }catch(e){ console.error(e); } }
-  return `<div class="card" style="background:linear-gradient(90deg,#0b3d70,#0b4f8f);color:#fff"><div style="font-size:12px;opacity:.85">VISÃO GERAL</div><div style="font-size:22px;font-weight:700">${esc(contrato.nome)} – ${per}</div><div style="font-size:13px;opacity:.9">Indicadores essenciais do contrato · atualizado em ${new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})}</div></div>
-    ${atencao.length?`<div class="card" style="border-left:5px solid #d97706"><h2 style="margin:0 0 6px">⚠️ Pontos de atenção</h2><ul style="margin:0;padding-left:20px">${atencao.map(a=>`<li style="margin:3px 0">${a}</li>`).join('')}</ul></div>`:`<div class="card" style="border-left:5px solid #1f6f4a"><b>✅ Nenhum ponto de atenção no momento.</b></div>`}
-    ${lados.length?sec('🌿 Roçada – andamento do ciclo', 'mesma base das abas Lado AR / Lado Terra', `<div class="grid2">${rocada}</div>`):''}
-    ${sec('✅ Produção do mês', per, `<div class="kpis">${kpi('Áreas finalizadas', new Set(finMes.map(r=>r.osArea)).size, num(m2Mes,0)+' m²')}${kpi('Atividades lançadas', atvMes.length, fotosMes+' foto(s)')}${kpi('Horas de serviço (escala)', hhmm(horasMes))}${kpi('Ordens de serviço', rc.os.length, num(rc.hh)+' homem-hora')}</div>`)}
-    ${sec('📋 Chamados da contratante', per, `<div class="kpis">${kpi('Em aberto', CH.abertos.length)}${kpi('Atrasados', `<span style="color:${CH.atras.length?'#b42318':'inherit'}">${CH.atras.length}</span>`)}${kpi('Concluídos no mês', CH.concl.length, CH.pctPrazo===null?'':num(CH.pctPrazo,0)+'% no prazo')}${kpi('Tempo médio para fechar', CH.tm===null?'—':num(CH.tm,1)+' dias')}</div>`)}
-    ${sec('⛽ Combustível, insumos e paradas', per, `<div class="kpis">${kpi('Custo de combustível', brl(custoComb), custoK===null?'':brl(custoK)+' por 1.000 m² finalizados')}${kpi('Roçadeiras', num(rc.lit)+' L', 'abastecimento de equipamento')}${kpi('Veículos (posto)', num(litPosto)+' L', 'sem o galão das roçadeiras')}${kpi('Nylon / Faca', `${num(rc.nylon)} / ${num(rc.faca,0)}`)}${kpi('Improdutividade', diasImp+' dia(s)', hhmm(hImp)+' parados'+(motTop?' · '+esc(motTop[0]):''))}</div>`)}
-    ${sec('👥 Equipe e 🚛 equipamentos', per, `<div class="kpis">${rh?kpi('Efetivo ativo / previsto', `${rh.ativos.length} / ${num(rh.previsto,0)}`):''}${rh?kpi('Absenteísmo', rh.abs===null?'—':`<span style="color:${rh.abs>3?'#b42318':'inherit'}">${num(rh.abs,1)}%</span>`):''}${rh?kpi('Horas extras', num(rh.he50+rh.he100)+' h'):''}${kpi('Equipamentos operando', `${eq.operando} de ${eq.eq.length}`, eq.eq.length?num(eq.operando/eq.eq.length*100,0)+'% de disponibilidade':'')}${kpi('Manutenções abertas', eq.abertas, brl(eq.custo)+' no mês')}${kpi('Planos de ação abertos', planos.length, plAtr.length?`<span style="color:#b42318">${plAtr.length} atrasado(s)</span>`:'nenhum atrasado')}</div>`)}
-    ${fin}`;
+// ===== Visão geral ABV – tudo por medição da contratante (15 a 14), separado por assunto e com gráficos =====
+function dadosVGAV(md){
+  const ini = md.ini, fim = md.fim, noPer = d => { d = String(d||'').slice(0,10); return d >= ini && d <= fim; };
+  const C = calcOpAV(ini, fim);
+  // situação das áreas do ciclo que corresponde à medição (Lado AR e Lado Terra)
+  const ciclo = ['ladoar','ladoterra'].map(k=>{ let l = L(k).filter(r=>r.cicloIni===ini); if(!l.length) l = L(k).filter(r=>(r.cicloIni||'')<=fim && (r.cicloFim||'')>=ini);
+    const g = s => l.filter(r=>(r.status||'Não executada')===s), mt = r => +r.metragemFinal || +r.metragem || 0;
+    return { k, n:l.length, prev:soma(l,r=>r.metragem), exec:g('Executada'), and:g('Em andamento'), nao:g('Não executada'), mExec:soma(g('Executada'),mt), mAnd:soma(g('Em andamento'),r=>r.metragem), mNao:soma(g('Não executada'),r=>r.metragem),
+      dias: g('Executada').map(diasExecLA).filter(v=>v!==null) }; }).filter(x=>x.n);
+  const posto = L('abastposto').filter(r=>noPer(r.data)), roc = L('abastecimentos').filter(r=>noPer(r.data));
+  const custoComb = soma(posto, r=>(+r.litros||0)*(+r.valorLitro||0)) + soma(roc, r=>(+r.litros||0)*(+r.valorLitro||0));
+  const imp = L('improdutividade').filter(r=>noPer(r.data));
+  const ch = L('chamados'), chNovos = ch.filter(r=>noPer(dCham(r.abertura))), chConc = ch.filter(r=>r.status==='Concluído' && noPer(dCham(r.conclusao)));
+  const chPrazo = chConc.filter(r=>r.prazo), chNoPrazo = chPrazo.filter(r=>dCham(r.conclusao)<=dCham(r.prazo));
+  const oc = L('ocorrencias').filter(r=>noPer(r.data)), aus = oc.filter(o=>AUSENCIAS.includes(o.tipo));
+  const atest = aus.filter(o=>o.tipo==='Atestado' || o.atestado==='Sim'), faltas = aus.filter(o=>/^Falta/.test(o.tipo) && o.atestado!=='Sim');
+  const cols = L('colaboradores'), adm = cols.filter(c=>noPer(c.admissao)), desl = cols.filter(c=>noPer(c.dataDeslig));
+  const mt = L('manutencoes').filter(r=>noPer(r.data)), mtConc = L('manutencoes').filter(r=>r.status==='Concluída' && noPer(r.conclusao));
+  let fin = null;
+  if(!semReceita()){ try{ const m = md.m, prod = receitaLAMes(m) + receitaLadoMes('ladoterra', m) + soma(L('receitas').filter(r=>noPer(r.competencia) && r.tipo!=='Medição mensal'), valRec), c = custosDoMes(m);
+    fin = { prod, c, res: prod - c.tot, ar: receitaLAMes(m), lt: receitaLadoMes('ladoterra', m), exc: excedenteMes(m) }; }catch(e){ console.error(e); } }
+  return { md, C, ciclo, posto, roc, custoComb, imp, chNovos, chConc, tmCh: chConc.length ? soma(chConc, r=>diasCham(r.abertura, r.conclusao))/chConc.length : null, pctCh: chPrazo.length ? chNoPrazo.length/chPrazo.length*100 : null,
+    oc, aus, atest, faltas, he: soma(oc, he50Oc) + soma(oc, he100Oc), adm, desl, mt, mtConc, custoMt: soma(mt, r=>r.custo), hParado: soma(mt, r=>r.horasParado), fin };
 }
+function painelGeralABV(){
+  const meds = medicoesAV(), mSel = est.vgMed && meds.some(m=>m.m===est.vgMed) ? est.vgMed : (meds[0]?.m || medicaoAtual()), md = medicaoDe(mSel), hj = hoje();
+  const D = dadosVGAV(md), C = D.C, iAnt = meds.findIndex(m=>m.m===mSel) + 1, A = meds[iAnt] ? dadosVGAV(meds[iAnt]) : null;
+  const totDias = diasCham(md.ini, md.fim) + 1, fimEf = md.fim < hj ? md.fim : hj, decorr = Math.min(totDias, Math.max(0, diasCham(md.ini, fimEf) + 1));
+  const sec = (ico, t, corpo) => `<div class="card"><h2 style="margin:0 0 10px">${ico} ${t} <span class="s">· ${md.texto}</span></h2>${corpo}</div>`;
+  const delta = (a, b, inv) => { if(!A || !b) return ''; const d = (a-b)/b*100, bom = inv ? d<0 : d>0; return `<div style="font-weight:600;font-size:12px;color:${Math.abs(d)<1?'#5f6b65':bom?'#1f6f4a':'#b42318'}">${d>0?'▲':'▼'} ${num(Math.abs(d),0)}% vs medição anterior</div>`; };
+  const k = (t, v, s, a, b, inv) => kpi(t, v, (s||'') + delta(a, b, inv));
+  const barrasH = (itens, cor, fmt) => { const mx = Math.max(1e-9, ...itens.map(x=>x[1])); return itens.length ? `<div style="display:grid;gap:6px">${itens.map(([n,v])=>`<div style="display:grid;grid-template-columns:minmax(120px,38%) 1fr auto;gap:8px;align-items:center;font-size:13px"><span>${esc(n)}</span><div style="background:#eef1ef;border-radius:4px;height:12px"><div style="width:${v/mx*100}%;background:${cor};height:12px;border-radius:4px"></div></div><b>${fmt(v)}</b></div>`).join('')}</div>` : '<p class="s" style="margin:0">Nenhum registro no período.</p>'; };
+  const dias = []; for(let d = md.ini; d <= md.fim; d = addDias(d,1)) dias.push(d);
+  const atencao = [];
+  // ---------- cabeçalho
+  const topo = `<div class="card" style="background:linear-gradient(90deg,#0b3d70,#0b4f8f);color:#fff;border:none"><div class="filtros" style="align-items:center;gap:12px;margin:0">
+    <div style="flex:1;min-width:260px"><div style="font-size:12px;opacity:.85;letter-spacing:.05em">VISÃO GERAL – MEDIÇÃO DA CONTRATANTE (15 A 14)</div><div style="font-size:22px;font-weight:700">${esc(contrato.nome)} – ${md.texto}</div>
+      <div style="font-size:13px;opacity:.9">${md.fim < hj ? 'Medição encerrada' : `Medição em andamento · dia ${decorr} de ${totDias} (${num(decorr/totDias*100,0)}% do período)`}${A?` · comparando com ${A.md.texto}`:''}</div></div>
+    <label style="color:#fff">Medição <select id="vgMed">${meds.map(m=>`<option value="${m.m}" ${m.m===mSel?'selected':''}>${m.texto}${m.fim>=hj?' (em andamento)':''}</option>`).join('')}</select></label></div></div>`;
+  // ---------- 1. Roçada
+  const m2Dia = (d, lado) => soma(C.porOS.filter(o=>C.dFim(o.r)===d && o.r.lado===lado), o=>o.m2);
+  const diario = dias.map(d=>({ r:d.slice(8), t:dataBR(d), v:m2Dia(d,'Lado AR'), v2:m2Dia(d,'Lado Terra') }));
+  const evol = meds.slice(0,6).reverse().map(x=>{ const c = x.m===mSel ? C : calcOpAV(x.ini, x.fim); return { r:x.nome.split(' de ')[0].split('/').map(t=>t.slice(0,3)).join('/'), t:'Medição '+x.texto, v:c.m2, p:c.prod }; });
+  const cardLado = x => { const pc = x.prev ? x.mExec/x.prev*100 : 0, md2 = x.dias.length ? soma(x.dias,v=>v)/x.dias.length : null;
+    if(md.fim >= hj && x.nao.length) atencao.push(`<b>${LADOS[x.k]}</b>: ${x.nao.length} área(s) não executada(s) (${num(x.mNao,0)} m²) com ${totDias-decorr} dia(s) para fechar a medição.`);
+    return `<div style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:15px">${x.k==='ladoterra'?'🛬':'🛫'} ${LADOS[x.k]}</b><span class="s">${x.n} área(s) · ${num(x.prev,0)} m² previstos</span></div>
+      <div style="font-size:26px;font-weight:700;color:${pc>=95?'#1f6f4a':pc>=70?'#d97706':'#b42318'};margin:4px 0">${num(pc,1)}% <span style="font-size:13px;font-weight:400;color:#5f6b65">da metragem executada</span></div>
+      <div class="dispbar" style="margin:4px 0">${[['Executada',x.mExec],['Em andamento',x.mAnd],['Não executada',x.mNao]].map(([s,v])=>v&&x.prev?`<i style="width:${v/x.prev*100}%;background:${COR_LA[s]}"></i>`:'').join('')}</div>
+      <div class="s">✅ ${x.exec.length} executadas · ${num(x.mExec,0)} m² · 🟠 ${x.and.length} em andamento · 🔴 ${x.nao.length} não executadas · ${num(x.mNao,0)} m²</div>${md2!==null?`<div class="s" style="margin-top:3px">Tempo médio para executar uma área: <b>${num(md2,1)} dia(s)</b></div>`:''}</div>`; };
+  const rocada = sec('🌿', 'Roçada', `<div class="kpis">${k('Área roçada', num(C.m2,0)+' m²', C.porOS.length+' área(s) executada(s)', C.m2, A?.C.m2)}${k('Lado AR', num(soma(C.porOS.filter(o=>o.r.lado==='Lado AR'),o=>o.m2),0)+' m²', C.porOS.filter(o=>o.r.lado==='Lado AR').length+' área(s)')}${k('Lado Terra', num(soma(C.porOS.filter(o=>o.r.lado==='Lado Terra'),o=>o.m2),0)+' m²', C.porOS.filter(o=>o.r.lado==='Lado Terra').length+' área(s)')}
+      ${k('Produtividade', C.prod===null?'—':num(C.prod,0)+' m²/HH', 'm² por homem-hora', C.prod||0, A?.C.prod)}${k('Homem-hora', num(C.hhP,1)+' HH', C.diasTrab+' dia(s) com atividade · '+C.atvP.length+' atividade(s)', C.hhP, A?.C.hhP)}</div>
+    ${D.ciclo.length?`<div class="grid2" style="margin:10px 0">${D.ciclo.map(cardLado).join('')}</div>`:''}
+    <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(440px,1fr))">
+      <div><h3 style="margin:6px 0">Área roçada por dia</h3>${svgBarras(diario,{cor:'#2563eb', cor2:'#1f6f4a', fmt:v=>num(v,0)+' m²', fmt2:v=>num(v,0)+' m²', fmtEixo:v=>num(v/1000,0)+' mil', maxRot:16})}${legendaG([['Lado AR','#2563eb'],['Lado Terra','#1f6f4a']])}</div>
+      <div><h3 style="margin:6px 0">Evolução por medição</h3>${svgBarras(evol,{cor:'#1f6f4a', valores:1, fmt:v=>num(v,0)+' m²', fmtVal:v=>num(v/1000,0)+' mil', fmtEixo:v=>num(v/1000,0)+' mil', sub:p=>p.p===null?'—':num(p.p,0)+' m²/HH', corSub:'#2563eb'})}<div class="s">Barras: m² roçados por medição. Em azul: produtividade (m²/HH).</div></div></div>`);
+  // ---------- 2. Combustível e insumos
+  const litDia = (l, d) => soma(l.filter(r=>String(r.data).slice(0,10)===d), r=>r.litros);
+  const combDia = dias.map(d=>({ r:d.slice(8), t:dataBR(d), v:litDia(D.roc, d), v2:litDia(D.posto, d) }));
+  const por1k = v => C.m2 ? num(v/C.m2*1000,2) : null;
+  const porEq = agrupa(D.roc, r=>nomeEquip(r.equipId)||'—', r=>r.litros).slice(0,8);
+  const comb = sec('⛽', 'Combustível e insumos', `<div class="kpis">${k('Roçadeiras', num(C.litRoc)+' L', por1k(C.litRoc)?por1k(C.litRoc)+' L por 1.000 m²':'', C.litRoc, A?.C.litRoc, 1)}${k('Posto (veículos e tratores)', num(C.litPosto)+' L', '', C.litPosto, A?.C.litPosto, 1)}${k('Custo de combustível', brl(D.custoComb), C.m2?brl(D.custoComb/C.m2*1000)+' por 1.000 m²':'', D.custoComb, A?.custoComb, 1)}
+      ${k('Nylon', num(C.nylon), por1k(C.nylon)?por1k(C.nylon)+' por 1.000 m²':'', C.nylon, A?.C.nylon, 1)}${k('Facas', num(C.facas,0), '', C.facas, A?.C.facas, 1)}</div>
+    <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(440px,1fr))">
+      <div><h3 style="margin:6px 0">Litros por dia</h3>${svgBarras(combDia,{cor:COR_G.comb, cor2:COR_G.custo, fmt:v=>num(v)+' L', fmt2:v=>num(v)+' L', maxRot:16})}${legendaG([['Roçadeiras',COR_G.comb],['Posto',COR_G.custo]])}</div>
+      <div><h3 style="margin:6px 0">Roçadeiras – litros por equipamento</h3>${barrasH(porEq, COR_G.comb, v=>num(v)+' L')}</div></div>`);
+  // ---------- 3. Paradas
+  const motivos = agrupa(D.imp, r=>r.motivo||'—', horasImp), dImp = new Set(D.imp.map(r=>r.data)).size;
+  if(dImp >= 3) atencao.push(`<b>Improdutividade</b>: ${dImp} dia(s) com parada na medição (${hhmm(C.hImp)})${motivos[0]?` – principal motivo: ${esc(motivos[0][0])}`:''}.`);
+  const paradas = sec('⛔', 'Paradas (improdutividade)', `<div class="kpis">${k('Horas paradas', `<span style="color:${C.hImp?'#b42318':'inherit'}">${hhmm(C.hImp)}</span>`, dImp+' dia(s) com parada', C.hImp, A?.C.hImp, 1)}${k('Registros', D.imp.length)}${k('Principal motivo', motivos[0]?esc(motivos[0][0]):'—', motivos[0]?hhmm(motivos[0][1]):'')}</div>
+    <h3 style="margin:6px 0">Horas paradas por motivo</h3>${barrasH(motivos, '#b42318', v=>hhmm(v))}`);
+  // ---------- 4. Chamados
+  const CHa = dadosChamados(null); if(CHa.atras.length) atencao.push(`<b>Chamados</b>: ${CHa.atras.length} chamado(s) da contratante com vencimento passado.`);
+  const chEvol = meds.slice(0,6).reverse().map(x=>{ const no = d => { d = dCham(d); return d >= x.ini && d <= x.fim; }; return { r:x.nome.split(' de ')[0].split('/').map(t=>t.slice(0,3)).join('/'), t:'Medição '+x.texto, v:L('chamados').filter(r=>no(r.abertura)).length, v2:L('chamados').filter(r=>r.status==='Concluído' && no(r.conclusao)).length }; });
+  const porTipo = agrupa(D.chNovos, r=>r.tipo||r.local||'—', ()=>1).slice(0,8);
+  const chamados = sec('📋', 'Chamados da contratante', `<div class="kpis">${k('Abertos na medição', D.chNovos.length, '', D.chNovos.length, A?.chNovos.length, 1)}${k('Fechados na medição', D.chConc.length, D.pctCh===null?'':num(D.pctCh,0)+'% dentro do vencimento', D.chConc.length, A?.chConc.length)}${k('Tempo médio para fechar', D.tmCh===null?'—':num(D.tmCh,1)+' dia(s)', '', D.tmCh||0, A?.tmCh, 1)}${kpi('Em aberto hoje', CHa.abertos.length, `<span style="color:${CHa.atras.length?'#b42318':'inherit'}">${CHa.atras.length} atrasado(s)</span>`)}</div>
+    <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(440px,1fr))"><div><h3 style="margin:6px 0">Abertos × fechados por medição</h3>${svgBarras(chEvol,{cor:'#d97706', cor2:'#1f6f4a', valores:1})}${legendaG([['Abertos','#d97706'],['Fechados','#1f6f4a']])}</div>
+      <div><h3 style="margin:6px 0">Chamados abertos na medição por tipo / local</h3>${barrasH(porTipo, '#d97706', v=>num(v,0))}</div></div>`);
+  // ---------- 5. Equipe
+  let rhAt = null; try{ rhAt = resumoRH(); }catch(e){}
+  const ausDia = dias.map(d=>({ r:d.slice(8), t:dataBR(d), v:D.aus.filter(o=>o.data===d).length }));
+  const equipe = sec('👥', 'Equipe', `<div class="kpis">${rhAt?kpi('Efetivo ativo / previsto', `${rhAt.ativos.length} / ${num(rhAt.previsto,0)}`, rhAt.vagas?rhAt.vagas+' vaga(s) em aberto':'quadro completo'):''}${k('Faltas', D.faltas.length, 'lançamentos no período', D.faltas.length, A?.faltas.length, 1)}${k('Atestados', D.atest.length, '', D.atest.length, A?.atest.length, 1)}${k('Horas extras', num(D.he,1)+' h', '', D.he, A?.he, 1)}${kpi('Contratações / desligamentos', `${D.adm.length} / ${D.desl.length}`, 'admitidos / desligados na medição')}</div>
+    <h3 style="margin:6px 0">Ausências por dia (faltas, atestados e demais ausências)</h3>${svgBarras(ausDia,{cor:'#b42318', fmt:v=>num(v,0)+' ausência(s)', maxRot:16})}`);
+  // ---------- 6. Equipamentos
+  const eqA = resumoEquip(), disp = eqA.eq.length ? eqA.operando/eqA.eq.length*100 : null;
+  if(eqA.manut + eqA.parado) atencao.push(`<b>Equipamentos</b>: ${eqA.manut} em manutenção e ${eqA.parado} parado(s) de ${eqA.eq.length}.`);
+  const mtEq = agrupa(D.mt, r=>nomeEquip(r.equipId)||'—', ()=>1).slice(0,8);
+  const equip = sec('🚛', 'Equipamentos', `<div class="kpis">${kpi('Disponibilidade hoje', disp===null?'—':`<span style="color:${disp>=90?'#1f6f4a':disp>=75?'#d97706':'#b42318'}">${num(disp,1)}%</span>`, `${eqA.operando} de ${eqA.eq.length} operando · meta 90%`)}${k('Manutenções abertas na medição', D.mt.length, '', D.mt.length, A?.mt.length, 1)}${k('Manutenções concluídas', D.mtConc.length)}${k('Custo de manutenção', brl(D.custoMt), '', D.custoMt, A?.custoMt, 1)}</div>
+    <h3 style="margin:6px 0">Manutenções por equipamento</h3>${barrasH(mtEq, '#0e7490', v=>num(v,0))}`);
+  // ---------- 7. Financeiro
+  let fin = '';
+  if(D.fin){ const F = D.fin, venc = L('receitas').filter(vencidaRec); if(venc.length) atencao.push(`<b>Financeiro</b>: ${venc.length} fatura(s) vencida(s) sem recebimento (${brl(soma(venc, valRec))}).`);
+    const finEvol = meds.slice(0,6).reverse().map(x=>{ const d = x.m===mSel ? D : dadosVGAV(x); return { r:x.nome.split(' de ')[0].split('/').map(t=>t.slice(0,3)).join('/'), t:'Medição '+x.texto, v:d.fin?.prod||0, v2:d.fin?.c.tot||0 }; });
+    fin = sec('💰', 'Financeiro da medição', `<div class="kpis">${k('Receita da medição', `<span style="color:#1f6f4a">${brl(F.prod)}</span>`, `Lado AR ${brl(F.ar)} · Lado Terra ${brl(F.lt)}${F.exc?` (excedente ${brl(F.exc)})`:''}`, F.prod, A?.fin?.prod)}${k('Custos', brl(F.c.tot), `combustível ${brl(F.c.comb)} · manutenção ${brl(F.c.man)} · pessoal ${brl(F.c.pes)} · outros ${brl(F.c.out)}`, F.c.tot, A?.fin?.c.tot, 1)}${k('Resultado', `<span style="color:${F.res>=0?'#1f6f4a':'#b42318'}">${brl(F.res)}</span>`, F.prod?`margem ${num(F.res/F.prod*100,1)}%`:'', F.res, A?.fin?.res)}${kpi('Faturas vencidas', venc.length, venc.length?brl(soma(venc,valRec)):'nenhuma')}</div>
+      <h3 style="margin:6px 0">Receita × custos por medição</h3>${svgBarras(finEvol,{cor:'#1f6f4a', cor2:'#b42318', fmt:v=>brl(v), fmt2:v=>brl(v), fmtEixo:v=>num(v/1000,0)+' mil'})}${legendaG([['Receita','#1f6f4a'],['Custos','#b42318']])}`); }
+  if(C.semQtd) atencao.push(`<b>Atividades</b>: ${C.semQtd} atividade(s) da medição sem o número de colaboradores (o homem-hora fica menor que o real).`);
+  const plAtr = L('planos').filter(abertoPlano).filter(r=>statusPlano(r)==='Atrasado'); if(plAtr.length) atencao.push(`<b>Plano de ação</b>: ${plAtr.length} plano(s) atrasado(s).`);
+  const at = atencao.length ? `<div class="card" style="border-left:5px solid #d97706"><h2 style="margin:0 0 6px">⚠️ Pontos de atenção</h2><ul style="margin:0;padding-left:20px">${atencao.map(a=>`<li style="margin:3px 0">${a}</li>`).join('')}</ul></div>` : `<div class="card" style="border-left:5px solid #1f6f4a"><b>✅ Nenhum ponto de atenção nesta medição.</b></div>`;
+  return topo + at + rocada + comb + paradas + chamados + equipe + equip + fin;
+}
+function prepVGAV(){ $('#vgMed')?.addEventListener('change', e=>{ est.vgMed = e.target.value; renderTudo(); }); }
 function painelGeral(){
   if(contrato && ehGuiado()) return painelDiretoria();
   if(contrato && opsDoContrato().includes('av')) return painelGeralABV();
