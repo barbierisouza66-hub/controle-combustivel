@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '23.7';
+const VERSAO = '23.8';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -2700,11 +2700,38 @@ function dadosChamados(ms){
   const tm = concl.length ? soma(concl, r=>diasCham(r.abertura, r.conclusao))/concl.length : null;
   return { l, abertos, atras, concl, novos, m, tm, pctPrazo: comPrazo.length ? noPrazo.length/comPrazo.length*100 : null };
 }
+// ===== Chamados: gráficos e alertas (respeitam os meses marcados, pela emissão) =====
+function graficosChamadosHTML(D){
+  const l = D.l.filter(noMesesCham), hj = hoje(), barH = (itens, cor, fmt=v=>num(v,0)) => { const mx = Math.max(1e-9, ...itens.map(x=>x[1])); return itens.length ? `<div style="display:grid;gap:6px">${itens.map(([n,v,c])=>`<div style="display:grid;grid-template-columns:minmax(120px,40%) 1fr auto;gap:8px;align-items:center;font-size:13px"><span>${esc(n)}</span><div style="background:#eef1ef;border-radius:4px;height:12px"><div style="width:${v/mx*100}%;background:${c||cor};height:12px;border-radius:4px"></div></div><b>${fmt(v)}</b></div>`).join('')}</div>` : '<p class="s" style="margin:0">Sem chamados no período.</p>'; };
+  // 1) emitidos × fechados por mês (6 meses até o último marcado)
+  const ref = (mesesCham()||[]).slice(-1)[0] || hj.slice(0,7), ms = mesesAtras(ref, 6);
+  const evol = ms.map(m=>({ r:mesBR(m).split(' de ')[0].slice(0,3), t:mesBR(m), v:D.l.filter(r=>String(r.abertura||'').startsWith(m)).length, v2:D.l.filter(r=>r.status==='Concluído' && String(r.conclusao||'').startsWith(m)).length }));
+  // 2) situação dos chamados emitidos no período
+  const sts = ['Atrasado','Aberto','Em atendimento','Aguardando contratante','Concluído','Cancelado'], cnt = sts.map(s=>[s, l.filter(r=>statusCham(r)===s).length]).filter(x=>x[1]), tot = l.length;
+  const sit = tot ? `<div style="display:flex;height:26px;border-radius:6px;overflow:hidden;margin:4px 0 8px">${cnt.map(([s,n])=>`<div title="${s}: ${n}" style="width:${n/tot*100}%;background:${COR_CHAMADO[s]};color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center">${n/tot>=.08?n:''}</div>`).join('')}</div><div style="display:flex;gap:10px;flex-wrap:wrap;font-size:12.5px">${cnt.map(([s,n])=>`<span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${COR_CHAMADO[s]};margin-right:4px"></i>${s}: <b>${n}</b> (${num(n/tot*100,0)}%)</span>`).join('')}</div>` : '<p class="s" style="margin:0">Sem chamados no período.</p>';
+  // 3) tempo para fechar (fechados no período)
+  const fx = [['No mesmo dia',d=>d===0],['1 a 3 dias',d=>d>=1&&d<=3],['4 a 7 dias',d=>d>=4&&d<=7],['8 a 15 dias',d=>d>=8&&d<=15],['Mais de 15 dias',d=>d>15]], cores = ['#15803d','#65a30d','#ca8a04','#d97706','#dc2626'];
+  const dF = D.concl.map(r=>diasCham(r.abertura, r.conclusao)).filter(v=>v!==null), tempo = fx.map(([n,f],i)=>[n, dF.filter(f).length, cores[i]]);
+  // 4) por tipo de serviço e por local (período)
+  const porTipo = agrupa(l, r=>r.tipo||'—', ()=>1).slice(0,8), porLocal = agrupa(l, r=>String(r.local||'—').split(' – ')[0], ()=>1).slice(0,8);
+  return `<div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(420px,1fr))">
+    <div class="card"><h2>Emitidos × fechados por mês</h2>${svgBarras(evol,{cor:'#2563eb', cor2:'#15803d', valores:1})}${legendaG([['Emitidos','#2563eb'],['Fechados','#15803d']])}</div>
+    <div class="card"><h2>Situação dos chamados <span class="s">· emitidos no período (${tot})</span></h2>${sit}
+      <h3 style="margin:14px 0 6px">Tempo para fechar <span class="s">· ${dF.length} fechado(s)${D.pctPrazo===null?'':` · ${num(D.pctPrazo,0)}% dentro do vencimento`}</span></h3>${barH(tempo,'#15803d')}</div>
+    <div class="card"><h2>Por tipo de serviço</h2>${barH(porTipo,'#0e7490')}</div>
+    <div class="card"><h2>Por local / área <span class="s">· os mais recorrentes</span></h2>${barH(porLocal,'#7c3aed')}</div></div>`;
+}
+function alertaChamadosHTML(D){
+  const hj = hoje(), lim = addDias(hj, 3), venc = D.abertos.filter(r=>statusCham(r)!=='Atrasado' && r.prazo && dCham(r.prazo) <= lim);
+  const lista = [...D.atras.map(r=>({ r, t:'atrasado', d:diasCham(r.prazo, hj) })), ...venc.map(r=>({ r, t:'vence', d:diasCham(hj, r.prazo) }))];
+  if(!lista.length) return '';
+  return `<div class="card" style="border-left:5px solid #dc2626"><h2 style="margin:0 0 6px">⚠️ Chamados que precisam de atenção</h2><div class="tabela-wrap"><table><thead><tr><th>Nº</th><th>Situação</th><th>Tipo / local</th><th>Responsável</th><th>Vencimento</th><th></th></tr></thead><tbody>${lista.map(({r,t,d})=>`<tr><td><b>${esc(r.numero||'')}</b></td><td>${tagCham(r)}</td><td>${esc(r.tipo||'')}<div class="s">${esc(r.local||'')}</div></td><td>${esc(r.responsavel||'—')}</td><td>${dataBR(dCham(r.prazo))}</td><td><b style="color:${t==='atrasado'?'#dc2626':'#d97706'}">${t==='atrasado'?`atrasado há ${diasTxtCh(d)}`:d===0?'vence hoje':`vence em ${diasTxtCh(d)}`}</b></td></tr>`).join('')}</tbody></table></div></div>`;
+}
 function telaChamados(){
   const D = dadosChamados(mesesCham()), legenda = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12.5px"><span class="s">Cores:</span>${['Aberto','Em atendimento','Aguardando contratante','Atrasado','Concluído','Cancelado'].map(tagCham).join('')}</div>`;
   const F = est.chFiltro || 'todos';
-  const kp = `<div class="kpis">${kpi('Chamados em aberto', D.abertos.length, `${D.abertos.filter(r=>/Urgente|Alta/.test(r.prioridade||'')).length} urgente(s) / alta`)}${kpi('Atrasados', `<span style="color:${D.atras.length?'#b42318':'inherit'}">${D.atras.length}</span>`, D.atras.length?'vencimento passou sem conclusão':'nenhum atrasado')}${kpi(mesesCham()?'Emitidos nos meses':'Emitidos (todos os meses)', D.novos.length, mesesCham()?mesesCham().map(mesBR).join(' + '):'')}${kpi(mesesCham()?'Fechados nos meses':'Fechados (todos os meses)', D.concl.length, D.pctPrazo===null?'':`${num(D.pctPrazo,0)}% dentro do vencimento`)}${kpi('Tempo médio para fechar', D.tm===null?'—':num(D.tm,1)+' dias', 'da emissão ao fechamento (fechados no período)')}</div>`;
-  return filtroMesesChamHTML() + kp + `<div class="card"><h2>📋 Novo chamado da contratante</h2><p class="info" style="margin:0 0 8px">Lance aqui cada chamado aberto pela contratante, com o <b>número do chamado</b> que ela informou. Acompanhe a situação: <b>Aberto</b> → <b>Em atendimento</b> → <b>Concluído</b>. Se o vencimento passar sem conclusão, o chamado aparece como <b>Atrasado</b> (vermelho). Ao concluir, informe a data/hora, o que foi feito e anexe as fotos de antes e depois. Para atualizar um chamado, clique em <b>Editar</b> na lista abaixo.</p>${formHTML('chamados')}</div>
+  const kp = `<div class="kpis">${kpi('Chamados em aberto', D.abertos.length, `${D.abertos.filter(r=>/Urgente|Alta/.test(r.prioridade||'')).length} urgente(s) / alta`)}${kpi('Atrasados', `<span style="color:${D.atras.length?'#b42318':'inherit'}">${D.atras.length}</span>`, D.atras.length?'vencimento passou sem conclusão':'nenhum atrasado')}${(()=>{ const n = D.abertos.filter(r=>statusCham(r)!=='Atrasado' && r.prazo && dCham(r.prazo) <= addDias(hoje(),3)).length; return kpi('Vencem em até 3 dias', `<span style="color:${n?'#d97706':'inherit'}">${n}</span>`, n?'priorize o atendimento':'nenhum vencendo'); })()}${kpi(mesesCham()?'Emitidos nos meses':'Emitidos (todos os meses)', D.novos.length, mesesCham()?mesesCham().map(mesBR).join(' + '):'')}${kpi(mesesCham()?'Fechados nos meses':'Fechados (todos os meses)', D.concl.length, D.pctPrazo===null?'':`${num(D.pctPrazo,0)}% dentro do vencimento`)}${kpi('Tempo médio para fechar', D.tm===null?'—':num(D.tm,1)+' dias', 'da emissão ao fechamento (fechados no período)')}</div>`;
+  return filtroMesesChamHTML() + kp + alertaChamadosHTML(D) + graficosChamadosHTML(D) + `<div class="card"><h2>📋 Novo chamado da contratante</h2><p class="info" style="margin:0 0 8px">Lance aqui cada chamado aberto pela contratante, com o <b>número do chamado</b> que ela informou. Acompanhe a situação: <b>Aberto</b> → <b>Em atendimento</b> → <b>Concluído</b>. Se o vencimento passar sem conclusão, o chamado aparece como <b>Atrasado</b> (vermelho). Ao concluir, informe a data/hora, o que foi feito e anexe as fotos de antes e depois. Para atualizar um chamado, clique em <b>Editar</b> na lista abaixo.</p>${formHTML('chamados')}</div>
     <div class="card"><div class="filtros"><label style="flex-direction:row;align-items:center;gap:6px">Mostrar <select id="chFiltro"><option value="abertos" ${F==='abertos'?'selected':''}>Em aberto (${D.abertos.length})</option><option value="concluidos" ${F==='concluidos'?'selected':''}>Concluídos / cancelados (${D.l.length-D.abertos.length})</option><option value="todos" ${F==='todos'?'selected':''}>Todos (${D.l.length})</option></select></label><span style="flex:1"></span>${legenda}<button data-csv="chamados">Exportar CSV</button></div>
     <div class="tabela-wrap">${tabelaEnt('chamados')}</div></div>`;
 }
