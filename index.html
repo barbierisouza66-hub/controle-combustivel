@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '23.1';
+const VERSAO = '23.2';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -4947,7 +4947,9 @@ function dadosDiario(d){
   const conc = ['ladoar','ladoterra'].flatMap(k=>L(k).filter(r=>r.status==='Executada' && r.dataConclusao===d).map(r=>({ lado:LADOS[k], area:r.area, local:r.localizacao||'', m2:+r.metragemFinal||+r.metragem||0, status:'Finalizado', fonte:'ciclo' })));
   L('atividades').filter(a=>a.data===d).forEach(a=>{ const ja = conc.find(x=>x.area && x.area===a.numero); if(ja){ ja.horario = horarioAtv(a); ja.turno = a.turno; return; }
     conc.push({ lado:a.lado||'Outro', area:a.numero||'', local:a.local||'', m2:+a.area||0, status:a.status||'', horario:horarioAtv(a), turno:a.turno, fonte:'atividade' }); });
-  const prod = conc.filter(x=>x.status==='Finalizado'), m2 = soma(prod, x=>x.m2), m2Exec = soma(conc.filter(x=>x.status!=='Finalizado'), x=>x.m2);
+  // m² concluídos = só as baixas do Lado AR / Lado Terra (Executada no dia); atividade "Finalizado" sem baixa no dia aparece na lista, mas não soma
+  conc.forEach(x=>{ if(x.fonte==='atividade' && x.status==='Finalizado') x.status = 'Atividade finalizada'; });
+  const prod = conc.filter(x=>x.status==='Finalizado'), m2 = soma(prod, x=>x.m2), m2Exec = soma(conc.filter(x=>x.status==='Em execução' || x.status==='Em andamento'), x=>x.m2);
   const op = linhas.filter(x=>/roçadeira|tratorista|jardineiro/i.test(x.funcao)), presOp = soma(op, x=>x.presentes);
   const imp = L('improdutividade').filter(r=>r.data===d);
   // Ordens de serviço fechadas no dia (data/hora de fim no dia)
@@ -5004,7 +5006,7 @@ function relDiarioHTML(d){
     <table class="relTab" style="border-collapse:collapse;font-size:9.5px;width:60%"><thead><tr><th ${th}>Tipo</th><th ${th}>Total</th><th ${th}>Disponíveis</th><th ${th}>Indisponíveis</th><th ${th}>% disp.</th></tr></thead><tbody>${lEq}<tr style="background:#f3f5f4;font-weight:700"><td>Total</td><td ${tr}>${R.tot}</td><td ${tr}>${R.disp}</td><td ${tr}>${R.man+R.par}</td><td ${tr}>${R.pct===null?'—':brN(R.pct,1)+'%'}</td></tr></tbody></table>
     ${foraEq?`<p style="font-size:10px;margin:5px 0 0"><b>Indisponíveis:</b> ${foraEq}</p>`:''}
     ${lImp?`${h2('Improdutividade')}<p style="font-size:10.5px;margin:0">${lImp}</p>`:''}
-    <p style="font-size:9px;color:${mut};margin-top:12px">Efetivo pelo calendário de ocorrências do RH (presença do dia) comparado ao quadro previsto por função e turno. Produção pelas áreas do Lado AR/Terra concluídas no dia e pelas Atividades diárias. Ordens de serviço pela data de fim (fechamentos até 06h contam para o turno da noite anterior). Produtividade = m² concluídos ÷ operadores de roçadeira, tratoristas e jardineiros presentes. Disponibilidade pelo cadastro e manutenções dos equipamentos. Gerado pelo sistema.</p></div></div>`;
+    <p style="font-size:9px;color:${mut};margin-top:12px">Efetivo pelo calendário de ocorrências do RH (presença do dia) comparado ao quadro previsto por função e turno. Produção (m² concluídos) pelas baixas do Lado AR/Terra no dia; as Atividades diárias do dia aparecem na lista, mas só a baixa soma no total. Ordens de serviço pela data de fim (fechamentos até 06h contam para o turno da noite anterior). Produtividade = m² concluídos ÷ operadores de roçadeira, tratoristas e jardineiros presentes. Disponibilidade pelo cadastro e manutenções dos equipamentos. Gerado pelo sistema.</p></div></div>`;
 }
 // ===== Relatório diário: filtro por medição (15 a 14) – dia a dia das medições marcadas =====
 function medsRelDia(){
@@ -5013,7 +5015,7 @@ function medsRelDia(){
   return meds.filter(m=>est.rdMeds.includes(m.m));
 }
 function linhaDiaRel(d){
-  const D = dadosDiario(d), conc = D.conc.filter(x=>x.status==='Finalizado');
+  const D = dadosDiario(d), conc = D.conc.filter(x=>x.status==='Finalizado');   // só baixas do Lado AR / Terra
   return { d, D, pres:D.presentes, prev:D.previsto, aus:D.ausentes.length, semReg:D.semReg, temRH:D.temRH, m2:D.m2, m2AR:soma(conc.filter(x=>x.lado==='Lado AR'),x=>x.m2), m2LT:soma(conc.filter(x=>x.lado==='Lado Terra'),x=>x.m2), areas:conc.length, m2Exec:D.m2Exec, disp:D.disp.pct, hImp:soma(D.imp,horasImp), motImp:[...new Set(D.imp.map(r=>r.motivo).filter(Boolean))].join(', '), abon:D.abonado };
 }
 function resumoMedicoesRelHTML(){
