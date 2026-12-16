@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '25.2';
+const VERSAO = '25.3';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -4089,7 +4089,7 @@ function prepAtividades(){
   $('#atvPDF')?.addEventListener('click', ()=>gerarPdfAtv());
   $('#atvDia')?.addEventListener('change', e=>{ est.atvDia = e.target.value || hoje(); renderTudo(); });
   document.querySelectorAll('[data-atvdiaturno]').forEach(b=>b.addEventListener('click', ()=>{ est.atvDiaTurno = b.dataset.atvdiaturno; renderTudo(); }));
-  $('#atvPDFDia')?.addEventListener('click', async ()=>{ const d = est.atvDia || hoje(), bk = { de:F.de, ate:F.ate, lado:F.lado, turno:F.turno }; F.de = d; F.ate = d; F.lado = ''; F.turno = est.atvDiaTurno || '';
+  $('#atvPDFDia')?.addEventListener('click', async ()=>{ const d = est.atvDia || hoje(), bk = { de:F.de, ate:F.ate, lado:F.lado, turno:F.turno, deAuto:F.deAuto, ateAuto:F.ateAuto }; F.deAuto = 0; F.ateAuto = 0; F.de = d; F.ate = d; F.lado = ''; F.turno = est.atvDiaTurno || '';
     const outras = L('atividades').filter(r=>r.data<=d && (r.dataFim||r.data)>=d).length - atividadesRel().length;
     if(!atividadesRel().length && !confirm(`Nenhuma atividade lançada em ${dataBR(d)}${F.lado?' no '+F.lado:''}${F.turno?' no turno '+F.turno:''}.${outras>0?`\n\nAtenção: há ${outras} atividade(s) neste dia em outro lado/turno. Troque o filtro "Lado" (ou "Turno") para incluí-las.`:''}\n\nGerar o PDF mesmo assim (só com a situação das áreas do ciclo)?`)){ Object.assign(F, bk); return; }
     try{ await gerarPdfAtv(true); } finally { Object.assign(F, bk); } });
