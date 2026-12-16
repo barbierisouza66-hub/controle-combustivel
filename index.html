@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '24.8';
+const VERSAO = '24.9';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -2761,12 +2761,31 @@ function relChamadosHTML(imgs = {}){
   const fech = [...concl].sort((a,b)=>String(b.conclusao).localeCompare(String(a.conclusao)));
   const tabFe = fech.length ? `<table style="width:100%;border-collapse:collapse;table-layout:fixed"><colgroup><col style="width:88px"><col style="width:70px"><col style="width:78px"><col style="width:80px"><col style="width:56px"><col style="width:58px"><col></colgroup><thead><tr><th ${th}>Nº</th><th ${th}>Emissão</th><th ${th}>Vencimento</th><th ${th}>Fechamento</th><th ${th}>Tempo</th><th ${th}>No prazo?</th><th ${th}>Tipo / o que foi feito</th></tr></thead><tbody>${fech.map(r=>{ const t = diasCham(r.abertura, r.conclusao), ok = r.prazo ? dCham(r.conclusao)<=dCham(r.prazo) : null;
       return `<tr style="break-inside:avoid"><td ${td}><b>${esc(r.numero||'')}</b></td><td ${td}>${dataBR(dCham(r.abertura))}</td><td ${td}>${r.prazo?dataBR(dCham(r.prazo)):'—'}</td><td ${td}>${dataBR(dCham(r.conclusao))}</td><td ${td}>${t===null?'—':t+' dia(s)'}</td><td ${td}><b style="color:${ok===null?'#5f6b65':ok?'#15803d':'#b42318'}">${ok===null?'—':ok?'Sim':'Não'}</b></td><td ${td}>${esc(r.tipo||'')}${r.solucao?`<div style="color:#5f6b65">${esc(String(r.solucao).slice(0,140))}</div>`:''}</td></tr>`; }).join('')}</tbody></table>` : '<div style="font-size:11px;color:#5f6b65">Nenhum chamado fechado no período.</div>';
+  // Indicadores: volume (o que entrou e saiu) e prazo (como foi o atendimento), com semáforo
+  const indicadoresChamPdf = () => {
+    const VERDE='#15803d', AMAR='#b45309', VERM='#b42318', CINZA='#1d2420';
+    const semaf = (v, bom, ruim, maior=true) => v===null ? CINZA : (maior ? (v>=bom?VERDE:v>=ruim?AMAR:VERM) : (v<=bom?VERDE:v<=ruim?AMAR:VERM));
+    const ind = (t, v, s, cor, dica) => `<div style="flex:1;border:1px solid #d6dbd8;border-top:4px solid ${cor||'#cbd5e1'};border-radius:8px;padding:8px 10px;min-width:0"><div style="font-size:9.5px;color:#5f6b65;text-transform:uppercase;letter-spacing:.3px;font-weight:700">${t}</div><div style="font-size:22px;font-weight:800;color:${cor||CINZA};line-height:1.15;margin:2px 0">${v}</div><div style="font-size:10px;color:#1d2420">${s||''}</div>${dica?`<div style="font-size:9px;color:#8a948f;margin-top:3px">${dica}</div>`:''}</div>`;
+    const taxa = emit.length ? concl.length/emit.length*100 : null;
+    const pPrazo = comPrazo.length ? noPrazo.length/comPrazo.length*100 : null;
+    const tm = dF.length ? soma(dF,v=>v)/dF.length : null;
+    const ord = [...dF].sort((a,b)=>a-b), med = ord.length ? (ord.length%2 ? ord[(ord.length-1)/2] : (ord[ord.length/2-1]+ord[ord.length/2])/2) : null;
+    const dd = (a,b) => Math.round((new Date(b+'T12:00:00') - new Date(a+'T12:00:00')) / 864e5);
+    const atrD = D.atras.filter(r=>r.prazo).map(r=>dd(dCham(r.prazo), hj)), atrMed = atrD.length ? soma(atrD,v=>v)/atrD.length : null;
+    const vence3 = D.abertos.filter(r=>{ if(!r.prazo) return false; const d = dd(hj, dCham(r.prazo)); return d>=0 && d<=3; }).length;
+    const titulo = t => `<div style="font-size:10.5px;font-weight:700;color:#334155;margin:10px 0 5px">${t}</div>`;
+    return titulo('Volume – o que entrou e o que foi resolvido no período')
+      + `<div style="display:flex;gap:8px">${ind('Emitidos', emit.length, 'chamados abertos pela contratante', '#2563eb')}${ind('Fechados', concl.length, 'chamados concluídos', VERDE)}${ind('Taxa de fechamento', taxa===null?'—':num(taxa,0)+'%', 'fechados ÷ emitidos', semaf(taxa,90,70), 'acima de 100% = reduziu o saldo em aberto')}${ind('Em aberto hoje', D.abertos.length, D.abertos.length?`${D.atras.length} atrasado(s) · ${D.abertos.length-D.atras.length} no prazo`:'nenhum pendente', D.abertos.length?AMAR:VERDE)}</div>`
+      + titulo('Prazo – como foi o atendimento')
+      + `<div style="display:flex;gap:8px">${ind('Fechados no prazo', pPrazo===null?'—':num(pPrazo,0)+'%', comPrazo.length?`${noPrazo.length} de ${comPrazo.length} com vencimento`:'sem vencimento informado', semaf(pPrazo,90,70))}${ind('Tempo médio p/ fechar', tm===null?'—':num(tm,1)+' dias', med===null?'':`metade fechou em até ${num(med,0)} dia(s)`, CINZA, 'da emissão ao fechamento')}${ind('Atrasados hoje', D.atras.length, atrMed===null?'nenhum com vencimento passado':`atraso médio de ${num(atrMed,0)} dia(s)`, D.atras.length?VERM:VERDE)}${ind('Vencem em até 3 dias', vence3, vence3?'precisam de prioridade':'nenhum perto de vencer', vence3?AMAR:VERDE)}</div>`
+      + `<div style="font-size:9px;color:#8a948f;margin-top:5px">Cores: <b style="color:${VERDE}">verde</b> = bom · <b style="color:${AMAR}">laranja</b> = atenção · <b style="color:${VERM}">vermelho</b> = crítico. Taxa de fechamento e % no prazo: verde a partir de 90%, laranja de 70% a 89%, vermelho abaixo de 70%.</div>`;
+  };
   return `<div style="width:760px;box-sizing:border-box;padding:18px 22px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff">
     <div style="background:${A};color:#fff;border-radius:10px;padding:16px 20px;display:flex;justify-content:space-between;align-items:flex-end">
       <div><div style="font-size:10.5px;letter-spacing:1px;text-transform:uppercase;opacity:.85">Relatório gerencial</div><div style="font-size:22px;font-weight:800">Chamados da contratante</div><div style="font-size:12px;opacity:.9">${esc(contrato.nome||'')} · Período: ${per}</div></div>
       <div style="text-align:right;font-size:11px;opacity:.9">Emitido em<br><b style="font-size:13px">${dataBR(hj)}</b></div></div>
     ${sec('Resumo')}<div style="font-size:12px;line-height:1.55">${resumo}</div>
-    <div style="display:flex;gap:8px;margin-top:10px">${box('Emitidos', emit.length, 'no período')}${box('Fechados', concl.length, D.pctPrazo===null?'':num(D.pctPrazo,0)+'% dentro do vencimento', '#15803d')}${box('Tempo médio', dF.length?num(soma(dF,v=>v)/dF.length,1)+' d':'—', 'emissão → fechamento')}${box('Em aberto', D.abertos.length, 'hoje')}${box('Atrasados', D.atras.length, 'vencimento passado', D.atras.length?'#b42318':'#1d2420')}</div>
+    ${indicadoresChamPdf()}
     <div style="break-inside:avoid">${sec('Emitidos × fechados por mês', 'últimos 6 meses')}${svgFixoPdf(svgBarras(evol,{cor:'#2563eb', cor2:'#15803d', valores:1, fmtVal:v=>num(v,0)}), 716)}<div style="display:flex;gap:14px;font-size:10.5px;margin-top:4px"><span><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#2563eb;margin-right:4px"></i>Emitidos: chamados abertos pela contratante no mês</span><span><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#15803d;margin-right:4px"></i>Fechados: chamados concluídos no mês</span></div><div style="font-size:10px;color:#5f6b65;margin-top:3px">Quando a barra verde fica abaixo da azul, entraram mais chamados do que foram fechados no mês e o saldo em aberto aumenta.</div></div>
     <div style="display:flex;gap:18px;break-inside:avoid"><div style="flex:1">${sec('Situação dos chamados emitidos')}${sit}${sec('Tempo para fechar')}${barras(fx,'#15803d')}</div><div style="flex:1">${sec('Por tipo de serviço')}${barras(porTipo,'#0e7490')}</div></div>
     <div>${sec('Chamados em aberto', `${D.abertos.length} · ordenados pelo vencimento`)}${tabAb}</div>
