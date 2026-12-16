@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '25.0';
+const VERSAO = '25.1';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -2792,16 +2792,12 @@ function relChamadosHTML(imgs = {}){
     <div style="display:flex;gap:18px;break-inside:avoid"><div style="flex:1">${sec('Situação dos chamados emitidos')}${sit}${sec('Tempo para fechar')}${barras(fx,'#15803d')}</div><div style="flex:1">${sec('Por tipo de serviço')}${barras(porTipo,'#0e7490')}</div></div>
     <div>${sec('Chamados em aberto', `${D.abertos.length} · ordenados pelo vencimento`)}${tabAb}</div>
     <div>${sec('Chamados fechados no período', `${concl.length}`)}${tabFe}</div>
-    ${(()=>{ const cf = [...abertos, ...fech].filter(r=>(imgs[r.id]||[]).length); if(!cf.length) return '';
-      return sec('Registro fotográfico', `${cf.length} chamado(s) com foto`) + cf.map(r=>`<div style="break-inside:avoid;margin:0 0 10px"><div style="font-size:11px;margin-bottom:4px"><b>Chamado ${esc(r.numero||'')}</b> · ${esc(r.tipo||'')} · ${esc(r.local||'')} · <span style="color:${COR_CHAMADO[statusCham(r)]};font-weight:700">${statusCham(r)}</span></div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${imgs[r.id].slice(0,4).map(u=>`<img src="${u}" style="width:100%;height:120px;object-fit:cover;border-radius:4px;border:1px solid #e5e7eb">`).join('')}</div></div>`).join(''); })()}
     <div style="font-size:9.5px;color:#8a948f;margin-top:14px;border-top:1px solid #e5e7eb;padding-top:6px">Tempo = dias corridos entre a emissão e o fechamento. "No prazo" = fechado até o dia do vencimento. Gerado pelo sistema Contratos Serviços Privados em ${new Date().toLocaleString('pt-BR')}.</div></div>`;
 }
 async function gerarPdfChamados(){
   const caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0';
   carregando(true);
-  try{ const D = dadosChamados(mesesCham()), lf = [...D.abertos, ...D.concl].filter(r=>(r.fotos||[]).length).slice(0,30).map(r=>({ ...r, fotos:(r.fotos||[]).slice(0,4) }));
-    const { imgs } = lf.length ? await baixarFotosAtv(lf) : { imgs:{} };
-    caixa.innerHTML = relChamadosHTML(imgs); document.body.appendChild(caixa);
+  try{ caixa.innerHTML = relChamadosHTML(); document.body.appendChild(caixa);
     await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
     const ms = mesesCham(), suf = ms && ms.length ? ms.slice().sort().join('_') : 'todos';
     await html2pdf().set({ margin:[8,8,10,8], filename:`Relatorio_chamados_${suf}.pdf`, image:{type:'jpeg',quality:0.95}, html2canvas:{scrollX:0,scrollY:0,scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}, pagebreak:{mode:['css','legacy'], avoid:['tr','div[style*="break-inside:avoid"]']} }).from(caixa.firstElementChild).save();
