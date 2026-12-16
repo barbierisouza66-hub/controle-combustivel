@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '24.7';
+const VERSAO = '24.8';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -1597,8 +1597,9 @@ function svgBarras(pts, o={}){
     const b1 = `<rect x="${x1}" y="${y(+p.v||0)}" width="${w}" height="${ih-(y(+p.v||0)-pt)}" rx="2" fill="${o.cor||COR_G.comb}"><title>${esc(p.t||p.r)}: ${(o.fmt||num)(+p.v||0)}</title></rect>`;
     const b2 = duas ? `<rect x="${x1+w+2}" y="${y(+p.v2||0)}" width="${w}" height="${ih-(y(+p.v2||0)-pt)}" rx="2" fill="${o.cor2||COR_G.faca}"><title>${esc(p.t||p.r)}: ${(o.fmt2||num)(+p.v2||0)}</title></rect>` : '';
     const rot = i%passo===0 ? `<text x="${x+bw/2}" y="${H-(o.sub?24:10)}" text-anchor="middle" font-size="11" fill="#6b7570">${esc(p.r)}</text>` + (o.sub?`<text x="${x+bw/2}" y="${H-8}" text-anchor="middle" font-size="10.5" font-weight="600" fill="${o.corSub||'#1d2420'}">${o.sub(p)}</text>`:'') : '';
-    const val = o.valores && (+p.v) ? `<text x="${x1+w/2}" y="${y(+p.v)-4}" text-anchor="middle" font-size="10" fill="#1d2420">${(o.fmtVal||(v=>num(v,0)))(+p.v)}</text>` : '';
-    return b1+b2+rot+val; }).join('');
+    const val = o.valores && (+p.v) ? `<text x="${x1+w/2}" y="${y(+p.v)-4}" text-anchor="middle" font-size="10" fill="#1d2420">${(o.fmtVal||(v=>num(v,0)))(+p.v)}</text>` : ''
+    const val2 = o.valores && duas && (+p.v2) ? `<text x="${x1+w+2+w/2}" y="${y(+p.v2)-4}" text-anchor="middle" font-size="10" fill="#1d2420">${(o.fmtVal||(v=>num(v,0)))(+p.v2)}</text>` : '';
+    return b1+b2+rot+val+val2; }).join('');
   const media = o.media ? (()=>{ const vs = pts.map(p=>+p.v||0).filter(v=>v>0), m = vs.length ? soma(vs,v=>v)/vs.length : 0; return m ? `<line x1="${pl}" x2="${W-pr}" y1="${y(m)}" y2="${y(m)}" stroke="${COR_G.meta}" stroke-dasharray="5 4"/><text x="${W-pr}" y="${y(m)-4}" text-anchor="end" font-size="10.5" fill="#5f6b65">média ${(o.fmt||num)(m)}</text>` : ''; })() : '';
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">${grade}${barras}${media}</svg>`;
 }
@@ -2728,6 +2729,8 @@ function alertaChamadosHTML(D){
   return `<div class="card" style="border-left:5px solid #dc2626"><h2 style="margin:0 0 6px">⚠️ Chamados que precisam de atenção</h2><div class="tabela-wrap"><table><thead><tr><th>Nº</th><th>Situação</th><th>Tipo / local</th><th>Responsável</th><th>Vencimento</th><th></th></tr></thead><tbody>${lista.map(({r,t,d})=>`<tr><td><b>${esc(r.numero||'')}</b></td><td>${tagCham(r)}</td><td>${esc(r.tipo||'')}<div class="s">${esc(r.local||'')}</div></td><td>${esc(r.responsavel||'—')}</td><td>${dataBR(dCham(r.prazo))}</td><td><b style="color:${t==='atrasado'?'#dc2626':'#d97706'}">${t==='atrasado'?`atrasado há ${diasTxtCh(d)}`:d===0?'vence hoje':`vence em ${diasTxtCh(d)}`}</b></td></tr>`).join('')}</tbody></table></div></div>`;
 }
 // ===== Chamados: relatório gerencial em PDF para apresentar à contratante (respeita os meses marcados) =====
+// No PDF (html2canvas) o SVG com width:100%;height:auto sai distorcido: fixa largura e altura em pixels
+function svgFixoPdf(svg, w){ const m = svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/); if(!m) return svg; const h = Math.round(w * m[2] / m[1]); return svg.replace('style="width:100%;height:auto"', `width="${w}" height="${h}" style="display:block"`); }
 function relChamadosHTML(imgs = {}){
   const ms = mesesCham(), D = dadosChamados(ms), hj = hoje(), A = '#0b4f8f';
   const noPer = d => !ms || !ms.length || ms.includes(String(d||'').slice(0,7));
@@ -2764,7 +2767,7 @@ function relChamadosHTML(imgs = {}){
       <div style="text-align:right;font-size:11px;opacity:.9">Emitido em<br><b style="font-size:13px">${dataBR(hj)}</b></div></div>
     ${sec('Resumo')}<div style="font-size:12px;line-height:1.55">${resumo}</div>
     <div style="display:flex;gap:8px;margin-top:10px">${box('Emitidos', emit.length, 'no período')}${box('Fechados', concl.length, D.pctPrazo===null?'':num(D.pctPrazo,0)+'% dentro do vencimento', '#15803d')}${box('Tempo médio', dF.length?num(soma(dF,v=>v)/dF.length,1)+' d':'—', 'emissão → fechamento')}${box('Em aberto', D.abertos.length, 'hoje')}${box('Atrasados', D.atras.length, 'vencimento passado', D.atras.length?'#b42318':'#1d2420')}</div>
-    <div style="break-inside:avoid">${sec('Emitidos × fechados por mês', 'últimos 6 meses')}${svgBarras(evol,{cor:'#2563eb', cor2:'#15803d', valores:1})}${legendaG([['Emitidos','#2563eb'],['Fechados','#15803d']])}</div>
+    <div style="break-inside:avoid">${sec('Emitidos × fechados por mês', 'últimos 6 meses')}${svgFixoPdf(svgBarras(evol,{cor:'#2563eb', cor2:'#15803d', valores:1, fmtVal:v=>num(v,0)}), 716)}<div style="display:flex;gap:14px;font-size:10.5px;margin-top:4px"><span><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#2563eb;margin-right:4px"></i>Emitidos: chamados abertos pela contratante no mês</span><span><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:#15803d;margin-right:4px"></i>Fechados: chamados concluídos no mês</span></div><div style="font-size:10px;color:#5f6b65;margin-top:3px">Quando a barra verde fica abaixo da azul, entraram mais chamados do que foram fechados no mês e o saldo em aberto aumenta.</div></div>
     <div style="display:flex;gap:18px;break-inside:avoid"><div style="flex:1">${sec('Situação dos chamados emitidos')}${sit}${sec('Tempo para fechar')}${barras(fx,'#15803d')}</div><div style="flex:1">${sec('Por tipo de serviço')}${barras(porTipo,'#0e7490')}</div></div>
     <div>${sec('Chamados em aberto', `${D.abertos.length} · ordenados pelo vencimento`)}${tabAb}</div>
     <div>${sec('Chamados fechados no período', `${concl.length}`)}${tabFe}</div>
