@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '24.4';
+const VERSAO = '24.5';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -671,14 +671,14 @@ const ENT = {
       {k:'qtdColab',l:'Qtd. de colaboradores no atendimento',t:'number',step:'1',se:o=>o.status==='Concluído'||o.status==='Em atendimento'},
       {k:'solucao',l:'O que foi feito (resposta / solução)',t:'textarea'},
       {k:'aceite',l:'Contratante aprovou o atendimento?',t:'opcoes',op:['Sim','Não','Aguardando'],se:o=>o.status==='Concluído'},
-      {k:'obs',l:'Observações',t:'textarea'},{k:'anexos',l:'Fotos e arquivos (antes e depois, e-mail do chamado)',t:'anexos'}],
+      {k:'obs',l:'Observações',t:'textarea'},{k:'fotos',l:'📷 Fotos do chamado (antes, durante e depois)',t:'fotos'},{k:'anexos',l:'Outros arquivos (e-mail do chamado, PDF…)',t:'anexos'}],
     validar:o=>{ const n = String(o.numero||'').trim().toLowerCase(); if(n && L('chamados').some(x=>x.id!==o.id && String(x.numero||'').trim().toLowerCase()===n)) return `Já existe o chamado nº ${o.numero}. Edite o chamado existente em vez de cadastrar de novo.`;
       if(o.prazo && o.abertura && o.prazo<o.abertura) return 'O vencimento não pode ser antes da emissão.';
       if(o.status==='Concluído' && !o.conclusao) return 'Informe a data da conclusão.';
       if(o.conclusao && o.abertura && o.conclusao<o.abertura) return 'A conclusão não pode ser antes da emissão.'; return ''; },
     antesSalvar:o=>{ if(o.status==='Concluído' && !o.inicioAt) o.inicioAt = o.abertura; return o; },
-    ajustarForm:f=>anexosDoForm(f),
-    preSalvar:async (o, f)=>enviarAnexos(o, f, 'chamados', String(o.abertura||'').slice(0,10)),
+    ajustarForm:f=>{ anexosDoForm(f); fotosDoForm(f); },
+    preSalvar:async (o, f)=>{ const dr = String(o.abertura||'').slice(0,10), a = await enviarFotosAtv(o, f, 'chamados', dr); try{ const b = await enviarAnexos(o, f, 'chamados', dr); return { novas:[...(a?.novas||[]), ...(b?.novas||[])], remover:[...(a?.remover||[]), ...(b?.remover||[])] }; }catch(e){ if(a?.novas?.length) sb.storage.from(BUCKET_DOCS).remove(a.novas); throw e; } },
     falhaSalvar:pre=>{ if(pre?.novas?.length) sb.storage.from(BUCKET_DOCS).remove(pre.novas); },
     posSalvar:async (o, pre)=>{ if(pre?.remover?.length) sb.storage.from(BUCKET_DOCS).remove(pre.remover); return ''; },
     corLinha:r=>COR_CHAMADO[statusCham(r)], mostrar:r=>{ if(!noMesesCham(r)) return false; const F = est.chFiltro || 'todos', f = FECH_CHAMADO.includes(statusCham(r)); return F==='todos' || (F==='concluidos' ? f : !f); },
@@ -690,7 +690,8 @@ const ENT = {
       col('Tipo / local',r=>`<b>${esc(r.tipo||'')}</b><div class="s">${esc(r.local||'')}</div>`,{html:1}),col('Descrição',r=>r.descricao),
       col('Responsável',r=>r.responsavel),
       col('Prioridade',r=>r.prioridade?tag(r.prioridade, /Urgente|Alta/.test(r.prioridade)?'d':r.prioridade==='Média'?'w':'n'):'',{html:1}),
-      col('O que foi feito',r=>[r.solucao, r.aceite?'Aprovado pela contratante: '+r.aceite:''].filter(Boolean).join(' · '))] },
+      col('O que foi feito',r=>[r.solucao, r.aceite?'Aprovado pela contratante: '+r.aceite:''].filter(Boolean).join(' · ')),
+      col('Fotos',r=>(r.fotos||[]).length?`📷 ${(r.fotos||[]).length}`:'',{n:1})] },
   ocorrencias: { nome:'ocorrência', data:'data', campos:[
       {k:'data',l:'Data',t:'date',req:1},{k:'colabId',l:'Colaborador',t:'ref',ent:'colaboradores',filtro:ativoColab,req:1},
       {k:'situacao',l:'Situação',t:'opcoes',op:[['Presença','Presença (trabalhou normalmente)'],['Ausência','Ausência']]},
@@ -2688,7 +2689,7 @@ function filtroMesesChamHTML(){
   const h = hoje().slice(0,7), set = new Set([h, ...L('chamados').map(r=>String(r.abertura||'').slice(0,7)).filter(Boolean)]);
   const ms = [...set].sort().reverse(), sel = mesesCham() || [], n = m => L('chamados').filter(r=>String(r.abertura||'').startsWith(m)).length;
   return `<div class="card" style="padding:10px 14px"><div class="filtros" style="align-items:center;gap:6px;margin:0;flex-wrap:wrap"><b>📅 Meses (emissão):</b>${ms.map(m=>`<label class="chk" style="border:1px solid ${sel.includes(m)?'var(--pri)':'#dfe4e1'};border-radius:16px;padding:3px 10px;background:${sel.includes(m)?'#e6f2ec':'#fff'};cursor:pointer"><input type="checkbox" data-chmes="${m}" ${sel.includes(m)?'checked':''}> ${mesBR(m)} <span class="s">(${n(m)})</span></label>`).join('')}
-    ${sel.length?`<button id="chMesLimpar" class="peq">Limpar (todos os meses)</button><span class="s">Mostrando: <b>${sel.map(mesBR).join(' + ')}</b></span>`:'<span class="s">Nenhum marcado: mostrando todos os meses</span>'}</div></div>`;
+    ${sel.length?`<button id="chMesLimpar" class="peq">Limpar (todos os meses)</button><span class="s">Mostrando: <b>${sel.map(mesBR).join(' + ')}</b></span>`:'<span class="s">Nenhum marcado: mostrando todos os meses</span>'}<span style="flex:1"></span><button id="chPDF" class="pri" title="Relatório para a diretoria da contratante, com os meses marcados">📄 Relatório PDF (diretoria)</button></div></div>`;
 }
 function dadosChamados(ms){
   const l = L('chamados'), abertos = l.filter(r=>!FECH_CHAMADO.includes(statusCham(r))), atras = abertos.filter(r=>statusCham(r)==='Atrasado');
@@ -2726,6 +2727,63 @@ function alertaChamadosHTML(D){
   if(!lista.length) return '';
   return `<div class="card" style="border-left:5px solid #dc2626"><h2 style="margin:0 0 6px">⚠️ Chamados que precisam de atenção</h2><div class="tabela-wrap"><table><thead><tr><th>Nº</th><th>Situação</th><th>Tipo / local</th><th>Responsável</th><th>Vencimento</th><th></th></tr></thead><tbody>${lista.map(({r,t,d})=>`<tr><td><b>${esc(r.numero||'')}</b></td><td>${tagCham(r)}</td><td>${esc(r.tipo||'')}<div class="s">${esc(r.local||'')}</div></td><td>${esc(r.responsavel||'—')}</td><td>${dataBR(dCham(r.prazo))}</td><td><b style="color:${t==='atrasado'?'#dc2626':'#d97706'}">${t==='atrasado'?`atrasado há ${diasTxtCh(d)}`:d===0?'vence hoje':`vence em ${diasTxtCh(d)}`}</b></td></tr>`).join('')}</tbody></table></div></div>`;
 }
+// ===== Chamados: relatório em PDF para a diretoria da contratante (respeita os meses marcados) =====
+function relChamadosHTML(imgs = {}){
+  const ms = mesesCham(), D = dadosChamados(ms), hj = hoje(), A = '#0b4f8f';
+  const noPer = d => !ms || !ms.length || ms.includes(String(d||'').slice(0,7));
+  const emit = D.l.filter(r=>noPer(r.abertura)), concl = D.concl, per = ms && ms.length ? ms.slice().sort().map(mesBR).join(' + ') : 'todos os meses';
+  const dF = concl.map(r=>diasCham(r.abertura, r.conclusao)).filter(v=>v!==null), comPrazo = concl.filter(r=>r.prazo), noPrazo = comPrazo.filter(r=>dCham(r.conclusao)<=dCham(r.prazo));
+  const sec = (t, sub='') => `<div style="font-size:15px;font-weight:700;color:${A};margin:18px 0 8px;border-bottom:2px solid ${A};padding-bottom:4px">${t}${sub?` <span style="font-size:11px;font-weight:400;color:#5f6b65">${sub}</span>`:''}</div>`;
+  const box = (t, v, s, cor) => `<div style="flex:1;border:1px solid #d6dbd8;border-radius:8px;padding:10px 12px"><div style="font-size:10.5px;color:#5f6b65;text-transform:uppercase;letter-spacing:.4px">${t}</div><div style="font-size:24px;font-weight:800;color:${cor||'#1d2420'};line-height:1.2">${v}</div><div style="font-size:10.5px;color:#5f6b65">${s||''}</div></div>`;
+  const th = 'style="background:#eef2f7;text-align:left;padding:5px 6px;font-size:10px;text-transform:uppercase;color:#334155;border-bottom:1px solid #cbd5e1"', td = 'style="padding:5px 6px;font-size:10.5px;border-bottom:1px solid #e5e7eb;vertical-align:top"';
+  // resumo em texto
+  const maisAntigo = [...D.atras].sort((a,b)=>String(a.prazo).localeCompare(String(b.prazo)))[0];
+  const resumo = [`No período (${per}) foram emitidos <b>${emit.length} chamado(s)</b> pela contratante e <b>${concl.length}</b> foram fechados.`,
+    comPrazo.length ? `Dos fechados com vencimento, <b>${noPrazo.length} de ${comPrazo.length} (${num(noPrazo.length/comPrazo.length*100,0)}%)</b> foram regularizados dentro do vencimento.` : '',
+    dF.length ? `O tempo médio entre a emissão e o fechamento foi de <b>${num(soma(dF,v=>v)/dF.length,1)} dia(s)</b>.` : '',
+    `Hoje há <b>${D.abertos.length} chamado(s) em aberto</b>${D.atras.length?`, dos quais <b style="color:#b42318">${D.atras.length} com vencimento passado</b>${maisAntigo?` (o mais antigo venceu em ${dataBR(dCham(maisAntigo.prazo))})`:''}`:', nenhum com vencimento passado'}.`].filter(Boolean).join(' ');
+  // gráficos
+  const ref = (ms && ms.length ? ms.slice().sort().pop() : hj.slice(0,7)), ms6 = mesesAtras(ref, 6);
+  const evol = ms6.map(m=>({ r:mesBR(m).split(' de ')[0].slice(0,3), t:mesBR(m), v:D.l.filter(r=>String(r.abertura||'').startsWith(m)).length, v2:D.l.filter(r=>r.status==='Concluído' && String(r.conclusao||'').startsWith(m)).length }));
+  const sts = ['Atrasado','Aberto','Em atendimento','Aguardando contratante','Concluído','Cancelado'], cnt = sts.map(s=>[s, emit.filter(r=>statusCham(r)===s).length]).filter(x=>x[1]);
+  const sit = emit.length ? `<div style="display:flex;height:22px;border-radius:5px;overflow:hidden">${cnt.map(([s,n])=>`<div style="width:${n/emit.length*100}%;background:${COR_CHAMADO[s]};color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center">${n/emit.length>=.08?n:''}</div>`).join('')}</div><div style="display:flex;gap:10px;flex-wrap:wrap;font-size:10.5px;margin-top:5px">${cnt.map(([s,n])=>`<span><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${COR_CHAMADO[s]};margin-right:3px"></i>${s}: <b>${n}</b> (${num(n/emit.length*100,0)}%)</span>`).join('')}</div>` : '<div style="font-size:11px;color:#5f6b65">Sem chamados no período.</div>';
+  const barras = (itens, cor) => { const mx = Math.max(1e-9, ...itens.map(x=>x[1])); return itens.map(([n,v,c])=>`<div style="display:grid;grid-template-columns:120px 1fr 28px;gap:6px;align-items:center;font-size:10.5px;margin:3px 0"><span>${esc(n)}</span><div style="background:#eef1ef;border-radius:3px;height:10px"><div style="width:${v/mx*100}%;background:${c||cor};height:10px;border-radius:3px"></div></div><b style="text-align:right">${v}</b></div>`).join(''); };
+  const fx = [['No mesmo dia',d=>d===0,'#15803d'],['1 a 3 dias',d=>d>=1&&d<=3,'#65a30d'],['4 a 7 dias',d=>d>=4&&d<=7,'#ca8a04'],['8 a 15 dias',d=>d>=8&&d<=15,'#d97706'],['Mais de 15 dias',d=>d>15,'#dc2626']].map(([n,f,c])=>[n, dF.filter(f).length, c]);
+  const porTipo = agrupa(emit, r=>r.tipo||'—', ()=>1).slice(0,6);
+  // tabelas
+  const abertos = [...D.abertos].sort((a,b)=>String(dCham(a.prazo)||'9').localeCompare(String(dCham(b.prazo)||'9')));
+  const tabAb = abertos.length ? `<table style="width:100%;border-collapse:collapse"><thead><tr><th ${th}>Nº</th><th ${th}>Emissão</th><th ${th}>Vencimento</th><th ${th}>Tipo / local</th><th ${th}>Situação</th><th ${th}>Prazo</th><th ${th}>Responsável</th></tr></thead><tbody>${abertos.map(r=>{ const st = statusCham(r), dv = r.prazo ? diasCham(hj, dCham(r.prazo)) : null;
+      return `<tr><td ${td}><b>${esc(r.numero||'')}</b></td><td ${td}>${dataBR(dCham(r.abertura))}</td><td ${td}>${r.prazo?dataBR(dCham(r.prazo)):'—'}</td><td ${td}>${esc(r.tipo||'')}<div style="color:#5f6b65">${esc(r.local||'')}</div></td><td ${td}><span style="color:${COR_CHAMADO[st]};font-weight:700">${st}</span></td><td ${td}><b style="color:${dv!==null&&dv<0?'#b42318':'#1d2420'}">${dv===null?'—':dv<0?`atrasado ${-dv} dia(s)`:dv===0?'vence hoje':`faltam ${dv} dia(s)`}</b></td><td ${td}>${esc(r.responsavel||'—')}</td></tr>`; }).join('')}</tbody></table>` : '<div style="font-size:11px;color:#15803d;font-weight:600">Nenhum chamado em aberto.</div>';
+  const fech = [...concl].sort((a,b)=>String(b.conclusao).localeCompare(String(a.conclusao)));
+  const tabFe = fech.length ? `<table style="width:100%;border-collapse:collapse"><thead><tr><th ${th}>Nº</th><th ${th}>Emissão</th><th ${th}>Vencimento</th><th ${th}>Fechamento</th><th ${th}>Tempo</th><th ${th}>No prazo?</th><th ${th}>Tipo / o que foi feito</th></tr></thead><tbody>${fech.map(r=>{ const t = diasCham(r.abertura, r.conclusao), ok = r.prazo ? dCham(r.conclusao)<=dCham(r.prazo) : null;
+      return `<tr style="break-inside:avoid"><td ${td}><b>${esc(r.numero||'')}</b></td><td ${td}>${dataBR(dCham(r.abertura))}</td><td ${td}>${r.prazo?dataBR(dCham(r.prazo)):'—'}</td><td ${td}>${dataBR(dCham(r.conclusao))}</td><td ${td}>${t===null?'—':t+' dia(s)'}</td><td ${td}><b style="color:${ok===null?'#5f6b65':ok?'#15803d':'#b42318'}">${ok===null?'—':ok?'Sim':'Não'}</b></td><td ${td}>${esc(r.tipo||'')}${r.solucao?`<div style="color:#5f6b65">${esc(String(r.solucao).slice(0,140))}</div>`:''}</td></tr>`; }).join('')}</tbody></table>` : '<div style="font-size:11px;color:#5f6b65">Nenhum chamado fechado no período.</div>';
+  return `<div style="width:760px;box-sizing:border-box;padding:18px 22px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff">
+    <div style="background:${A};color:#fff;border-radius:10px;padding:16px 20px;display:flex;justify-content:space-between;align-items:flex-end">
+      <div><div style="font-size:10.5px;letter-spacing:1px;text-transform:uppercase;opacity:.85">Relatório gerencial</div><div style="font-size:22px;font-weight:800">Chamados da contratante</div><div style="font-size:12px;opacity:.9">${esc(contrato.nome||'')} · Período: ${per}</div></div>
+      <div style="text-align:right;font-size:11px;opacity:.9">Emitido em<br><b style="font-size:13px">${dataBR(hj)}</b></div></div>
+    ${sec('Resumo')}<div style="font-size:12px;line-height:1.55">${resumo}</div>
+    <div style="display:flex;gap:8px;margin-top:10px">${box('Emitidos', emit.length, 'no período')}${box('Fechados', concl.length, D.pctPrazo===null?'':num(D.pctPrazo,0)+'% dentro do vencimento', '#15803d')}${box('Tempo médio', dF.length?num(soma(dF,v=>v)/dF.length,1)+' d':'—', 'emissão → fechamento')}${box('Em aberto', D.abertos.length, 'hoje')}${box('Atrasados', D.atras.length, 'vencimento passado', D.atras.length?'#b42318':'#1d2420')}</div>
+    <div style="break-inside:avoid">${sec('Emitidos × fechados por mês', 'últimos 6 meses')}${svgBarras(evol,{cor:'#2563eb', cor2:'#15803d', valores:1})}${legendaG([['Emitidos','#2563eb'],['Fechados','#15803d']])}</div>
+    <div style="display:flex;gap:18px;break-inside:avoid"><div style="flex:1">${sec('Situação dos chamados emitidos')}${sit}${sec('Tempo para fechar')}${barras(fx,'#15803d')}</div><div style="flex:1">${sec('Por tipo de serviço')}${barras(porTipo,'#0e7490')}</div></div>
+    <div>${sec('Chamados em aberto', `${D.abertos.length} · ordenados pelo vencimento`)}${tabAb}</div>
+    <div>${sec('Chamados fechados no período', `${concl.length}`)}${tabFe}</div>
+    ${(()=>{ const cf = [...abertos, ...fech].filter(r=>(imgs[r.id]||[]).length); if(!cf.length) return '';
+      return sec('Registro fotográfico', `${cf.length} chamado(s) com foto`) + cf.map(r=>`<div style="break-inside:avoid;margin:0 0 10px"><div style="font-size:11px;margin-bottom:4px"><b>Chamado ${esc(r.numero||'')}</b> · ${esc(r.tipo||'')} · ${esc(r.local||'')} · <span style="color:${COR_CHAMADO[statusCham(r)]};font-weight:700">${statusCham(r)}</span></div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">${imgs[r.id].slice(0,4).map(u=>`<img src="${u}" style="width:100%;height:120px;object-fit:cover;border-radius:4px;border:1px solid #e5e7eb">`).join('')}</div></div>`).join(''); })()}
+    <div style="font-size:9.5px;color:#8a948f;margin-top:14px;border-top:1px solid #e5e7eb;padding-top:6px">Tempo = dias corridos entre a emissão e o fechamento. "No prazo" = fechado até o dia do vencimento. Gerado pelo sistema Contratos Serviços Privados em ${new Date().toLocaleString('pt-BR')}.</div></div>`;
+}
+async function gerarPdfChamados(){
+  const caixa = document.createElement('div'); caixa.style.cssText = 'position:fixed;left:-12000px;top:0';
+  carregando(true);
+  try{ const D = dadosChamados(mesesCham()), lf = [...D.abertos, ...D.concl].filter(r=>(r.fotos||[]).length).slice(0,30).map(r=>({ ...r, fotos:(r.fotos||[]).slice(0,4) }));
+    const { imgs } = lf.length ? await baixarFotosAtv(lf) : { imgs:{} };
+    caixa.innerHTML = relChamadosHTML(imgs); document.body.appendChild(caixa);
+    await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
+    const ms = mesesCham(), suf = ms && ms.length ? ms.slice().sort().join('_') : 'todos';
+    await html2pdf().set({ margin:[8,8,10,8], filename:`Relatorio_chamados_${suf}.pdf`, image:{type:'jpeg',quality:0.95}, html2canvas:{scrollX:0,scrollY:0,scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}, pagebreak:{mode:['css','legacy'], avoid:['tr','div[style*="break-inside:avoid"]']} }).from(caixa.firstElementChild).save();
+    toast('PDF gerado.');
+  }catch(e){ console.error(e); alert('Não foi possível gerar o PDF: '+(e.message||e)); }
+  finally{ carregando(false); caixa.remove(); }
+}
 function telaChamados(){
   const D = dadosChamados(mesesCham()), legenda = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:12.5px"><span class="s">Cores:</span>${['Aberto','Em atendimento','Aguardando contratante','Atrasado','Concluído','Cancelado'].map(tagCham).join('')}</div>`;
   const F = est.chFiltro || 'todos';
@@ -2737,6 +2795,7 @@ function telaChamados(){
 function prepChamados(){
   prepararForm('chamados');
   $('#chFiltro')?.addEventListener('change', e=>{ est.chFiltro = e.target.value; renderTudo(); });
+  $('#chPDF')?.addEventListener('click', ()=>gerarPdfChamados());
   document.querySelectorAll('[data-chmes]').forEach(c=>c.addEventListener('change', ()=>{ const st = new Set(est.chMeses||[]); c.checked ? st.add(c.dataset.chmes) : st.delete(c.dataset.chmes); est.chMeses = [...st]; renderTudo(); }));
   $('#chMesLimpar')?.addEventListener('click', ()=>{ est.chMeses = []; renderTudo(); });
   const sel = $('#form_chamados')?.elements?.status, pinta = () => { if(!sel) return; const c = COR_CHAMADO[sel.value]; sel.style.cssText = c ? `background:${c};color:#fff;font-weight:600` : ''; };
