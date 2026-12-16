@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '24.3';
+const VERSAO = '24.4';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -3625,19 +3625,22 @@ function gruposStatusLA(k, l){
   const cor = { 'Executada':'#1f6f4a', 'Em andamento':'#d97706', 'Não executada':'#b42318' }, ico = { 'Executada':'✅', 'Em andamento':'🟠', 'Não executada':'🔴' };
   const ord = [...l].sort(ENT.ladoar.ordem), rec = !semReceita() && k==='ladoterra', man = l.some(laManual), ult = !man && l.length && cicloLA(l[0]) === ultimoCicloLA(k), edita = (man || ult) && !ehVisitante();
   const dPad = r => { const h = hoje(); return r.cicloFim && h > r.cicloFim ? r.cicloFim : h; };
+  const dtIn = (attr, id, v, tit) => `<input type="datetime-local" ${attr}="${id}" value="${v}" style="width:190px" title="${tit}">`;
+  const iniciar = (r, pri) => `${dtIn('data-lai', r.id, dtLocal(dPad(r)), 'Data e hora em que começou o serviço')} <button class="peq ${pri?'pri':''}" data-lainiciar="${r.id}" title="Registra o início do serviço na área (fica Em andamento)">▶ Iniciar</button>`;
+  const finalizar = r => `${dtIn('data-laf', r.id, dtLocal(dPad(r)), 'Data e hora em que terminou o serviço')} <input type="number" data-lam="${r.id}" value="${+r.metragem||''}" step="0.01" style="width:100px" title="m² executados"> <button class="peq pri" data-lafinalizar="${r.id}">✔ Finalizar</button>`;
   const baixa = (r, st) => { if(!edita) return '';
-    if(st==='Não executada' && !man) return `<td style="white-space:nowrap"><input type="date" data-lai="${r.id}" data-laf="${r.id}" value="${dPad(r)}" style="width:140px" title="Data de início (Em andamento) ou de finalização"> <button class="peq" data-lainiciar="${r.id}" title="Marca a área como Em andamento a partir desta data">▶ Em andamento</button> <input type="number" data-lam="${r.id}" value="${+r.metragem||''}" step="0.01" style="width:100px" title="m² executados"> <button class="peq pri" data-lafinalizar="${r.id}">✔ Finalizar</button></td>`;
-    if(st==='Não executada') return `<td style="white-space:nowrap"><input type="date" data-lai="${r.id}" value="${hoje()}" style="width:140px"> <button class="peq pri" data-lainiciar="${r.id}" title="Marca a área como Em andamento a partir desta data">▶ Em andamento</button></td>`;
-    if(st==='Em andamento') return `<td style="white-space:nowrap"><input type="date" data-laf="${r.id}" value="${dPad(r)}" style="width:140px" title="Data em que finalizou"> <input type="number" data-lam="${r.id}" value="${+r.metragem||''}" step="0.01" style="width:100px" title="m² executados"> <button class="peq pri" data-lafinalizar="${r.id}">✔ Finalizar</button> <button class="peq" data-lavoltar="${r.id}" title="Desfazer o início (volta para Não executada)">↺</button></td>`;
+    if(st==='Não executada') return `<td style="white-space:nowrap">${iniciar(r, true)}${man?'':`<div style="margin-top:4px">${finalizar(r)}</div>`}</td>`;
+    if(st==='Em andamento') return `<td style="white-space:nowrap">${r.dataInicio?'':`<div style="margin-bottom:4px">${iniciar(r, false)}</div>`}${finalizar(r)} <button class="peq" data-lavoltar="${r.id}" title="Desfazer o início (volta para Não executada)">↺</button></td>`;
     return `<td><button class="peq" data-lareabrir="${r.id}" title="Volta para Em andamento">↺ Reabrir</button></td>`; };
   return ['Executada','Em andamento','Não executada'].map(st=>{
     const g = ord.filter(r=>(r.status||'Não executada')===st), m = soma(g, r=>st==='Executada' ? (+r.metragemFinal||+r.metragem) : r.metragem);
-    const thMan = man ? (st==='Executada' ? '<th>Início</th><th>Finalização</th><th class="num">Dias para executar</th>' : st==='Em andamento' ? '<th>Início</th><th class="num">Em execução há</th>' : '') : (st==='Executada'?'<th>Conclusão</th>':'');
-    const tdMan = r => man ? (st==='Executada' ? `<td>${dataBR(r.dataInicio)||'<span class="s">—</span>'}</td><td>${dataBR(r.dataConclusao)}</td><td class="num"><b>${diasExecLA(r)===null?'—':diasExecLA(r)+' dia'+(diasExecLA(r)>1?'s':'')}</b></td>` : st==='Em andamento' ? `<td>${dataBR(r.dataInicio)||'—'}</td><td class="num">${r.dataInicio?(diasCham(r.dataInicio, hoje())+1)+' dia(s)':'—'}</td>` : '') : (st==='Executada'?`<td>${dataBR(r.dataConclusao)}</td>`:'');
-    return `<div style="margin-top:14px;border-left:5px solid ${cor[st]};padding-left:10px"><div style="font-weight:700;font-size:15px;color:${cor[st]};margin-bottom:6px">${ico[st]} ${st==='Executada'?'Executadas':st==='Em andamento'?'Em andamento':'Não executadas'} – ${g.length} área(s) · ${num(m,0)} m²${st==='Executada'&&man&&g.some(r=>diasExecLA(r)!==null)?` · média de ${num(soma(g.filter(r=>diasExecLA(r)!==null),diasExecLA)/g.filter(r=>diasExecLA(r)!==null).length,1)} dia(s) por área`:''}</div>
+    const tmp = man || ult, dh = (d, h) => d ? `${dataBR(d)}${h?` <span class="s">${h}</span>`:''}` : '<span class="s">—</span>';
+    const thMan = tmp ? (st==='Executada' ? '<th>Início</th><th>Finalização</th><th class="num">Tempo para executar</th>' : st==='Em andamento' ? '<th>Início</th><th class="num">Em execução há</th>' : '') : (st==='Executada'?'<th>Conclusão</th>':'');
+    const tdMan = r => tmp ? (st==='Executada' ? `<td>${dh(r.dataInicio, r.horaInicio)}</td><td>${dh(r.dataConclusao, r.horaFim)}</td><td class="num"><b>${r.dataInicio ? tempoLA(r.dataInicio, r.horaInicio, r.dataConclusao, r.horaFim) : '—'}</b></td>` : st==='Em andamento' ? `<td>${dh(r.dataInicio, r.horaInicio)}</td><td class="num">${r.dataInicio ? `<b style="color:#b45309">${tempoLA(r.dataInicio, r.horaInicio, hoje(), r.horaInicio ? agoraHM() : '')}</b>` : '<span class="s">sem início</span>'}</td>` : '') : (st==='Executada'?`<td>${dataBR(r.dataConclusao)}</td>`:'');
+    return `<div style="margin-top:14px;border-left:5px solid ${cor[st]};padding-left:10px"><div style="font-weight:700;font-size:15px;color:${cor[st]};margin-bottom:6px">${ico[st]} ${st==='Executada'?'Executadas':st==='Em andamento'?'Em andamento':'Não executadas'} – ${g.length} área(s) · ${num(m,0)} m²${st==='Executada'&&(man||ult)&&g.some(r=>diasExecLA(r)!==null)?` · média de ${num(soma(g.filter(r=>diasExecLA(r)!==null),diasExecLA)/g.filter(r=>diasExecLA(r)!==null).length,1)} dia(s) por área`:''}</div>
       ${g.length ? `<div class="tabela-wrap"><table><thead><tr><th>Área (OS)</th><th>Localização</th><th class="num">Metragem prev. (m²)</th>${st==='Executada'?'<th class="num">Metragem executada (m²)</th>':''}${thMan}${man?'':'<th>Última atividade</th>'}${rec?'<th class="num">Excedente (R$)</th>':''}${edita?'<th>Baixa de execução</th>':''}</tr></thead><tbody>${g.map(r=>{ const u = man ? '' : ultAtvLA(k, r), v = rec ? valorAreaLA(r) : 0;
         return `<tr><td><b>${esc(r.area)}</b></td><td>${esc(r.localizacao||'')}</td><td class="num">${num(r.metragem,0)}</td>${st==='Executada'?`<td class="num">${num(+r.metragemFinal||+r.metragem,0)}</td>`:''}${tdMan(r)}${man?'':`<td>${u?dataBR(u):'<span class="s">nenhuma</span>'}</td>`}${rec?`<td class="num">${v?brl(v):''}</td>`:''}${baixa(r, st)}</tr>`; }).join('')}
-        <tr class="total"><td><b>Total (${g.length})</b></td><td></td><td class="num"><b>${num(soma(g,r=>r.metragem),0)}</b></td>${st==='Executada'?`<td class="num"><b>${num(m,0)}</b></td>`:''}${man?(st==='Executada'?'<td></td><td></td><td></td>':st==='Em andamento'?'<td></td><td></td>':''):(st==='Executada'?'<td></td>':'')}${man?'':'<td></td>'}${rec?`<td class="num"><b>${brl(soma(g,r=>valorAreaLA(r)))}</b></td>`:''}${edita?'<td></td>':''}</tr></tbody></table></div>` : '<p class="info" style="margin:0">Nenhuma.</p>'}</div>`; }).join('');
+        <tr class="total"><td><b>Total (${g.length})</b></td><td></td><td class="num"><b>${num(soma(g,r=>r.metragem),0)}</b></td>${st==='Executada'?`<td class="num"><b>${num(m,0)}</b></td>`:''}${tmp?(st==='Executada'?'<td></td><td></td><td></td>':st==='Em andamento'?'<td></td><td></td>':''):(st==='Executada'?'<td></td>':'')}${man?'':'<td></td>'}${rec?`<td class="num"><b>${brl(soma(g,r=>valorAreaLA(r)))}</b></td>`:''}${edita?'<td></td>':''}</tr></tbody></table></div>` : '<p class="info" style="margin:0">Nenhuma.</p>'}</div>`; }).join('');
 }
 function telaLadoAr(k='ladoar'){
   ladoLA = k;
@@ -3739,12 +3742,14 @@ function prepLadoAr(k='ladoar'){
     try{ await gravar(ladoLA, o); toast(`${r.area}: ${s.value}.`); renderTudo(); }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); }
   }));
   const salvaLA = async (id, mud, msg) => { const r = L(ladoLA).find(x=>x.id===id); if(!r) return; try{ await gravar(ladoLA, { ...r, ...mud, ...(laManual(r)?{}:{baixaManual:1}) }); toast(`${r.area}: ${msg}.`); renderTudo(); }catch(e){ alert('Não foi possível salvar: '+(e.message||e)); } };
-  document.querySelectorAll('[data-lainiciar]').forEach(b=>b.addEventListener('click', ()=>{ const id = b.dataset.lainiciar, d = document.querySelector(`[data-lai="${id}"]`)?.value; if(!d) return alert('Informe a data de início.'); salvaLA(id, { status:'Em andamento', dataInicio:d, dataConclusao:'', metragemFinal:'' }, 'em andamento desde '+dataBR(d)); }));
-  document.querySelectorAll('[data-lafinalizar]').forEach(b=>b.addEventListener('click', ()=>{ const id = b.dataset.lafinalizar, r = L(ladoLA).find(x=>x.id===id), d = document.querySelector(`[data-laf="${id}"]`)?.value, m = +document.querySelector(`[data-lam="${id}"]`)?.value || +r?.metragem || 0;
-    if(!d) return alert('Informe a data de finalização.'); if(r?.dataInicio && d < r.dataInicio) return alert('A finalização não pode ser antes do início ('+dataBR(r.dataInicio)+').');
-    salvaLA(id, { status:'Executada', dataConclusao:d, metragemFinal:String(m) }, `executada em ${dataBR(d)} (${diasCham(r.dataInicio||d, d)+1} dia(s))`); }));
-  document.querySelectorAll('[data-lavoltar]').forEach(b=>b.addEventListener('click', ()=>{ if(confirm('Desfazer o início desta área? Ela volta para "Não executada".')) salvaLA(b.dataset.lavoltar, { status:'Não executada', dataInicio:'', dataConclusao:'', metragemFinal:'' }, 'não executada'); }));
-  document.querySelectorAll('[data-lareabrir]').forEach(b=>b.addEventListener('click', ()=>{ if(confirm('Reabrir esta área? Ela volta para "Em andamento" e a data de finalização é apagada.')) salvaLA(b.dataset.lareabrir, { status:'Em andamento', dataConclusao:'', metragemFinal:'' }, 'reaberta'); }));
+  const lerDT = sel => { const v = document.querySelector(sel)?.value || ''; return { d: v.slice(0,10), h: v.slice(11,16) }; };
+  document.querySelectorAll('[data-lainiciar]').forEach(b=>b.addEventListener('click', ()=>{ const id = b.dataset.lainiciar, { d, h } = lerDT(`[data-lai="${id}"]`); if(!d) return alert('Informe a data e a hora de início.'); salvaLA(id, { status:'Em andamento', dataInicio:d, horaInicio:h, dataConclusao:'', horaFim:'', metragemFinal:'' }, `iniciada em ${dataBR(d)}${h?' às '+h:''}`); }));
+  document.querySelectorAll('[data-lafinalizar]').forEach(b=>b.addEventListener('click', ()=>{ const id = b.dataset.lafinalizar, r = L(ladoLA).find(x=>x.id===id), { d, h } = lerDT(`[data-laf="${id}"]`), m = +document.querySelector(`[data-lam="${id}"]`)?.value || +r?.metragem || 0;
+    if(!d) return alert('Informe a data e a hora de finalização.');
+    if(r?.dataInicio && (d < r.dataInicio || (d === r.dataInicio && r.horaInicio && h && h < r.horaInicio))) return alert(`A finalização não pode ser antes do início (${dataBR(r.dataInicio)}${r.horaInicio?' às '+r.horaInicio:''}).`);
+    salvaLA(id, { status:'Executada', dataConclusao:d, horaFim:h, metragemFinal:String(m) }, `executada em ${dataBR(d)}${h?' às '+h:''} · tempo: ${tempoLA(r.dataInicio||d, r.horaInicio, d, h)}`); }));
+  document.querySelectorAll('[data-lavoltar]').forEach(b=>b.addEventListener('click', ()=>{ if(confirm('Desfazer o início desta área? Ela volta para "Não executada".')) salvaLA(b.dataset.lavoltar, { status:'Não executada', dataInicio:'', horaInicio:'', dataConclusao:'', horaFim:'', metragemFinal:'' }, 'não executada'); }));
+  document.querySelectorAll('[data-lareabrir]').forEach(b=>b.addEventListener('click', ()=>{ if(confirm('Reabrir esta área? Ela volta para "Em andamento" e a data de finalização é apagada.')) salvaLA(b.dataset.lareabrir, { status:'Em andamento', dataConclusao:'', horaFim:'', metragemFinal:'' }, 'reaberta'); }));
   $('#laNovoCiclo')?.addEventListener('click', async ()=>{
     const c = cicloAtualLA(), [ini, fim] = c.split('|'), mais1 = d => { const [a,m,dd] = d.split('-').map(Number), x = new Date(a, m, dd); return x.toISOString().slice(0,10); };
     const ni = mais1(ini), nf = mais1(fim);
@@ -3862,6 +3867,15 @@ const CORTE_LA = '2026-12-15';
 const ultimoCicloLA = k => L(k).map(cicloLA).filter(c=>c.split('|')[0] < CORTE_LA).sort().pop() || '';
 const laManual = r => String(r?.cicloIni||'') >= CORTE_LA;
 const diasExecLA = r => r?.dataInicio && r?.dataConclusao ? diasCham(r.dataInicio, r.dataConclusao) + 1 : null;
+// Tempo de execução da área: com hora de início e de fim, mostra dias e horas corridas; sem hora, só os dias
+const dtLA = (d, h) => d ? new Date(d + 'T' + (h || '00:00') + ':00') : null;
+function tempoLA(ini, hIni, fim, hFim){
+  if(!ini) return '—'; const dias = diasCham(ini, fim) + 1;
+  if(hIni && hFim !== undefined && hFim !== null && hFim !== ''){ const h = (dtLA(fim, hFim) - dtLA(ini, hIni)) / 36e5; if(h >= 0) return h < 24 ? hhmm(h) : `${Math.floor(h/24)} d ${hhmm(h % 24)}`; }
+  return dias + ' dia' + (dias > 1 ? 's' : '');
+}
+const agoraHM = () => { const d = new Date(); return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'); };
+const dtLocal = (d, h) => d ? d + 'T' + (h || agoraHM()) : '';
 async function recalcularLA(osArea, data, completo, dataFim){
   const a = areaLADaAtv(osArea, data, dataFim); if(!a) return ''; const { k, r } = a;
   if(laManual(r) || r.baixaManual) return '';
