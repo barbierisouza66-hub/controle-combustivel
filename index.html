@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '25.3';
+const VERSAO = '25.4';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -5486,11 +5486,19 @@ function painelGeralABV(){
   if(D.fin){ const F = D.fin, venc = L('receitas').filter(vencidaRec); if(venc.length) atencao.push(`<b>Financeiro</b>: ${venc.length} fatura(s) vencida(s) sem recebimento (${brl(soma(venc, valRec))}).`);
     const finEvol = meds.slice(0,6).reverse().map(x=>{ const d = x.m===mSel ? D : dadosVGAV(x); return { r:x.nome.split(' de ')[0].split('/').map(t=>t.slice(0,3)).join('/'), t:'Medição '+x.texto, v:d.fin?.prod||0, v2:d.fin?.c.tot||0 }; });
     fin = sec('💰', 'Financeiro da medição', `<div class="kpis">${k('Receita da medição', `<span style="color:#1f6f4a">${brl(F.prod)}</span>`, `Lado AR ${brl(F.ar)} · Lado Terra ${brl(F.lt)}${F.exc?` (excedente ${brl(F.exc)})`:''}`, F.prod, A?.fin?.prod)}${k('Custos', brl(F.c.tot), `combustível ${brl(F.c.comb)} · manutenção ${brl(F.c.man)} · pessoal ${brl(F.c.pes)} · outros ${brl(F.c.out)}`, F.c.tot, A?.fin?.c.tot, 1)}${k('Resultado', `<span style="color:${F.res>=0?'#1f6f4a':'#b42318'}">${brl(F.res)}</span>`, F.prod?`margem ${num(F.res/F.prod*100,1)}%`:'', F.res, A?.fin?.res)}${kpi('Faturas vencidas', venc.length, venc.length?brl(soma(venc,valRec)):'nenhuma')}</div>
-      <h3 style="margin:6px 0">Receita × custos por medição</h3>${svgBarras(finEvol,{cor:'#1f6f4a', cor2:'#b42318', fmt:v=>brl(v), fmt2:v=>brl(v), fmtEixo:v=>num(v/1000,0)+' mil'})}${legendaG([['Receita','#1f6f4a'],['Custos','#b42318']])}`); }
+      <h3 style="margin:6px 0">Receita × custos por medição</h3>${finMedHTML(finEvol)}`); }
   if(C.semQtd) atencao.push(`<b>Atividades</b>: ${C.semQtd} atividade(s) da medição sem o número de colaboradores (o homem-hora fica menor que o real).`);
   const plAtr = L('planos').filter(abertoPlano).filter(r=>statusPlano(r)==='Atrasado'); if(plAtr.length) atencao.push(`<b>Plano de ação</b>: ${plAtr.length} plano(s) atrasado(s).`);
   const at = atencao.length ? `<div class="card" style="border-left:5px solid #d97706"><h2 style="margin:0 0 6px">⚠️ Pontos de atenção</h2><ul style="margin:0;padding-left:20px">${atencao.map(a=>`<li style="margin:3px 0">${a}</li>`).join('')}</ul></div>` : `<div class="card" style="border-left:5px solid #1f6f4a"><b>✅ Nenhum ponto de atenção nesta medição.</b></div>`;
   return topo + at + rocada + comb + paradas + chamados + equipe + equip + fin;
+}
+// Receita × custos por medição – compacto: uma linha por medição, barras lado a lado + resultado e margem
+function finMedHTML(l){
+  const lin = l.filter(x=>x.v || x.v2); if(!lin.length) return '<p class="s">Sem dados financeiros nas medições.</p>';
+  const mx = Math.max(...lin.flatMap(x=>[x.v, x.v2]), 1), pct = v => Math.max(v/mx*100, v ? 1 : 0).toFixed(1)+'%';
+  const barra = (v, cor) => `<div style="display:flex;align-items:center;gap:6px;height:12px"><div style="flex:1;background:#f1f3f2;border-radius:3px;height:10px"><div style="width:${pct(v)};background:${cor};height:10px;border-radius:3px"></div></div><span style="font-size:11px;min-width:92px;text-align:right">${brl(v)}</span></div>`;
+  return `<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr><th style="text-align:left;width:150px">Medição</th><th style="text-align:left"><span style="color:#1f6f4a">■</span> Receita &nbsp; <span style="color:#b42318">■</span> Custos</th><th class="num" style="width:110px">Resultado</th><th class="num" style="width:70px">Margem</th></tr></thead><tbody>${lin.map(x=>{ const r = x.v - x.v2, m = x.v ? r/x.v*100 : null, cor = r>=0 ? '#1f6f4a' : '#b42318';
+    return `<tr title="${esc(x.t)}"><td style="padding:4px 6px;white-space:nowrap">${esc(x.t.replace(/^Medição /,''))}</td><td style="padding:4px 6px">${barra(x.v,'#1f6f4a')}${barra(x.v2,'#b42318')}</td><td class="num" style="padding:4px 6px;color:${cor};font-weight:700">${brl(r)}</td><td class="num" style="padding:4px 6px;color:${cor}">${m===null?'—':num(m,0)+'%'}</td></tr>`; }).join('')}</tbody></table>`;
 }
 function prepVGAV(){ $('#vgMed')?.addEventListener('change', e=>{ est.vgMed = e.target.value; renderTudo(); }); }
 function painelGeral(){
