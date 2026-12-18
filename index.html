@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '25.6';
+const VERSAO = '25.7';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -3940,7 +3940,7 @@ const RANK_LA = { 'Não executada':0, 'Em andamento':1, 'Executada':2 };
 const atvNoCiclo = (x, r) => (x.dataFim||x.data||'') >= (r.cicloIni||'') && (x.data||'') <= (r.cicloFim||'9999');
 function areaLADaAtv(osArea, data, dataFim){
   const [k, cod] = String(osArea||'').split('|'); if(!LADOS[k]) return null; const df = dataFim || data;
-  const l = L(k).filter(x=>x.area===cod), r = l.find(x=>x.cicloIni<=df && data<=x.cicloFim) || l.find(x=>cicloLA(x)===cicloAtualLA(k)) || l[l.length-1];
+  const l = L(k).filter(x=>x.area===cod), r = l.find(x=>x.cicloIni<=df && data<=x.cicloFim);   // só o cronograma do período da atividade – nunca mexe em outro período
   return r ? { k, r } : null;
 }
 // completo = recalcula do zero (edição que tirou o "Finalizado", troca de área ou exclusão); senão só avança o status
