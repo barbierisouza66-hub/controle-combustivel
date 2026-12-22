@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '25.9';
+const VERSAO = '26.0';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -869,9 +869,24 @@ function minutosEscalaAtv(r, E, info){
     const j = janela(d.getDay()); if(!j) continue;
     const a = +d + mm(j[0])*6e4; let b = +d + mm(j[1])*6e4; if(b<=a) b += 864e5;   // turno que atravessa a meia-noite
     let m = ov(a,b); if(m > 6*36e5) m -= Math.min(j[2]*6e4, m - 6*36e5);   // intervalo (almoço/janta) só é descontado quando o trabalho no dia passa de 6h
-    tot += m; if(info && m>0) info.dias++;
+    tot += m; if(info && m>0){ info.dias++; info.j?.push({ d:`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`, a:Math.max(a,T0), b:Math.min(b,T1), m:m/6e4 }); }
   }
   return Math.round(tot/6e4);
+}
+// ===== Colaboradores do dia (por turno) – um número por dia, não por ordem de serviço =====
+const regEquipeDia = d => L('equipedia').filter(x=>x.data===d).pop();
+const colabDia = (d, t) => +regEquipeDia(d)?.[t==='Noturno'?'noturno':'diurno'] || 0;
+// Homem-hora de cada atividade a partir da equipe do dia: quando há mais de uma área ao mesmo tempo, a equipe é dividida igualmente entre elas.
+// Dias sem o número lançado usam a quantidade antiga da própria atividade (histórico), se houver.
+function motorHH(){
+  const tn = r => r.turno==='Noturno' ? 'Noturno' : 'Diurno', E = { Diurno:escalaTurno('Diurno'), Noturno:escalaTurno('Noturno') }, J = new Map(), D = {};
+  L('atividades').forEach(r=>{ const info = { dias:0, j:[] }; minutosEscalaAtv(r, E[tn(r)], info); J.set(r.id, info.j); info.j.forEach(x=>(D[x.d+'|'+tn(r)] ||= []).push(x)); });
+  const parte = (x, l) => { const o = l.filter(y=>y.b>x.a && y.a<x.b), pt = [...new Set([x.a, x.b, ...o.flatMap(y=>[y.a,y.b])])].filter(t=>t>=x.a && t<=x.b).sort((a,b)=>a-b);
+    let v = 0; for(let i=1; i<pt.length; i++) v += (pt[i]-pt[i-1]) / o.filter(y=>y.a<=pt[i-1] && y.b>=pt[i]).length; return v / (x.b-x.a); };
+  const memo = new Map();
+  return r => { if(memo.has(r.id)) return memo.get(r.id); let hh = 0, colab = 0; const faltam = [];
+    (J.get(r.id)||[]).forEach(x=>{ const n = colabDia(x.d, tn(r)), q = n || +r.qtdColab || 0; if(!q){ faltam.push(x.d); return; } hh += x.m/60 * q * (n ? parte(x, D[x.d+'|'+tn(r)]) : 1); colab = Math.max(colab, q); });
+    const o = { hh, sem: faltam.length>0, faltam, colab }; memo.set(r.id, o); return o; };
 }
 // Dias = horas trabalhadas ÷ jornada média diária do turno (diurno 8h48 = 44h/5; noturno 7h56), não a quantidade de datas tocadas
 const jornadaTurnoMin = E => { const mm = t => { const [h,m] = String(t).split(':').map(Number); return h*60+(m||0); }; const j = (e, s, i) => { let d = mm(s) - mm(e); if(d<=0) d += 1440; return d - (d > 360 ? i : 0); }; return (4*j(E.sqE, E.sqS, E.sqI) + j(E.sxE, E.sxS, E.sxI)) / 5; };   // média de seg–sex
@@ -881,11 +896,11 @@ const tempoEscalaTxt = r => { const m = minutosEscalaAtv(r); return m ? `${hhmm(
 const dataAtvTxt = (r, curta) => { const f = d => curta ? dataBR(d).slice(0,5) : dataBR(d); return r.dataFim && r.dataFim!==r.data ? `${f(r.data)} a ${f(r.dataFim)}` : f(r.data); };   // turno noturno pode virar a meia-noite
 const liberarM2 = f => { const m = f.elements.area; if(m){ m.readOnly = false; m.classList.remove('calc'); m.title = 'Preenchida com a metragem da área; pode ajustar se foi feita só uma parte'; } };
 const horarioAtv = r => r.hIni ? `${r.hIni.replace(':','h')}${r.hFim?' às '+r.hFim.replace(':','h'):''}` : '';
-ENT.atividades = { nome:'atividade diária', data:'data', manter:['fotos'], campos:[
+ENT.atividades = { nome:'atividade diária', data:'data', manter:['fotos','qtdColab'], campos:[
     {k:'data',l:'Data inicial',t:'date',req:1},{k:'dataFim',l:'Data final',t:'date',semDef:1},{k:'turno',l:'Turno',t:'select',op:TURNOS_ATV},
     {k:'osArea',l:'Área (Lado AR / Lado Terra)',t:'selectf',ph:'Selecione a área…',op:()=>opcoesOS(),req:1},{k:'localOutro',l:'Área / local (quando for outro)',se:o=>o.osArea==='outro'},
     {k:'area',l:'Metragem (m²)',t:'number'},{k:'hIni',l:'Horário de início',t:'time'},{k:'hFim',l:'Horário de fim',t:'time'},
-    {k:'status',l:'Status',t:'select',op:STATUS_ATV},{k:'qtdColab',l:'Qtd. de colaboradores',t:'number',step:'1'},
+    {k:'status',l:'Status',t:'select',op:STATUS_ATV},
     {k:'obs',l:'Observação',t:'textarea'},{k:'fotos',l:'Fotos da atividade',t:'fotos'}],
   validar:o=>o.dataFim && o.data && o.dataFim < o.data ? 'A data final não pode ser antes da data inicial.' : o.osArea==='outro' && !String(o.localOutro||'').trim() ? 'Informe a área / local.' : '',
   antesSalvar:o=>{ if(!o.dataFim) o.dataFim = o.data; const a = areaDaOS(o.osArea); if(a){ o.numero = a.area; o.local = a.localizacao || ''; o.lado = LADOS[a._lado]; if(+a.metragem && !+o.area) o.area = a.metragem; } else { o.numero = ''; o.local = o.localOutro || ''; delete o.lado; } return o; },
@@ -1072,7 +1087,7 @@ function situacaoOc(r){
 const he50Oc = r => (+r.he50||0) + (r.tipo==='Hora extra 50%' ? (+r.horas||0) : 0);
 const he100Oc = r => (+r.he100||0) + (r.tipo==='Hora extra 100%' ? (+r.horas||0) : 0);
 const heOc = r => he50Oc(r) + he100Oc(r);
-const COLECOES_CONTRATO = ['colaboradores','equipamentos','custos','lli','ladoar','ladoterra','quadro','vagas','ocorrencias','abastecimentos','abastposto','receitas','improdutividade','nylon','ordens','manutencoes','fardos','frequencia','atividades','coletores','mancol','mancont','retiradas','checklist','planos','turnos','chamados'];
+const COLECOES_CONTRATO = ['colaboradores','equipamentos','custos','lli','ladoar','ladoterra','quadro','vagas','ocorrencias','abastecimentos','abastposto','receitas','improdutividade','nylon','ordens','manutencoes','fardos','frequencia','atividades','coletores','mancol','mancont','retiradas','checklist','planos','turnos','chamados','equipedia'];
 
 /* ===================== MÓDULOS E ABAS ===================== */
 const MODULOS = [
@@ -1512,17 +1527,17 @@ function detalheOperacaoAV(){
 function calcOpAV(ini, fim, fL, fT){
   const noPer = d => { d = String(d||'').slice(0,10); return d >= ini && d <= fim; }, dFim = r => r.dataFim || r.data;
   const filt = r => (!fL || r.lado===fL) && (!fT || (r.turno||'Diurno')===fT);
-  const todas = L('atividades').filter(filt), hhAtv = r => minutosEscalaAtv(r)/60 * (+r.qtdColab||0), osDe = k => todas.filter(r=>r.osArea===k);
+  const todas = L('atividades').filter(filt), eqAtv = motorHH(), hhAtv = r => eqAtv(r).hh, osDe = k => todas.filter(r=>r.osArea===k);
   // m² executados = baixas do Lado AR / Lado Terra (áreas Executadas com data de conclusão no período); horas = atividades diárias daquela área
   const todasAtv = L('atividades'), moda = l => { const n = {}; l.forEach(v=>{ if(v) n[v] = (n[v]||0)+1; }); return Object.entries(n).sort((a,b)=>b[1]-a[1])[0]?.[0] || ''; };
   const porOS = ['ladoar','ladoterra'].filter(k=>!fL || LADOS[k]===fL).flatMap(k=>L(k).filter(a=>a.status==='Executada' && noPer(a.dataConclusao)).map(a=>{
       const l = todasAtv.filter(x=>x.osArea===`${k}|${a.area}` && x.data >= (a.cicloIni||'') && x.data <= (a.cicloFim||'9999')), turno = moda(l.map(x=>x.turno)) || 'Diurno';
       const r = { numero:a.area, lado:LADOS[k], turno, local:a.localizacao||'', dataFim:a.dataConclusao, data:a.dataInicio||a.dataConclusao, inicio:a.dataInicio||'' };
-      const sem = l.filter(x=>!+x.qtdColab).length, hh = soma(l, hhAtv), h = soma(l, x=>minutosEscalaAtv(x))/60, m2 = +a.metragemFinal || +a.metragem || 0;
-      return { r, m2, hh, h, sem, semAtv: !l.length, prod: !sem && hh ? m2/hh : null, colab: Math.max(0, ...l.map(x=>+x.qtdColab||0)), dias: diasExecLA(a) }; }))
+      const sem = l.filter(x=>eqAtv(x).sem).length, hh = soma(l, hhAtv), h = soma(l, x=>minutosEscalaAtv(x))/60, m2 = +a.metragemFinal || +a.metragem || 0;
+      return { r, m2, hh, h, sem, semAtv: !l.length, prod: !sem && hh ? m2/hh : null, colab: Math.max(0, ...l.map(x=>eqAtv(x).colab)), dias: diasExecLA(a) }; }))
     .filter(o=>!fT || o.r.turno===fT).sort((a,b)=>String(a.r.dataFim).localeCompare(String(b.r.dataFim)));
   const m2 = soma(porOS, o=>o.m2), comp = porOS.filter(o=>o.prod!==null), prod = soma(comp,o=>o.hh) ? soma(comp,o=>o.m2)/soma(comp,o=>o.hh) : null;
-  const atvP = todas.filter(r=>noPer(r.data)), hhP = soma(atvP, hhAtv), hP = soma(atvP, r=>minutosEscalaAtv(r))/60, diasTrab = new Set(atvP.map(r=>r.data)).size, semQtd = atvP.filter(r=>!+r.qtdColab).length;
+  const atvP = todas.filter(r=>noPer(r.data)), hhP = soma(atvP, hhAtv), hP = soma(atvP, r=>minutosEscalaAtv(r))/60, diasTrab = new Set(atvP.map(r=>r.data)).size, semQtd = atvP.filter(r=>eqAtv(r).sem).length;
   const posto = L('abastposto').filter(r=>noPer(r.data)), litPosto = soma(posto, r=>r.litros), custoPosto = soma(posto, r=>(+r.litros||0)*(+r.valorLitro||0));
   const roc = L('abastecimentos').filter(r=>noPer(r.data)), litRoc = soma(roc, r=>r.litros), ny = L('nylon').filter(r=>noPer(r.data)), nylon = soma(ny, r=>r.nylon), facas = soma(ny, r=>r.faca);
   const imp = L('improdutividade').filter(r=>noPer(r.data) && (!fL || !r.lado || r.lado===fL)), hImp = soma(imp, horasImp);
@@ -1544,7 +1559,7 @@ function painelOperacaoAV(){
       <label style="color:#fff">Medição (15 a 14)${sel('opMed', mSel, meds.map(m=>[m.m, `${m.texto}${m.fim>=hoje()?' (em andamento)':''}`]))}</label>
       <label style="color:#fff">Lado ${sel('opLado', fL, [['','Todos'],['Lado AR','Lado AR'],['Lado Terra','Lado Terra']])}</label>
       <label style="color:#fff">Turno ${sel('opTurno', fT, [['','Todos'],['Diurno','Diurno'],['Noturno','Noturno']])}</label></div></div>`;
-  const aviso = semQtd ? `<p class="info" style="color:var(--warn);margin:0 0 10px">⚠️ ${semQtd} atividade(s) da medição sem o número de colaboradores: o homem-hora fica menor que o real e essas OS ficam fora da produtividade. Complete em Operação → Atividades diárias (botão Editar).</p>` : '';
+  const aviso = semQtd ? `<p class="info" style="color:var(--warn);margin:0 0 10px">⚠️ ${semQtd} atividade(s) da medição em dias sem o número de colaboradores: o homem-hora fica menor que o real e essas OS ficam fora da produtividade. Complete em Operação → Atividades diárias → <b>Colaboradores do dia</b>.</p>` : '';
   const kp = `<div class="kpis">${kpi('Área roçada', num(m2,0)+' m²', porOS.length+' área(s) finalizada(s)'+delta(m2, P?.m2))}${kpi('Média por dia trabalhado', diasTrab?num(m2/diasTrab,0)+' m²':'—', diasTrab+' dia(s) com atividade'+delta(diasTrab?m2/diasTrab:0, P&&P.diasTrab?P.m2/P.diasTrab:null))}
     ${kpi('Produtividade', prod===null?'—':num(prod,0)+' m²/HH', (prod===null?'sem dados completos':`m² por homem-hora · ${comp.length} OS`)+delta(prod||0, P?.prod))}${kpi('Homem-hora', num(hhP,1)+' HH', hhmm(hP)+' de serviço (escala)')}
     ${kpi('Combustível (posto)', num(litPosto)+' L', (custoPosto?`${brl(custoPosto)}${m2?' · '+brl(por1k(custoPosto))+' por 1.000 m²':''}`:'sem valor informado')+delta(litPosto, P?.litPosto, 1))}${kpi('Roçadeiras', num(litRoc)+' L', (m2?num(por1k(litRoc),2)+' L por 1.000 m²':'')+delta(litRoc, P?.litRoc, 1))}
@@ -1573,19 +1588,19 @@ function painelOperacaoAV(){
   const CORF = { 'Acima da média':['#1f6f4a','#e6f4ec'], 'Na média':['#5f6b65','#eef1ef'], 'Abaixo da média':['#b42318','#fdecea'] };
   const cont = Object.keys(CORF).map(n=>[n, ord.filter(o=>faixaP(o.prod)?.[0]===n).length]), mxP = Math.max(1, ...ord.map(o=>o.prod||0));
   const tabOS = `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 8px">${prod?`<span class="tag" style="background:#e8eefc;color:#1e40af">Média da medição: <b>${num(prod,0)} m²/HH</b></span>`:''}${cont.map(([n,c])=>`<span class="tag" style="background:${CORF[n][1]};color:${CORF[n][0]}">${n}: <b>${c}</b></span>`).join('')}<span class="s">Acima = 20% ou mais acima da média · Abaixo = 20% ou mais abaixo</span></div>
-  <div class="tabela-wrap" style="max-height:460px;overflow:auto"><table><thead><tr><th>Área (OS)</th><th>Lado / turno</th><th>Localização</th><th>Início</th><th>Finalizada</th><th class="num">Dias</th><th class="num">m²</th><th class="num">Equipe</th><th class="num">Homem-hora</th><th style="min-width:210px">Produtividade (m²/HH)</th></tr></thead><tbody>${ord.map(o=>{ const f = faixaP(o.prod);
+  <div class="tabela-wrap" style="max-height:460px;overflow:auto"><table><thead><tr><th>Área (OS)</th><th>Lado / turno</th><th>Localização</th><th>Início</th><th>Finalizada</th><th class="num">Dias</th><th class="num">m²</th><th class="num">Equipe do dia</th><th class="num">Homem-hora</th><th style="min-width:210px">Produtividade (m²/HH)</th></tr></thead><tbody>${ord.map(o=>{ const f = faixaP(o.prod);
     return `<tr><td><b>${esc(o.r.numero||'—')}</b></td><td>${esc(o.r.lado||'')}<div class="s">${esc(o.r.turno||'Diurno')}</div></td><td>${esc(o.r.local||'')}</td><td>${o.r.inicio?dataBR(o.r.inicio):'—'}</td><td>${dataBR(dFim(o.r))}</td><td class="num">${o.dias===null||o.dias===undefined?'—':o.dias}</td><td class="num">${num(o.m2,0)}</td><td class="num">${o.semAtv?'<span class="tag n">sem atividade</span>':o.colab||'<span class="tag w">sem nº</span>'}</td><td class="num">${num(o.hh,1)}<div class="s">${hhmm(o.h)}</div></td>
-      <td>${!f?`<span class="s">${o.semAtv?'sem atividade lançada':'falta nº de colaboradores'}</span>`:`<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;background:#eef1ef;border-radius:4px;height:10px;min-width:60px;position:relative"><div style="width:${Math.min(100,o.prod/mxP*100)}%;background:${f[1]};height:10px;border-radius:4px"></div><span style="position:absolute;top:-3px;bottom:-3px;left:${prod/mxP*100}%;border-left:2px dashed #1e40af" title="média ${num(prod,0)}"></span></div><b style="color:${f[1]}">${num(o.prod,0)}</b></div><span class="tag" style="background:${f[2]};color:${f[1]};font-size:11px">${f[0]}</span>`}</td></tr>`; }).join('') || '<tr><td class="vazio" colspan="10">Nenhuma área finalizada no período.</td></tr>'}</tbody></table></div>
+      <td>${!f?`<span class="s">${o.semAtv?'sem atividade lançada':'falta nº de colaboradores do dia'}</span>`:`<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;background:#eef1ef;border-radius:4px;height:10px;min-width:60px;position:relative"><div style="width:${Math.min(100,o.prod/mxP*100)}%;background:${f[1]};height:10px;border-radius:4px"></div><span style="position:absolute;top:-3px;bottom:-3px;left:${prod/mxP*100}%;border-left:2px dashed #1e40af" title="média ${num(prod,0)}"></span></div><b style="color:${f[1]}">${num(o.prod,0)}</b></div><span class="tag" style="background:${f[2]};color:${f[1]};font-size:11px">${f[0]}</span>`}</td></tr>`; }).join('') || '<tr><td class="vazio" colspan="10">Nenhuma área finalizada no período.</td></tr>'}</tbody></table></div>
   <div class="s" style="margin-top:6px">A barra mostra a produtividade da área; a linha tracejada azul é a média da medição.</div>${(()=>{ if(!prod || !comp.length) return ''; const ex = [...comp].sort((a,b)=>b.m2-a.m2)[0], fora = porOS.length - comp.length;
     return `<details style="margin-top:6px;font-size:12.5px;color:#4b5550"><summary style="cursor:pointer;color:#1e40af">ℹ️ Como é calculada a produtividade e a média?</summary>
-      <div style="margin:6px 0 0 4px;line-height:1.55"><b>1. Homem-hora de cada área</b> – soma das atividades diárias daquela área: horas de serviço dentro da escala × nº de colaboradores.<br>
-      Exemplo da <b>${esc(ex.r.numero)}</b>: ${num(ex.h,1)} h de serviço × ${ex.colab} colaboradores = <b>${num(ex.hh,1)} HH</b> · ${num(ex.m2,0)} m² ÷ ${num(ex.hh,1)} HH = <b>${num(ex.prod,0)} m²/HH</b><br>
+      <div style="margin:6px 0 0 4px;line-height:1.55"><b>1. Homem-hora de cada área</b> – soma das atividades diárias daquela área: horas de serviço dentro da escala × nº de colaboradores do dia. Quando a equipe trabalha em mais de uma área ao mesmo tempo, ela é dividida igualmente entre elas.<br>
+      Exemplo da <b>${esc(ex.r.numero)}</b>: ${num(ex.h,1)} h de serviço com a equipe do dia = <b>${num(ex.hh,1)} HH</b> · ${num(ex.m2,0)} m² ÷ ${num(ex.hh,1)} HH = <b>${num(ex.prod,0)} m²/HH</b><br>
       <b>2. Média da medição (${dataBR(md.ini).slice(0,5)} a ${dataBR(md.fim).slice(0,5)})</b> – total de m² ÷ total de homem-hora das áreas com dados completos:<br>
-      ${num(soma(comp,o=>o.m2),0)} m² ÷ ${num(soma(comp,o=>o.hh),1)} HH = <b>${num(prod,0)} m²/HH</b> (${comp.length} de ${porOS.length} áreas${fora?` · ${fora} ficam fora por falta de atividade ou do nº de colaboradores`:''})</div></details>`; })()}`;
+      ${num(soma(comp,o=>o.m2),0)} m² ÷ ${num(soma(comp,o=>o.hh),1)} HH = <b>${num(prod,0)} m²/HH</b> (${comp.length} de ${porOS.length} áreas${fora?` · ${fora} ficam fora por falta de atividade ou do nº de colaboradores do dia`:''})</div></details>`; })()}`;
   const cicloMed = k => ciclosLA(k).find(c=>c.split('|')[0]===md.ini) || '';
   const lados = progLado('ladoar', cicloMed('ladoar')) + progLado('ladoterra', cicloMed('ladoterra'));
   return filtro + aviso + kp + `${comp2}
-    <div class="card"><h2>Produção por lado e turno <span class="s">· ${per}</span></h2>${tabLT}<div class="s" style="margin-top:6px">Homem-hora = horas de serviço dentro da escala do turno × número de colaboradores da atividade. Área roçada = m² das <b>baixas</b> do Lado AR / Lado Terra (áreas Executadas no período). Produtividade = esses m² ÷ homem-hora lançado nas Atividades diárias da mesma área.</div></div>
+    <div class="card"><h2>Produção por lado e turno <span class="s">· ${per}</span></h2>${tabLT}<div class="s" style="margin-top:6px">Homem-hora = horas de serviço dentro da escala do turno × número de colaboradores do dia (dividido entre as áreas feitas ao mesmo tempo). Área roçada = m² das <b>baixas</b> do Lado AR / Lado Terra (áreas Executadas no período). Produtividade = esses m² ÷ homem-hora lançado nas Atividades diárias da mesma área.</div></div>
     <div class="card"><h2>Áreas finalizadas na medição <span class="s">· ${porOS.length} área(s) · ${md.texto}</span></h2>${tabOS}</div>
     ${lados?`<div class="card"><h2>Andamento da roçada – cronograma ${md.texto}</h2>${lados}${legendaG([['Executada',COR_LA['Executada']],['Em andamento',COR_LA['Em andamento']],['Não executada',COR_LA['Não executada']],['Linha tracejada: ritmo esperado hoje','#1d2420']])}</div>`:''}`;
 }
@@ -2948,7 +2963,8 @@ function guiaABVHTML(imprimir){
   ${tela('✅','Atividades diárias (tela principal da roçada)','combustivel','Atividades diárias','encarregado','todo dia, a cada área trabalhada',`
     <p>É aqui que se registra <b>cada área (ordem de serviço) trabalhada</b> no dia: horário, equipe, nº de colaboradores e fotos. É daqui que saem as <b>horas e o homem-hora</b> (produtividade). A situação da área (executada ou não) é dada pela baixa no <b>Lado AR / Lado Terra</b>.</p>
     <p><b>Topo da tela:</b> filtro <b>Lado</b> (Lado Terra, Lado AR ou os dois) e <b>Ciclo</b>. Os quadros mostram as áreas executadas, a metragem, as em andamento e as não executadas – os mesmos números das abas Lado AR e Lado Terra. A faixa verde <b>📅 Relatório do dia</b> gera o PDF diário para a contratante.</p>
-    ${campos([['Data inicial *','Dia em que o serviço começou na área.'],['Data final','Dia em que terminou. Deixe vazio se foi no mesmo dia. Use quando o serviço levou vários dias ou o turno da noite passou da meia-noite.'],['Turno','<b>Diurno</b> ou <b>Noturno</b>. Define a escala usada para calcular o tempo gasto (diurno: seg–qui 07h–17h e sex 07h–16h; noturno: 21h–05h56).'],['Área (Lado AR / Lado Terra) *','Escolha a OS na lista (ex.: VETE0147 – Setor Violeta). A metragem prevista da área é preenchida sozinha.'],['Metragem (m²)','Já vem com a metragem da área. Ajuste somente se foi feita uma parte.'],['Horário de início / fim','Hora em que começou e terminou o serviço. O sistema mostra embaixo a duração e o <b>tempo gasto na escala</b> (horas e dias).'],['Status','<b>Em execução</b> ou <b>Finalizado</b> – informação da atividade do dia. Para a área ficar Executada, dê a baixa no Lado AR / Lado Terra.'],['Qtd. de colaboradores','<b>Muito importante:</b> quantas pessoas trabalharam. Sem ele a atividade não entra no homem-hora nem na produtividade (m²/HH).'],['Observação','Qualquer informação importante (ex.: área com obstáculo, pedido da contratante).'],['Fotos','Fotos de antes, durante e depois. Saem no PDF com a identificação da área.']])}
+    ${campos([['Data inicial *','Dia em que o serviço começou na área.'],['Data final','Dia em que terminou. Deixe vazio se foi no mesmo dia. Use quando o serviço levou vários dias ou o turno da noite passou da meia-noite.'],['Turno','<b>Diurno</b> ou <b>Noturno</b>. Define a escala usada para calcular o tempo gasto (diurno: seg–qui 07h–17h e sex 07h–16h; noturno: 21h–05h56).'],['Área (Lado AR / Lado Terra) *','Escolha a OS na lista (ex.: VETE0147 – Setor Violeta). A metragem prevista da área é preenchida sozinha.'],['Metragem (m²)','Já vem com a metragem da área. Ajuste somente se foi feita uma parte.'],['Horário de início / fim','Hora em que começou e terminou o serviço. O sistema mostra embaixo a duração e o <b>tempo gasto na escala</b> (horas e dias).'],['Status','<b>Em execução</b> ou <b>Finalizado</b> – informação da atividade do dia. Para a área ficar Executada, dê a baixa no Lado AR / Lado Terra.'],['Observação','Qualquer informação importante (ex.: área com obstáculo, pedido da contratante).'],['Fotos','Fotos de antes, durante e depois. Saem no PDF com a identificação da área.']])}
+    <p><b>👥 Colaboradores do dia</b> (quadro acima do formulário): informe <b>uma vez por dia</b> quantas pessoas trabalharam no turno diurno e no noturno. Não é por ordem de serviço e não aparece no relatório; é usado só no homem-hora e na produtividade (m²/HH).</p>
     ${comoFazer(['Escolha a área, preencha datas, horários e status.','Anexe as fotos e clique em <b>Salvar</b>.','A linha salva aparece destacada em laranja na lista <b>Ordens de serviço</b> (embaixo).','Para completar ou corrigir depois, clique em <b>Editar</b> na linha da atividade.'])}
     <p><b>Lista "Ordens de serviço":</b> mostra <b>todas</b> as OS do ciclo – executadas, em andamento e não executadas – com as colunas Lado, Área e Localização fixas. Use o filtro <b>Status</b> para ver só um tipo. Para ver só o que foi lançado num dia, use <b>📅 Ver o dia</b> (ou <b>Só hoje</b>) e o filtro de <b>Turno</b>; <b>✕ Ver ciclo todo</b> volta à lista completa.</p>
     ${dica('<b>📄 PDF do dia</b> = relatório diário da contratante com <b>todas</b> as atividades do dia (Lado AR e Lado Terra, diurno e noturno), nº de colaboradores e fotos. <b>📄 Gerar PDF</b> (no topo) = relatório do período escolhido em "De / Até". Desmarque <b>Incluir fotos</b> se quiser um PDF mais leve.')}
@@ -2980,7 +2996,7 @@ function guiaABVHTML(imprimir){
   <ul>
     <li><b>Salvei e não apareceu na lista.</b> Confira o <b>Mês</b> no topo e, nas Atividades diárias, o filtro <b>Lado</b>. Depois clique em <b>Atualizar</b>.</li>
     <li><b>A área não ficou "Executada".</b> Dê a baixa no Lado AR / Lado Terra: <b>✔ Finalizar</b> com a data e os m². A atividade diária sozinha não muda a situação da área.</li>
-    <li><b>A produtividade não considera uma área.</b> Falta o <b>nº de colaboradores</b> em alguma atividade dela, ou a área não tem atividade lançada.</li>
+    <li><b>A produtividade não considera uma área.</b> Falta o <b>nº de colaboradores do dia</b> em algum dia em que ela foi trabalhada, ou a área não tem atividade lançada.</li>
     <li><b>Lancei a mesma atividade duas vezes.</b> Exclua a linha repetida (use 📅 Ver o dia na lista para achar rápido).</li>
     <li><b>Onde lanço nylon e faca?</b> No Abastecimento de equipamento (campos 🧵 e 🔪). Sem abastecimento, coloque 0 em litros.</li>
     <li><b>O "tempo gasto" ficou em branco.</b> Preencha horário de início e fim e escolha o turno certo. Serviço fora da escala do turno (ex.: sábado) não conta horas.</li>
@@ -4029,7 +4045,7 @@ function listaOSAtvHTML(){
   let ant = '';
   const corpo = vis.map(x=>{ const r = x.atv, chave = x.lado+'|'+x.area, novo = chave!==ant; ant = chave;
     return `<tr ${r&&r.id===est.atvUltimo?'data-ultimo="1"':''} style="${r&&r.id===est.atvUltimo?'outline:3px solid #f59e0b;outline-offset:-3px;':''}${novo?'border-top:2px solid #dfe4e1;':''}--bg:color-mix(in srgb, ${cor[x.sOS]||'#64748b'} 6%, #fff);background:var(--bg)"><td style="box-shadow:inset 5px 0 0 ${cor[x.sOS]||'#64748b'}">${esc(x.lado)}</td><td><b>${novo?esc(x.area):''}</b></td><td>${novo?esc(x.loc):''}</td><td>${novo?tagSt(x.sOS):''}</td>
-      <td>${r?dataAtvTxt(r):'<span class="s">sem atividade no ciclo</span>'}</td><td>${r?esc(r.turno||''):''}</td><td>${r?horarioAtv(r):''}</td><td class="num" style="white-space:nowrap"><b>${r?tempoEscalaTxt(r):''}</b></td><td class="num">${r&&+r.qtdColab?`<b>${r.qtdColab}</b>`:''}</td><td class="num">${r?(r.area?num(r.area,0):''):(x.m2prev?`<span class="s">${num(x.m2prev,0)} prev.</span>`:'')}</td>
+      <td>${r?dataAtvTxt(r):'<span class="s">sem atividade no ciclo</span>'}</td><td>${r?esc(r.turno||''):''}</td><td>${r?horarioAtv(r):''}</td><td class="num" style="white-space:nowrap"><b>${r?tempoEscalaTxt(r):''}</b></td><td class="num">${r?(r.area?num(r.area,0):''):(x.m2prev?`<span class="s">${num(x.m2prev,0)} prev.</span>`:'')}</td>
       <td>${r?tag(r.status||'', r.status==='Finalizado'?'':'w'):''}</td><td class="num">${r?((r.fotos||[]).length||''):''}</td><td>${r?esc(r.obs||''):''}</td>
       <td style="white-space:nowrap">${r?`<button class="peq" data-editar="atividades|${r.id}">Editar</button> <button class="peq del" data-excluir="atividades|${r.id}">Excluir</button>`:`<button class="peq" data-lancaros="${x.k}|${esc(x.area)}" title="Abre o formulário já com esta OS para lançar a atividade">Editar</button>`}</td></tr>`; }).join('');
   return `<div class="card"><div class="filtros" style="align-items:center"><h2 style="margin:0">Ordens de serviço${lado?' – '+lado:''}${dia?` – lançadas em ${dataBR(dia)}`:cIni?` – ciclo ${dataBR(cIni).slice(0,5)} a ${dataBR(cFim).slice(0,5)}`:''}</h2><span style="flex:1"></span>
@@ -4040,8 +4056,8 @@ function listaOSAtvHTML(){
     ${dia?`<p class="info" style="margin:6px 0 8px">Mostrando só as atividades lançadas em <b>${dataBR(dia)}</b>${tur?' no turno <b>'+tur.toLowerCase()+'</b>':''}, dos dois lados. Clique em <b>✕ Ver ciclo todo</b> para voltar à lista completa.</p>`:''}<p class="info" style="margin:6px 0 8px;${dia?'display:none':''}">Todas as ordens de serviço do ciclo, juntas: ${tagSt('Executada')} <b>${cnt('Executada')}</b> · ${tagSt('Em andamento')} <b>${cnt('Em andamento')}</b> · ${tagSt('Não executada')} <b>${cnt('Não executada')}</b>. Cada linha é uma atividade lançada no ciclo; as ordens sem atividade aparecem com "sem atividade no ciclo". Todas podem ser editadas: nas ordens sem atividade, <b>Editar</b> abre o formulário já com a OS escolhida – preencha a data, o status (Em execução / Finalizado) e as fotos e salve; a situação da OS muda na hora.</p>
     <style>#wrapOSAtv{max-height:72vh;overflow:auto}#tabOSAtv{border-collapse:separate;border-spacing:0}#tabOSAtv thead th{position:sticky;top:0;z-index:3;background:#eef2f0}#tabOSAtv td{background:var(--bg,#fff)}
       #tabOSAtv .fz{position:sticky;z-index:2}#tabOSAtv thead th.fz{z-index:4}#tabOSAtv .fz3{box-shadow:3px 0 4px -2px rgba(0,0,0,.18)}</style>
-    <div class="tabela-wrap" id="wrapOSAtv"><table id="tabOSAtv"><thead><tr><th>Lado</th><th>Área (OS)</th><th>Localização</th><th>Situação da OS</th><th>Data</th><th>Turno</th><th>Horário</th><th class="num" style="white-space:nowrap">Tempo gasto (escala do turno)</th><th class="num">Colaboradores</th><th class="num">m²</th><th>Atividade</th><th class="num">Fotos</th><th>Observação</th><th></th></tr></thead>
-    <tbody>${corpo || `<tr><td class="vazio" colspan="14">${dia?'Nenhuma atividade lançada em '+dataBR(dia)+(tur?' no turno '+tur.toLowerCase():'')+'.':'Nenhuma ordem de serviço neste filtro.'}</td></tr>`}</tbody></table></div></div>`;
+    <div class="tabela-wrap" id="wrapOSAtv"><table id="tabOSAtv"><thead><tr><th>Lado</th><th>Área (OS)</th><th>Localização</th><th>Situação da OS</th><th>Data</th><th>Turno</th><th>Horário</th><th class="num" style="white-space:nowrap">Tempo gasto (escala do turno)</th><th class="num">m²</th><th>Atividade</th><th class="num">Fotos</th><th>Observação</th><th></th></tr></thead>
+    <tbody>${corpo || `<tr><td class="vazio" colspan="13">${dia?'Nenhuma atividade lançada em '+dataBR(dia)+(tur?' no turno '+tur.toLowerCase():'')+'.':'Nenhuma ordem de serviço neste filtro.'}</td></tr>`}</tbody></table></div></div>`;
 }
 // Indicadores do ciclo – MESMA conta das abas Lado AR / Lado Terra (soma os dois lados quando "Lado AR + Lado Terra")
 const ladosAtv = F => F.lado==='Lado AR' ? ['ladoar'] : F.lado==='Lado Terra' ? ['ladoterra'] : ['ladoar','ladoterra'];
@@ -4064,6 +4080,32 @@ function congelarOSAtv(){
     ths.forEach((th,i)=>{ const n = i+1; t.querySelectorAll(`tr > :nth-child(${n})`).forEach(c=>{ c.classList.add('fz'); c.classList.toggle('fz3', n===3); c.style.left = esq+'px'; }); esq += th.getBoundingClientRect().width; }); };
   ajusta(); requestAnimationFrame(ajusta);
 }
+// Quadro "Colaboradores do dia": uma quantidade por dia (diurno e noturno)
+function cardEquipeDia(){
+  const d = est.eqDia ||= hoje(), R = regEquipeDia(d) || {}, tot = (+R.diurno||0) + (+R.noturno||0);
+  const dias = Array.from({length:7}, (_,i)=>addDias(hoje(), -i)), eqAtv = motorHH();
+  const chips = dias.map(x=>{ const q = regEquipeDia(x), di = +q?.diurno||0, no = +q?.noturno||0, falta = L('atividades').some(a=>eqAtv(a).faltam.includes(x));
+    return di+no || falta ? `<button type="button" class="peq" data-eqdia="${x}" title="Abrir este dia" style="${x===d?'border-color:var(--pri);font-weight:700;':''}${falta?'color:#b42318':''}">${dataBR(x).slice(0,5)}: ${di+no ? `<b>${di+no}</b>` : ''}${falta ? (di+no ? ' ⚠️ falta um turno' : '⚠️ falta informar') : ''}</button>` : ''; }).join('');
+  return `<div class="card" id="cardEqDia"><div class="filtros" style="align-items:center;margin:0"><h2 style="margin:0">👥 Colaboradores do dia</h2><span style="flex:1"></span>
+      <label style="flex-direction:row;align-items:center;gap:6px">Dia <input type="date" id="eqData" value="${d}"></label>
+      <label style="flex-direction:row;align-items:center;gap:6px">☀️ Diurno <input type="number" id="eqDiurno" min="0" step="1" style="width:80px" value="${esc(R.diurno??'')}"></label>
+      <label style="flex-direction:row;align-items:center;gap:6px">🌙 Noturno <input type="number" id="eqNoturno" min="0" step="1" style="width:80px" value="${esc(R.noturno??'')}"></label>
+      <span>Total: <b id="eqTotal">${tot}</b></span><button class="pri" id="eqSalvar" type="button">Salvar</button></div>
+    <p class="info" style="margin:8px 0 0">Informe uma vez por dia quantas pessoas trabalharam (no noturno, o dia em que a noite começa). Uso interno: <b>não aparece no relatório</b>; serve só para o homem-hora e a produtividade.</p>
+    ${chips?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center"><span class="s">Últimos 7 dias:</span>${chips}</div>`:''}</div>`;
+}
+function prepEquipeDia(){
+  const troca = () => { const c = $('#cardEqDia'); if(c){ c.outerHTML = cardEquipeDia(); prepEquipeDia(); } };   // só o quadro: não perde o que já foi digitado no formulário da atividade
+  const di = $('#eqDiurno'), no = $('#eqNoturno'); if(!di || !no) return;
+  [di, no].forEach(i=>i.addEventListener('input', ()=>{ $('#eqTotal').textContent = (+di.value||0) + (+no.value||0); }));
+  $('#eqData').addEventListener('change', e=>{ est.eqDia = e.target.value || hoje(); troca(); });
+  document.querySelectorAll('[data-eqdia]').forEach(b=>b.addEventListener('click', ()=>{ est.eqDia = b.dataset.eqdia; troca(); }));
+  $('#eqSalvar').addEventListener('click', async ()=>{
+    const v = [di.value, no.value]; if(v.every(x=>x==='')) return alert('Informe o número de colaboradores do turno diurno e/ou noturno.');
+    if(v.some(x=>x!=='' && (+x<0 || !Number.isInteger(+x)))) return alert('Use números inteiros (ex.: 12).');
+    try{ await gravar('equipedia', { ...(regEquipeDia(est.eqDia)||{}), data:est.eqDia, diurno:di.value, noturno:no.value }); toast(`Colaboradores de ${dataBR(est.eqDia)}: ${(+di.value||0)+(+no.value||0)}`); troca(); }
+    catch(e){ carregando(false); alert('Não foi possível salvar: '+(e.message||e)); } });
+}
 function telaAtividades(){
   const F = filtroAtv(), l = atividadesRel(), D = dadosCicloAtv(F);
   const sel = (id, ops, v) => `<select id="${id}">${ops.map(([x,t])=>`<option value="${x}" ${x===v?'selected':''}>${t}</option>`).join('')}</select>`;
@@ -4084,10 +4126,10 @@ function telaAtividades(){
       <label style="flex-direction:row;align-items:center;gap:6px">Turno ${sel('atvTurno', [['','Todos'],['Noturno','Noturno'],['Diurno','Diurno']], F.turno)}</label>
       <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="atvFotos" checked> Incluir fotos</label>
       <span class="s">${l.length} atividade(s) lançada(s) · ${soma(l,r=>(r.fotos||[]).length)} foto(s)</span></div>
-    ${l.length?'':'<p class="info" style="margin:6px 0 0">Nenhuma atividade lançada neste período/filtro.</p>'}</div>` + `<div class="card"><h2>Novo: atividade diária</h2>${formHTML('atividades')}</div>` + listaOSAtvHTML();
+    ${l.length?'':'<p class="info" style="margin:6px 0 0">Nenhuma atividade lançada neste período/filtro.</p>'}</div>` + cardEquipeDia() + `<div class="card"><h2>Novo: atividade diária</h2>${formHTML('atividades')}</div>` + listaOSAtvHTML();
 }
 function prepAtividades(){
-  prepararForm('atividades');
+  prepararForm('atividades'); prepEquipeDia();
   const F = filtroAtv();
   [['atvDe','de'],['atvAte','ate'],['atvTurno','turno'],['atvLado','lado']].forEach(([id,k])=>$('#'+id)?.addEventListener('change', e=>{ F[k] = e.target.value; if(k==='de') F.deAuto = 0; if(k==='ate') F.ateAuto = 0; renderTudo(); }));
   $('#atvPDF')?.addEventListener('click', ()=>gerarPdfAtv());
@@ -4139,7 +4181,7 @@ function posicaoLA(k){
 function relatorioAtvHTML(l, imgs){
   const F = filtroAtv(), verde='#1f6f4a', lar='#d97706', mut='#5f6b65', DIA = !!(F.de && F.de===F.ate);
   const periodo = !F.de && !F.ate ? 'todo o período' : F.de===F.ate ? dataBR(F.de) : `${dataBR(F.de)||'início'} a ${dataBR(F.ate)||'hoje'}`;
-  const DC = dadosCicloAtv(F), G = areasAtv(l), fin = G.filter(r=>r.status==='Finalizado'), exe = G.filter(r=>r.status!=='Finalizado'), m2 = x => soma(x, r=>r.area), min = soma(l, minutosAtv), hh = soma(l, r=>minutosAtv(r)/60*(+r.qtdColab||0));
+  const DC = dadosCicloAtv(F), G = areasAtv(l), fin = G.filter(r=>r.status==='Finalizado'), exe = G.filter(r=>r.status!=='Finalizado'), m2 = x => soma(x, r=>r.area), min = soma(l, minutosAtv);
   const box = (t,v,s,cor='#1d2420') => `<td style="width:25%;padding:0 4px"><div style="border:1px solid #dfe4e1;border-radius:6px;padding:7px 9px"><div style="font-size:10px;color:${mut}">${t}</div><div style="font-size:19px;font-weight:700;color:${cor};margin:2px 0">${v}</div><div style="font-size:9.5px;color:${mut}">${s}</div></div></td>`;
   const th = `style="background:${verde};color:#fff;text-align:left;padding:4px 6px;font-size:10px"`;
   const stTag = st => `<span style="color:${st==='Finalizado'?verde:lar};font-weight:700">${esc(st||'')}</span>`;
@@ -4155,7 +4197,7 @@ function relatorioAtvHTML(l, imgs){
     return `<div class="av" style="font-size:12px;font-weight:700;margin:12px 0 4px;color:${cor}">${titulo} (${g.length} · ${brN(soma(g,x=>mt(x.r)))} m²)</div><table class="relTab" style="width:100%;border-collapse:collapse;font-size:9.5px"><thead><tr><th ${th}>Lado</th><th ${th}>Área</th><th ${th}>Localização</th><th ${th}>Metragem (m²)</th>${st==='Executada'?`<th ${th}>Conclusão</th>`:''}<th ${th}>Última atividade</th></tr></thead><tbody>${g.map(({k,r})=>{ const u = ultAtvLA(k, r), hj = feitasHoje.has(`${k}|${r.area}`); return `<tr style="${hj?'background:#fff7d6':''}"><td>${LADOS[k]}</td><td style="font-weight:700">${esc(r.area)}${hj?' <span style="color:#b45309">★</span>':''}</td><td>${esc(r.localizacao||'')}</td><td style="text-align:right">${brN(mt(r))}</td>${st==='Executada'?`<td>${dataBR(r.dataConclusao)}</td>`:''}<td>${u?dataBR(u):'—'}</td></tr>`; }).join('')}</tbody></table>`; };
   const naoExecPdf = `<div style="font-size:9.5px;color:${mut};margin-top:8px">Linhas em amarelo com ★ = áreas com atividade lançada no período deste relatório.</div>` + grupoPdf('Executada','■ Áreas executadas no ciclo',verde) + grupoPdf('Em andamento','■ Áreas em andamento',lar) + grupoPdf('Não executada','■ Áreas não executadas','#b42318');
   // Todas as informações lançadas em "Novo: atividade diária"
-  const linhas = l.map(r=>{ const m = minutosAtv(r); return `<tr><td style="white-space:nowrap">${dataAtvTxt(r, true)}</td><td>${esc(r.turno||'')}</td><td>${esc(r.lado||'')}</td><td style="font-weight:700">${esc(r.numero||r.local||'')}</td><td>${esc(r.local||'')}</td><td style="text-align:right">${r.area?brN(r.area):''}</td><td style="white-space:nowrap">${r.hIni?r.hIni.replace(':','h'):''}</td><td style="white-space:nowrap">${r.hFim?r.hFim.replace(':','h'):''}</td><td style="white-space:nowrap">${m?hhmm(m/60):''}</td><td style="white-space:nowrap;font-weight:700">${tempoEscalaTxt(r)}</td><td style="text-align:center">${+r.qtdColab||'<span style="color:#b42318">—</span>'}</td><td>${stTag(r.status)}</td><td style="text-align:center">${(r.fotos||[]).length||''}</td></tr>${r.obs?`<tr><td></td><td colspan="12" style="font-size:9px;color:${mut};padding-top:0">Obs.: ${esc(r.obs)}</td></tr>`:''}`; }).join('');
+  const linhas = l.map(r=>{ const m = minutosAtv(r); return `<tr><td style="white-space:nowrap">${dataAtvTxt(r, true)}</td><td>${esc(r.turno||'')}</td><td>${esc(r.lado||'')}</td><td style="font-weight:700">${esc(r.numero||r.local||'')}</td><td>${esc(r.local||'')}</td><td style="text-align:right">${r.area?brN(r.area):''}</td><td style="white-space:nowrap">${r.hIni?r.hIni.replace(':','h'):''}</td><td style="white-space:nowrap">${r.hFim?r.hFim.replace(':','h'):''}</td><td style="white-space:nowrap">${m?hhmm(m/60):''}</td><td style="white-space:nowrap;font-weight:700">${tempoEscalaTxt(r)}</td><td>${stTag(r.status)}</td><td style="text-align:center">${(r.fotos||[]).length||''}</td></tr>${r.obs?`<tr><td></td><td colspan="11" style="font-size:9px;color:${mut};padding-top:0">Obs.: ${esc(r.obs)}</td></tr>`:''}`; }).join('');
   const blocos = l.map(r=>{ const fs = imgs[r.id]||[], titulo = [r.numero, r.local].filter(Boolean).join(' – ') || 'Atividade';
     const cab = (cont) => `<div style="font-size:11.5px;font-weight:700;margin-bottom:5px">${esc(titulo)}${cont?' <span style="color:'+mut+';font-weight:400">(continuação)</span>':''}</div>
       <div style="font-size:10px;color:${mut};margin-bottom:6px">${[dataAtvTxt(r), r.turno?'Turno '+r.turno.toLowerCase():'', r.lado, r.area?brN(r.area)+' m²':'', horarioAtv(r)?'Horário '+horarioAtv(r):''].filter(Boolean).join(' · ')} · ${stTag(r.status)}</div>
@@ -4165,16 +4207,16 @@ function relatorioAtvHTML(l, imgs){
     return partes.map((p,pi)=>`<div class="av" style="border-left:3px solid ${verde};padding:6px 0 6px 10px;margin:0 0 12px">${cab(pi>0)}
       <table class="semlinha" style="border-collapse:separate;border-spacing:0 4px">${[0,3].filter(i=>p[i]).map(i=>`<tr>${p.slice(i,i+3).map(d=>`<td style="padding:0 6px 0 0"><img src="${d}" style="width:232px;height:174px;display:block;border-radius:4px"></td>`).join('')}</tr>`).join('')}</table></div>`).join(''); }).join('');
   const lados2 = lados.map(([x,v])=>`${v.length} no ${x}`).join(' e ');
-  return `<div id="relAtv" style="width:760px;"><style>#relAtv td,#relAtv th{padding:3px 6px;text-transform:none;letter-spacing:0;font-weight:inherit;vertical-align:middle;border-bottom:1px solid #e6e9e7}#relAtv table.semlinha td{border:none}#relAtv .relTab td{font-size:9.5px}#relAtv .relTab th{font-weight:700}</style><div style="width:760px;box-sizing:border-box;padding:10px 18px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff">
+  return `<div id="relAtv" style="width:760px;"><style>#relAtv td,#relAtv th{white-space:normal;padding:3px 6px;text-transform:none;letter-spacing:0;font-weight:inherit;vertical-align:middle;border-bottom:1px solid #e6e9e7}#relAtv table.semlinha td{border:none}#relAtv .relTab td{font-size:9.5px}#relAtv .relTab th{font-weight:700}</style><div style="width:760px;box-sizing:border-box;padding:10px 18px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff">
     <div style="border-top:3px solid ${verde};padding-top:10px"><div style="font-size:22px;font-weight:700">${F.de && F.de===F.ate ? `Relatório Diário – Atividades de ${dataBR(F.de)}` : 'Relatório Gerencial – Atividades Diárias'}</div>
     <div style="font-size:11.5px;color:${mut};margin-top:3px">Contrato ${esc(contrato.nome)} · Período: ${periodo}${F.turno?' · Turno '+F.turno.toLowerCase():''}${F.lado?' · '+F.lado:''} · Emitido em ${dataBR(hoje())}</div></div>
-    ${DIA ? `<table class="semlinha" style="width:100%;border-collapse:separate;margin:12px -4px 8px"><tr>${box('Atividades do dia', l.length, `${G.length} área(s) atendida(s)`)}${box('Áreas finalizadas', fin.length, brN(m2(fin))+' m²', verde)}${box('Em andamento', exe.length, brN(m2(exe))+' m²', lar)}${box('Equipe / horas', `${soma(l,r=>+r.qtdColab||0)} colab.`, hh?hhmm(hh)+' HH':(min?hhmm(min/60)+' de serviço':'—'))}</tr></table>` : `<table class="semlinha" style="width:100%;border-collapse:separate;margin:12px -4px 8px"><tr>${box('Áreas executadas', `${DC.exec} de ${DC.n}`, `${DC.pc(DC.mExec)}% da metragem`, verde)}${box('Metragem executada', brN(DC.mExec)+' m²', `de ${brN(DC.prev)} m² previstos`, verde)}${box('Em andamento', DC.and, brN(DC.mAnd)+' m²', lar)}${box('Não executadas', DC.nao, brN(DC.mNao)+' m²', '#b42318')}</tr></table>`}
+    ${DIA ? `<table class="semlinha" style="width:100%;border-collapse:separate;margin:12px -4px 8px"><tr>${box('Atividades do dia', l.length, `${G.length} área(s) atendida(s)`)}${box('Áreas finalizadas', fin.length, brN(m2(fin))+' m²', verde)}${box('Em andamento', exe.length, brN(m2(exe))+' m²', lar)}${box('Horas de serviço', min?hhmm(min/60):'—', 'soma das atividades')}</tr></table>` : `<table class="semlinha" style="width:100%;border-collapse:separate;margin:12px -4px 8px"><tr>${box('Áreas executadas', `${DC.exec} de ${DC.n}`, `${DC.pc(DC.mExec)}% da metragem`, verde)}${box('Metragem executada', brN(DC.mExec)+' m²', `de ${brN(DC.prev)} m² previstos`, verde)}${box('Em andamento', DC.and, brN(DC.mAnd)+' m²', lar)}${box('Não executadas', DC.nao, brN(DC.mNao)+' m²', '#b42318')}</tr></table>`}
     <div style="font-size:14px;font-weight:700;margin:12px 0 4px">Resumo</div>
-    ${DIA ? `<p style="font-size:11.5px;line-height:1.5;margin:0">Em <b>${dataBR(F.de)}</b>${F.turno?`, turno <b>${F.turno.toLowerCase()}</b>`:' (turnos diurno e noturno)'}, foram lançadas <b>${l.length} atividade(s)</b> em <b>${G.length} área(s)</b>${lados2?` (${lados2})`:''}: <b>${fin.length} finalizada(s)</b>, somando <b>${brN(m2(fin))} m²</b>, e <b>${exe.length} em andamento</b> (${brN(m2(exe))} m²)${min?`, com ${hhmm(min/60)} de serviço registrado`:''}${hh?` e ${hhmm(hh)} homem-hora`:''}.</p>` : ''}
+    ${DIA ? `<p style="font-size:11.5px;line-height:1.5;margin:0">Em <b>${dataBR(F.de)}</b>${F.turno?`, turno <b>${F.turno.toLowerCase()}</b>`:' (turnos diurno e noturno)'}, foram lançadas <b>${l.length} atividade(s)</b> em <b>${G.length} área(s)</b>${lados2?` (${lados2})`:''}: <b>${fin.length} finalizada(s)</b>, somando <b>${brN(m2(fin))} m²</b>, e <b>${exe.length} em andamento</b> (${brN(m2(exe))} m²)${min?`, com ${hhmm(min/60)} de serviço registrado`:''}.</p>` : ''}
     ${DIA ? '' : `<p style="font-size:11.5px;line-height:1.5;margin:0">No ciclo de ${DC.c?rotuloCicloLA(DC.c).split(' (')[0]:'—'} (${F.lado||'Lado AR e Lado Terra'}), foram executadas <b>${DC.exec} das ${DC.n} áreas</b>, somando <b>${brN(DC.mExec)} m² (${DC.pc(DC.mExec)}% da metragem prevista de ${brN(DC.prev)} m²)</b>. Outras <b>${DC.and} áreas estão em andamento</b> (${brN(DC.mAnd)} m²) e <b>${DC.nao} ainda não foram executadas</b> (${brN(DC.mNao)} m²). No período de ${periodo}${F.turno?', turno '+F.turno.toLowerCase():''}, foram lançadas <b>${l.length} atividade(s)</b> em ${G.length} área(s)${min?`, com ${hhmm(min/60)} de serviço registrado`:''}.</p>`}
     <div style="font-size:14px;font-weight:700;margin:14px 0 4px">${F.de && F.de===F.ate ? `Atividades lançadas em ${dataBR(F.de)}` : 'Atividades realizadas'} (${l.length})</div>
-    ${l.length ? `<table style="width:100%;border-collapse:collapse;font-size:9.5px" class="relTab"><thead><tr><th ${th}>Data</th><th ${th}>Turno</th><th ${th}>Lado</th><th ${th}>Área</th><th ${th}>Localização</th><th ${th}>m²</th><th ${th}>Início</th><th ${th}>Fim</th><th ${th}>Duração</th><th ${th}>Tempo escala</th><th ${th}>Colab.</th><th ${th}>Status</th><th ${th}>Fotos</th></tr></thead>
-      <tbody>${linhas}<tr style="background:#f3f5f4;font-weight:700"><td>Total</td><td></td><td></td><td>${G.length} área(s)</td><td></td><td style="text-align:right">${brN(m2(G))}</td><td></td><td></td><td>${min?hhmm(min/60):''}</td><td style="white-space:nowrap">${(()=>{ const t = soma(l, r=>minutosEscalaAtv(r)), d = soma(l, diasEscalaAtv); return t?`${hhmm(t/60)} · ${diasTxt(d)}`:''; })()}</td><td style="text-align:center;white-space:nowrap">${hh?hhmm(hh)+' HH':''}</td><td></td><td style="text-align:center">${soma(l,r=>(r.fotos||[]).length)||''}</td></tr></tbody></table>` : `<p style="font-size:10.5px;color:${mut};margin:0">Nenhuma atividade lançada neste período.</p>`}
+    ${l.length ? `<table style="width:100%;border-collapse:collapse;font-size:9.5px" class="relTab"><thead><tr><th ${th}>Data</th><th ${th}>Turno</th><th ${th}>Lado</th><th ${th}>Área</th><th ${th}>Localização</th><th ${th}>m²</th><th ${th}>Início</th><th ${th}>Fim</th><th ${th}>Duração</th><th ${th}>Tempo escala</th><th ${th}>Status</th><th ${th}>Fotos</th></tr></thead>
+      <tbody>${linhas}<tr style="background:#f3f5f4;font-weight:700"><td>Total</td><td></td><td></td><td>${G.length} área(s)</td><td></td><td style="text-align:right">${brN(m2(G))}</td><td></td><td></td><td>${min?hhmm(min/60):''}</td><td style="white-space:nowrap">${(()=>{ const t = soma(l, r=>minutosEscalaAtv(r)), d = soma(l, diasEscalaAtv); return t?`${hhmm(t/60)} · ${diasTxt(d)}`:''; })()}</td><td></td><td style="text-align:center">${soma(l,r=>(r.fotos||[]).length)||''}</td></tr></tbody></table>` : `<p style="font-size:10.5px;color:${mut};margin:0">Nenhuma atividade lançada neste período.</p>`}
     ${ciclo && !(F.de && F.de===F.ate)?`<div style="font-size:14px;font-weight:700;margin:16px 0 4px">Situação das áreas do ciclo</div><table class="relTab" style="border-collapse:collapse;font-size:9.5px"><thead><tr><th ${th}>Lado</th><th ${th}>Ciclo</th><th ${th}>Executadas</th><th ${th}>Em andamento</th><th ${th}>Não executadas</th><th ${th}>Total do ciclo</th><th ${th}>% executado</th></tr></thead><tbody>${ciclo}</tbody></table>${naoExecPdf}`:''}
     <div class="html2pdf__page-break"></div>
     <div style="border-top:3px solid ${verde};padding-top:10px;font-size:14px;font-weight:700;margin-bottom:8px">Registro fotográfico</div>
@@ -4221,7 +4263,7 @@ async function gerarPdfAtv(forcar){
   try{
     await carregarScript('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js');
     const partes = partesRelAtv(caixa.firstElementChild); partes.forEach(p=>area.appendChild(p)); caixa.remove();
-    const op = { margin:[8,8,10,8], filename:nome, image:{type:'jpeg',quality:0.88}, html2canvas:{scrollX:0,scrollY:0,scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}, pagebreak:{mode:['css','legacy'], avoid:['tr','.av']} };
+    const op = { margin:[8,4.4,10,4.4], filename:nome, image:{type:'jpeg',quality:0.88}, html2canvas:{scrollX:0,scrollY:0,scale:2,backgroundColor:'#fff'}, jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}, pagebreak:{mode:['css','legacy'], avoid:['tr','.av']} };
     let w = html2pdf().set(op).from(partes[0]).toPdf();
     for(let i=1; i<partes.length; i++){ const p = partes[i]; w = w.get('pdf').then(pdf=>{ pdf.addPage(); aviso(`montando páginas… parte ${i+1} de ${partes.length}`); }).from(p).toContainer().toCanvas().toPdf(); }
     await w.save();
@@ -5491,7 +5533,7 @@ function painelGeralABV(){
     const finEvol = meds.slice(0,6).reverse().map(x=>{ const d = x.m===mSel ? D : dadosVGAV(x); return { r:x.nome.split(' de ')[0].split('/').map(t=>t.slice(0,3)).join('/'), t:'Medição '+x.texto, v:d.fin?.prod||0, v2:d.fin?.c.tot||0, aberta: x.ini<=hoje() && hoje()<=x.fim }; });
     fin = sec('💰', 'Financeiro da medição', `<div class="kpis">${k('Receita da medição', `<span style="color:#1f6f4a">${brl(F.prod)}</span>`, `Lado AR ${brl(F.ar)} · Lado Terra ${brl(F.lt)}${F.exc?` (excedente ${brl(F.exc)})`:''}`, F.prod, A?.fin?.prod)}${k('Custos', brl(F.c.tot), `combustível ${brl(F.c.comb)} · manutenção ${brl(F.c.man)} · pessoal ${brl(F.c.pes)} · outros ${brl(F.c.out)}`, F.c.tot, A?.fin?.c.tot, 1)}${k('Resultado', `<span style="color:${F.res>=0?'#1f6f4a':'#b42318'}">${brl(F.res)}</span>`, F.prod?`margem ${num(F.res/F.prod*100,1)}%`:'', F.res, A?.fin?.res)}${kpi('Faturas vencidas', venc.length, venc.length?brl(soma(venc,valRec)):'nenhuma')}</div>
       <h3 style="margin:6px 0">Receita × custos por medição</h3>${finMedHTML(finEvol)}`); }
-  if(C.semQtd) atencao.push(`<b>Atividades</b>: ${C.semQtd} atividade(s) da medição sem o número de colaboradores (o homem-hora fica menor que o real).`);
+  if(C.semQtd) atencao.push(`<b>Atividades</b>: ${C.semQtd} atividade(s) da medição em dias sem o número de colaboradores (o homem-hora fica menor que o real).`);
   const plAtr = L('planos').filter(abertoPlano).filter(r=>statusPlano(r)==='Atrasado'); if(plAtr.length) atencao.push(`<b>Plano de ação</b>: ${plAtr.length} plano(s) atrasado(s).`);
   const at = atencao.length ? `<div class="card" style="border-left:5px solid #d97706"><h2 style="margin:0 0 6px">⚠️ Pontos de atenção</h2><ul style="margin:0;padding-left:20px">${atencao.map(a=>`<li style="margin:3px 0">${a}</li>`).join('')}</ul></div>` : `<div class="card" style="border-left:5px solid #1f6f4a"><b>✅ Nenhum ponto de atenção nesta medição.</b></div>`;
   return topo + at + rocada + comb + paradas + chamados + equipe + equip + fin;
