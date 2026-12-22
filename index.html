@@ -350,7 +350,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* ===================== VERSÃO ===================== */
-const VERSAO = '25.8';
+const VERSAO = '25.9';
 // Nome em negrito com a observação temporária da escala (ex.: cobrindo a escala ADM)
 const nomeEsc = (c, texto) => c?.obsEscala ? `<b title="${esc(c.obsEscala)}">${esc(texto)}</b>` : esc(texto);
 const obsEscH = c => c?.obsEscala ? `<div class="s" style="color:var(--warn)">${esc(c.obsEscala)}</div>` : '';
@@ -454,6 +454,8 @@ const MOTIVOS_AUS = ['Falta','Abonado','Falta justificada','Atraso / saída ante
 const FUNCOES_PADRAO = ['Jardineiro operador','Líder de áreas verdes','Operador de roçadeira','Motorista de trator','Ajudante geral','Coletor','Técnico agrícola','Ajudante de conservação e limpeza'];
 // Prensagem (Nestlé): fardos por tipo de resíduo, operador de máquina fixa e turno
 const RESIDUOS = [['fPapelao','Papelão'],['fKraft','Kraft'],['fPlastFino','Plástico fino'],['fPlastRigido','Plástico rígido'],['fBags','Bags'],['fTetra','Tetra Pak'],['fFitilho','Fitilho']];
+// Coletores: os mesmos resíduos da prensagem + os que só são retirados em coletor (não viram fardo)
+const RESIDUOS_COL = [...RESIDUOS,['cIbc','IBC'],['cPallets','Pallets'],['cDivisoria','Divisória'],['cCxPapelao','Caixa de Papelão'],['cSucMadeira','Sucata de Madeira'],['cQuimico','Químico'],['cNaoRecic','Resíduo Não Reciclável']];
 const ehOpPrensa = c => /maquina fixa|prensa/.test(normF(c?.funcao));
 // lançamentos antigos (um material por linha) continuam contando
 const qtdRes = (r, k) => { if(r[k]!==undefined && r[k]!=='') return +r[k]||0; if(!r.material) return 0; const m = normF(r.material), l = normF(RESIDUOS.find(x=>x[0]===k)[1]); return m===l || (k==='fBags' && /big ?bag|bag/.test(m)) ? +r.quantidade||0 : 0; };
@@ -965,18 +967,18 @@ ENT.mancont = { nome:'manutenção de container', data:'abertura', manter:['foto
     col('Custo',r=>+r.custo?brl(r.custo):'',{n:1,tot:l=>brl(soma(l,r=>r.custo))}),col('Fotos',r=>(r.fotos||[]).length||'',{n:1}),col('Responsável',r=>r.responsavel)] };
 /* ===== Retirada de coletores (operadores de empilhadeira), por tipo de resíduo ===== */
 const ehOpEmp = c => /empilhadeira/.test(normF(c?.funcao));
-const totalColetas = r => soma(RESIDUOS, ([k])=>+r[k]||0) + (+r.qTotal||0);
+const totalColetas = r => soma(RESIDUOS_COL, ([k])=>+r[k]||0) + (+r.qTotal||0);
 ENT.retiradas = { nome:'retirada de coletores', data:'data', campos:[
     {k:'data',l:'Data',t:'date',req:1},{k:'colabId',l:'Operador de empilhadeira',t:'ref',ent:'colaboradores',filtro:c=>ativoColab(c) && (ehOpEmp(c) || !L('colaboradores').some(x=>ativoColab(x) && ehOpEmp(x))),req:1},
     {k:'turno',l:'Turno',t:'select',op:['Diurno','Noturno']},
-    ...RESIDUOS.map(([k,l])=>({k, l:`${l} (coletores)`, t:'number', step:'1'})),
+    ...RESIDUOS_COL.map(([k,l])=>({k, l:`${l} (coletores)`, t:'number', step:'1'})),
     {k:'obs',l:'Observação',t:'textarea'}],
   validar:o=>totalColetas(o) > 0 ? '' : 'Informe quantos coletores foram retirados de pelo menos um resíduo.',
   aoMudar:(f,o)=>{ const c = L('colaboradores').find(x=>x.id===o.colabId); if(c && f.dataset.turnoDe!==c.id){ f.elements.turno.value = turnoDe(c); f.dataset.turnoDe = c.id; } },
   ajustarForm:f=>{ f.dataset.turnoDe = ''; },
   extra:f=>`Total do lançamento: ${totalColetas(Object.fromEntries(new FormData(f).entries()))} coletor(es)`,
   cols:[col('Data',r=>dataBR(r.data)),col('Turno',r=>r.turno||''),col('Operador',r=>r.colabId?nomeColabH(r.colabId):'',{html:1}),
-    ...RESIDUOS.map(([k,l])=>col(l,r=>+r[k]||'',{n:1,tot:l2=>num(soma(l2,r=>+r[k]||0),0)})),
+    ...RESIDUOS_COL.map(([k,l])=>col(l,r=>+r[k]||'',{n:1,tot:l2=>num(soma(l2,r=>+r[k]||0),0)})),
     col('Total',r=>`<b>${totalColetas(r)}</b>`,{n:1,html:1,tot:l2=>num(soma(l2,totalColetas),0)}),col('Observação',r=>r.obs)] };
 /* ===== Check list diário de containers (Supervisora / Administrativo) ===== */
 const ehRespCheck = c => /supervis|administr/.test(normF(c?.funcao));
@@ -4706,7 +4708,7 @@ function prepPeriodoOp(ch, gerar){
 }
 // Relatório por período: produção de fardos (prensistas) ou retirada de coletores (empilhadeiras)
 function relOpHTML(tipo){
-  const F = tipo==='fardos', P = periodoOp(F?'pf':'rt'), l = doPeriodo(L(F?'fardos':'retiradas'), P), totF = F ? totalFardos : totalColetas;
+  const F = tipo==='fardos', RES = F ? RESIDUOS : RESIDUOS_COL, P = periodoOp(F?'pf':'rt'), l = doPeriodo(L(F?'fardos':'retiradas'), P), totF = F ? totalFardos : totalColetas;
   const qk = (r,k) => F ? qtdRes(r,k) : (+r[k]||0), un = F ? 'fardos' : 'coletores', meta = F ? metaFardos() : null;
   const verde='#1f6f4a', lar='#d97706', verm='#b42318', azul='#0b4f8f', mut='#5f6b65';
   const periodo = P.de===P.ate ? dataBR(P.de) : `${dataBR(P.de)||'início'} a ${dataBR(P.ate)||'hoje'}`;
@@ -4719,9 +4721,9 @@ function relOpHTML(tipo){
   const box = (t,v,s2,c='#1d2420') => `<td style="width:25%;padding:0 4px"><div style="border:1px solid #dfe4e1;border-radius:6px;padding:8px 10px;height:62px"><div style="font-size:10px;color:${mut}">${t}</div><div style="font-size:20px;font-weight:700;color:${c};margin:2px 0">${v}</div><div style="font-size:9.5px;color:${mut}">${s2}</div></div></td>`;
   const th = (t,r) => `<th style="background:${verde};color:#fff;text-align:${r?'right':'left'};padding:4px 5px;font-size:9px">${t}</th>`, h2 = t => `<div style="font-size:13.5px;font-weight:700;margin:14px 0 6px;color:${verde}">${t}</div>`;
   const td = (v,b) => `<td style="text-align:right;${b?'font-weight:700':''}">${v}</td>`;
-  const resCols = x => RESIDUOS.map(([k])=>{ const v = soma(x,r=>qk(r,k)); return td(v?num(v,0):''); }).join('');
-  const resHead = RESIDUOS.map(([,n])=>th(n,1)).join('');
-  const totRes = RESIDUOS.map(([k,n])=>[n, soma(l,r=>qk(r,k))]), mx = Math.max(1, ...totRes.map(x=>x[1]));
+  const resCols = x => RES.map(([k])=>{ const v = soma(x,r=>qk(r,k)); return td(v?num(v,0):''); }).join('');
+  const resHead = RES.map(([,n])=>th(n,1)).join('');
+  const totRes = RES.map(([k,n])=>[n, soma(l,r=>qk(r,k))]), mx = Math.max(1, ...totRes.map(x=>x[1]));
   const barras = totRes.map(([n,v])=>`<tr><td style="font-size:10px;padding:3px 8px 3px 0;white-space:nowrap">${n}</td><td style="width:260px"><div style="height:12px;background:${azul};border-radius:2px;width:${v?Math.max(3,Math.round(v/mx*250)):0}px"></div></td><td style="font-size:10px;text-align:right;padding-left:6px">${num(v,0)}</td><td style="font-size:9.5px;color:${mut};padding-left:6px">${tot?brN(v/tot*100,0)+'%':''}</td></tr>`).join('');
   const linT = ['Diurno','Noturno'].map(t=>{ const x = l.filter(r=>(r.turno||'Diurno')===t); return `<tr><td style="font-weight:700">${t}</td>${resCols(x)}${td(num(soma(x,totF),0),1)}${F?td(plan(x)?num(plan(x),0):'')+td(pctTxt(x)):''}</tr>`; }).join('');
   const linD = dias.map((d,i)=>{ const x = l.filter(r=>r.data===d); return `<tr style="${i%2?'background:#f7f9f8':''}"><td>${dataBR(d)}</td>${resCols(x)}${td(num(soma(x,totF),0),1)}${td(new Set(x.map(r=>r.colabId)).size)}${F?td(num(plan(x),0))+td(pctTxt(x)):''}</tr>`; }).join('');
@@ -4729,7 +4731,7 @@ function relOpHTML(tipo){
   const totRow = (n, extra) => `<tr style="background:#eef3f0;font-weight:700"><td colspan="${n}">Total</td>${resCols(l)}${td(num(tot,0),1)}${extra}</tr>`;
   const melhor = ops.find(o=>o.t>0), maiorRes = [...totRes].sort((a,b)=>b[1]-a[1])[0];
   const resumo = tot ? `No período de ${periodo} foram ${F?'produzidos':'retirados'} <b>${num(tot,0)} ${un}</b> em <b>${dias.length} dia(s)</b>, média de <b>${brN(tot/dias.length,1)} ${un} por dia</b>. ${F?`O realizado ficou em <b>${brN(pctTot,0)}% do planejado</b> (meta de ${meta} fardos por colaborador/dia: ${num(plan(l),0)} planejados). `:''}O principal resíduo foi <b>${esc(maiorRes[0].toLowerCase())}</b> (${brN(maiorRes[1]/tot*100,0)}%)${melhor?` e o maior volume individual foi de <b>${esc(melhor.c.nome||'')}</b>, com ${num(melhor.t,0)} ${un}`:''}.` : `Não há lançamentos no período de ${periodo}.`;
-  return `<div id="relOp" style="width:1060px"><style>#relOp td,#relOp th{padding:3px 5px;border-bottom:1px solid #e6e9e7;font-size:9.5px;vertical-align:middle;text-transform:none;letter-spacing:0}#relOp table.sl td{border:none}</style><div style="width:1060px;box-sizing:border-box;padding:10px 18px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff">
+  return `<div id="relOp" style="width:1060px"><style>#relOp td,#relOp th{white-space:normal;padding:3px 5px;border-bottom:1px solid #e6e9e7;font-size:9.5px;vertical-align:middle;text-transform:none;letter-spacing:0}#relOp table.sl td{border:none}</style><div style="width:1060px;box-sizing:border-box;padding:10px 18px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff">
     <div style="background:linear-gradient(90deg,${verde},#2c8a5f);color:#fff;border-radius:8px;padding:12px 16px">
       <div style="font-size:11px;letter-spacing:.6px;opacity:.85">RELATÓRIO POR PERÍODO</div>
       <div style="font-size:22px;font-weight:700;margin-top:2px">${F?'Produção de fardos – Prensagem':'Retirada de coletores – Operadores de empilhadeira'}</div>
@@ -4740,9 +4742,9 @@ function relOpHTML(tipo){
       ${box('Média por dia', dias.length?brN(tot/dias.length,1):'—', un+' por dia')}
       ${box(F?'Média por colaborador/dia':'Turno noturno', F?(opDias(l)?brN(tot/opDias(l),1):'—'):num(soma(l.filter(r=>r.turno==='Noturno'),totF),0), F?`${opDias(l)} dia(s)-colaborador`:'')}</tr></table>
     ${h2('Resumo')}<p style="font-size:11px;line-height:1.5;margin:0">${resumo}</p>
-    <table class="sl" style="width:100%"><tr><td style="vertical-align:top;width:52%">${h2(F?'Fardos por tipo de resíduo':'Coletores por tipo de resíduo')}<table class="sl">${barras}</table></td>
-      <td style="vertical-align:top">${h2('Por turno')}<table style="width:100%;border-collapse:collapse"><thead><tr>${th('Turno')}${resHead}${th('Total',1)}${F?th('Planej.',1)+th('%',1):''}</tr></thead><tbody>${linT}</tbody></table></td></tr></table>
-    ${h2('Por operador')}<table style="width:100%;border-collapse:collapse"><thead><tr>${th('Operador')}${th('Turno')}${resHead}${th('Total',1)}${th('Dias',1)}${th('Média/dia',1)}${F?th('Planejado',1)+th('% realizado',1):''}</tr></thead><tbody>${linO||'<tr><td colspan="12">Sem operadores.</td></tr>'}${l.length?totRow(2, td(opDias(l))+td('')+(F?td(num(plan(l),0))+td(pctTxt(l)):'')):''}</tbody></table>
+    <table class="sl" style="width:100%"><tr><td style="vertical-align:top;width:${F?'52%':'100%'}">${h2(F?'Fardos por tipo de resíduo':'Coletores por tipo de resíduo')}<table class="sl">${barras}</table></td>
+      ${F?'<td style="vertical-align:top">':'</tr><tr><td style="vertical-align:top;padding:0">'}${h2('Por turno')}<table style="width:100%;border-collapse:collapse"><thead><tr>${th('Turno')}${resHead}${th('Total',1)}${F?th('Planej.',1)+th('%',1):''}</tr></thead><tbody>${linT}</tbody></table></td></tr></table>
+    ${h2('Por operador')}<table style="width:100%;border-collapse:collapse"><thead><tr>${th('Operador')}${th('Turno')}${resHead}${th('Total',1)}${th('Dias',1)}${th('Média/dia',1)}${F?th('Planejado',1)+th('% realizado',1):''}</tr></thead><tbody>${linO||'<tr><td colspan="20">Sem operadores.</td></tr>'}${l.length?totRow(2, td(opDias(l))+td('')+(F?td(num(plan(l),0))+td(pctTxt(l)):'')):''}</tbody></table>
     ${h2('Por dia')}<table style="width:100%;border-collapse:collapse"><thead><tr>${th('Data')}${resHead}${th('Total',1)}${th('Operadores',1)}${F?th('Planejado',1)+th('% realizado',1):''}</tr></thead><tbody>${linD||'<tr><td colspan="12">Nenhum lançamento no período.</td></tr>'}${l.length?totRow(1, td('')+(F?td(num(plan(l),0))+td(pctTxt(l)):'')):''}</tbody></table>
     <p style="font-size:8.5px;color:${mut};margin-top:10px;border-top:1px solid #e6e9e7;padding-top:5px">${F?`Planejado = ${meta} fardos × cada dia trabalhado por colaborador (dias com lançamento). Cores: verde ≥ 100% · laranja 85–99% · vermelho &lt; 85%. `:''}Dados lançados a partir das fichas diárias de contagem. Gerado pelo sistema em ${new Date().toLocaleString('pt-BR')}.</p></div></div>`;
 }
@@ -4758,7 +4760,7 @@ async function gerarRelOp(tipo){
   finally{ carregando(false); caixa.remove(); }
 }
 /* ===== Gráficos de indicadores: produção de fardos e retirada de coletores ===== */
-const COR_RES = { fPapelao:'#b7791f', fKraft:'#8b5a2b', fPlastFino:'#2563eb', fPlastRigido:'#0e7490', fBags:'#7c3aed', fTetra:'#db2777', fFitilho:'#65a30d' };
+const COR_RES = { fPapelao:'#b7791f', fKraft:'#8b5a2b', fPlastFino:'#2563eb', fPlastRigido:'#0e7490', fBags:'#7c3aed', fTetra:'#db2777', fFitilho:'#65a30d', cIbc:'#0891b2', cPallets:'#d97706', cDivisoria:'#64748b', cCxPapelao:'#e0a94a', cSucMadeira:'#7f1d1d', cQuimico:'#dc2626', cNaoRecic:'#1f2937' };
 function svgDonut(pares, cores, centro, sub){
   const tot = soma(pares, p=>p[1]), R0 = 70, r0 = 44, cx = 90, cy = 90; let a = -Math.PI/2;
   if(!tot) return '<p class="info">Sem dados no período.</p>';
@@ -4785,7 +4787,7 @@ function graficosProd(tipo){
   const dias = []; if(P.de){ const fim = P.ate && P.ate < hoje() ? P.ate : hoje(); for(let d = P.de; d <= fim && dias.length < 62; d = addDias(d,1)) dias.push(d); }
   const ptsDia = dias.map(d=>{ const x = l.filter(r=>r.data===d), v = soma(x,totF), pl = opDias(x)*meta; return { r:String(+d.slice(8)), t:dataBR(d), v, v2: F ? pl : undefined, pct: pl ? v/pl*100 : null }; });
   const ptsTurno = dias.map(d=>{ const x = l.filter(r=>r.data===d); return { r:String(+d.slice(8)), t:dataBR(d), v:soma(x.filter(r=>(r.turno||'Diurno')==='Diurno'),totF), v2:soma(x.filter(r=>r.turno==='Noturno'),totF) }; });
-  const mix = RESIDUOS.map(([k,n])=>[n, soma(l,r=>qk(r,k)), COR_RES[k]||'#888']);
+  const mix = (F ? RESIDUOS : RESIDUOS_COL).map(([k,n])=>[n, soma(l,r=>qk(r,k)), COR_RES[k]||'#888']);
   const ehOp = F ? ehOpPrensa : ehOpEmp, ids = [...new Set([...L('colaboradores').filter(c=>ativoColab(c) && ehOp(c)).map(c=>c.id), ...l.map(r=>r.colabId).filter(Boolean)])];
   const ops = ids.map(id=>{ const c = L('colaboradores').find(x=>x.id===id) || {}, x = l.filter(r=>r.colabId===id), t = soma(x,totF), d = new Set(x.map(r=>r.data)).size; return { n:(c.nome||'—').split(' ').slice(0,2).join(' '), t, d, md: d ? t/d : 0, pct: d && F ? t/(d*meta)*100 : null }; }).filter(o=>o.d).sort((a,b)=>b.md-a.md);
   const ref = mesesAtras(est.mes || hoje().slice(0,7), 6), all = L(F?'fardos':'retiradas');
@@ -4937,14 +4939,14 @@ function telaRetiradas(modo='lanc'){
       <div id="rfLista">${listaSelFicha('rf', opsCandFichaRt(), FR)}</div></div>
     <div class="card"><h2>Coletores – lançamento</h2><p class="info">Lance por dia, para cada operador de empilhadeira, quantos coletores retirou de cada tipo de resíduo (somando a ficha de papel). Os resultados ficam no botão <b>Retirada de coletores</b>.</p>${kpis}</div>` + telaEntidade('retiradas');
   }
-  const totEp = RESIDUOS.map(([k,l])=>[l, soma(rt, r=>+r[k]||0)]);
+  const totEp = RESIDUOS_COL.map(([k,l])=>[l, soma(rt, r=>+r[k]||0)]);
   const mx = Math.max(1, ...totEp.map(x=>x[1]));
   const barras = totEp.map(([l,v])=>`<tr><td>${esc(l)}</td><td style="width:55%"><div style="height:12px;background:var(--pri);border-radius:3px;width:${v?Math.max(2,v/mx*100):0}%"></div></td><td class="num">${num(v,0)}</td><td class="num s">${tot?num(v/tot*100,0)+'%':''}</td></tr>`).join('');
-  const cabEp = RESIDUOS.map(([,l])=>`<th class="num">${l}</th>`).join(''), celEp = l => RESIDUOS.map(([k])=>{ const v = soma(l,r=>+r[k]||0); return `<td class="num">${v?num(v,0):''}</td>`; }).join('');
+  const cabEp = RESIDUOS_COL.map(([,l])=>`<th class="num">${l}</th>`).join(''), celEp = l => RESIDUOS_COL.map(([k])=>{ const v = soma(l,r=>+r[k]||0); return `<td class="num">${v?num(v,0):''}</td>`; }).join('');
   const turnos = ['Diurno','Noturno'].map(t=>{ const l = rt.filter(r=>(r.turno||'Diurno')===t); return `<tr><td><b>${t}</b></td>${celEp(l)}<td class="num"><b>${num(soma(l,totalColetas),0)}</b></td></tr>`; }).join('');
   const porDia = [...new Set(rt.map(r=>r.data))].sort().reverse().map(d=>{ const l = rt.filter(r=>r.data===d); return `<tr><td>${dataBR(d)}</td>${celEp(l)}<td class="num"><b>${num(soma(l,totalColetas),0)}</b></td><td class="num">${new Set(l.map(r=>r.colabId)).size}</td></tr>`; }).join('');
   const piv = linhas.map(x=>`<tr><td>${x.c.nome?nomeEsc(x.c, x.c.nome):'—'}${x.c.equipe?`<div class="s">${esc(x.c.equipe)}</div>`:''}</td><td>${esc(turnoDe(x.c))}</td>${celEp(x.l)}<td class="num"><b>${num(x.t,0)}</b></td><td class="num">${x.d||''}</td><td class="num">${x.d?num(x.t/x.d,1):''}</td></tr>`).join('');
-  const nc = RESIDUOS.length;
+  const nc = RESIDUOS_COL.length;
   return `<div class="card"><div class="filtros"><h2 style="margin:0">Retirada de coletores</h2><span style="flex:1"></span>${filtroPeriodoHTML('rt', PR)}</div><p class="info">Coletores retirados pelos operadores de empilhadeira no período escolhido (de ${dataBR(PR.de)||'início'} até ${dataBR(PR.ate)||'hoje'}). Para lançar ou imprimir as fichas, use <b>Coletores – lançamento</b>.</p>${kpis}</div>
     ${graficosProd('retiradas')}
     <div class="card"><h2>Coletores por tipo de resíduo</h2><div class="tabela-wrap"><table><tbody>${barras}</tbody></table></div></div>
@@ -4964,8 +4966,8 @@ function opsCandFichaRt(){
 function opsDaFichaRt(){ const FR = est.fichaRt, c = opsCandFichaRt(); if(c.length===1 && c[0]===null) return c; const ex = new Set(FR.excl||[]); return c.filter(x=>x && !ex.has(x.id)); }
 function fichaRetiradaHTML(){
   const FR = est.fichaRt, ops = opsDaFichaRt(), verde='#1f6f4a', mut='#5f6b65';
-  const linhas = RESIDUOS.map(x=>x[1]);
-  const dupla = linhas.length <= 7, N = 50, alt = linhas.length > 10 ? 6 : 10;
+  const linhas = RESIDUOS_COL.map(x=>x[1]);
+  const dupla = linhas.length <= 7, N = 50, muitos = linhas.length > 10, alt = muitos ? 4 : 10;
   const dow = ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'][new Date(FR.data+'T12:00:00').getDay()];
   const caixas = `<div style="display:flex;gap:6px">${Array.from({length:N/5},()=>`<div style="display:flex;gap:2px">${'<div style="width:13px;height:16px;border:1.2px solid #44504a;border-radius:2px"></div>'.repeat(5)}</div>`).join('')}</div>`;
   const pagina = (c, i) => `<div style="width:1060px;box-sizing:border-box;padding:14px 20px;font-family:Inter,Arial,sans-serif;color:#1d2420;background:#fff" class="${i?'html2pdf__page-break-antes':''}">
@@ -4979,7 +4981,7 @@ function fichaRetiradaHTML(){
       <td style="border:1px solid #c9d1cc;padding:7px 9px"><span style="color:${mut};font-size:10px">EMPILHADEIRA (FROTA)</span><div style="min-height:19px"></div></td></tr></table>
     <table style="width:100%;border-collapse:collapse">
       <thead><tr><th style="background:${verde};color:#fff;text-align:left;padding:6px 9px;font-size:12px;width:170px">Resíduo</th><th style="background:${verde};color:#fff;text-align:left;padding:6px 9px;font-size:12px">Coletores retirados (1 quadradinho = 1 coletor · grupos de 5)</th><th style="background:${verde};color:#fff;padding:6px 9px;font-size:12px;width:90px">Total</th></tr></thead>
-      <tbody>${linhas.map((n,j)=>`<tr style="background:${j%2?'#f6f8f7':'#fff'}"><td style="border-bottom:1px solid #dfe4e1;padding:${alt}px 9px;font-weight:700;font-size:13px">${n?esc(n):`<div style="border-bottom:1px solid #9aa5a0;height:18px"></div>`}</td><td style="border-bottom:1px solid #dfe4e1;padding:${dupla?8:5}px 9px">${caixas}${dupla?`<div style="height:5px"></div>${caixas}`:''}</td><td style="border-bottom:1px solid #dfe4e1;padding:${dupla?8:5}px"><div style="border:1.5px solid #44504a;border-radius:4px;height:${dupla?38:22}px"></div></td></tr>`).join('')}
+      <tbody>${linhas.map((n,j)=>`<tr style="background:${j%2?'#f6f8f7':'#fff'}"><td style="border-bottom:1px solid #dfe4e1;padding:${alt}px 9px;font-weight:700;font-size:13px">${n?esc(n):`<div style="border-bottom:1px solid #9aa5a0;height:18px"></div>`}</td><td style="border-bottom:1px solid #dfe4e1;padding:${dupla?8:muitos?4:5}px 9px">${caixas}${dupla?`<div style="height:5px"></div>${caixas}`:''}</td><td style="border-bottom:1px solid #dfe4e1;padding:${dupla?8:muitos?4:5}px"><div style="border:1.5px solid #44504a;border-radius:4px;height:${dupla?38:muitos?17:22}px"></div></td></tr>`).join('')}
       <tr><td style="padding:10px 9px;font-weight:700;font-size:14px">TOTAL DO DIA</td><td style="padding:8px 9px;font-size:10.5px;color:${mut}">Se faltar quadradinho em algum resíduo, continue no verso.</td><td style="padding:8px"><div style="border:2px solid ${verde};border-radius:4px;height:36px"></div></td></tr></tbody></table>
     <table style="width:100%;border-collapse:collapse;margin-top:10px;font-size:11px"><tr>
       <td style="border:1px solid #c9d1cc;padding:6px 9px;width:52%;height:52px;vertical-align:top"><span style="color:${mut};font-size:10px">OBSERVAÇÕES (coletor danificado, empilhadeira parada, etc.)</span></td>
@@ -5324,7 +5326,7 @@ function dadosDiretoria(){
   const frota = dispDoDia(ate), I = indicadoresCont(), RH = resumoRH(), vagas = L('vagas').filter(vagaContrat);
   const lli = modoLLI()==='livre' && caminhoesLLI().length ? dadosLLILivre() : null;
   const deslig = L('colaboradores').filter(c=>desligado(c) && c.dataDeslig>=ini && c.dataDeslig<=fim);
-  const mixF = RESIDUOS.map(([k,n])=>[n, soma(fd,r=>qtdRes(r,k)), COR_RES[k]]), mixC = RESIDUOS.map(([k,n])=>[n, soma(rt,r=>+r[k]||0), COR_RES[k]]);
+  const mixF = RESIDUOS.map(([k,n])=>[n, soma(fd,r=>qtdRes(r,k)), COR_RES[k]]), mixC = RESIDUOS_COL.map(([k,n])=>[n, soma(rt,r=>+r[k]||0), COR_RES[k]]);
   const meses = mesesAtras(m, 6).map(x=>{ const f = L('fardos').filter(r=>String(r.data).startsWith(x)), c = L('retiradas').filter(r=>String(r.data).startsWith(x)), pl = opDias(f)*meta, v = soma(f,totalFardos);
     return { r:mesBR(x).slice(0,3)+'/'+x.slice(2,4), t:mesBR(x), v, v2: soma(c,totalColetas), pct: pl ? v/pl*100 : null }; });
   const diario = dias.map(d=>{ const x = fd.filter(r=>r.data===d), v = soma(x,totalFardos), pl = opDias(x)*meta; return { r:String(+d.slice(8)), t:dataBR(d), v, v2:pl, pct: pl ? v/pl*100 : null }; });
